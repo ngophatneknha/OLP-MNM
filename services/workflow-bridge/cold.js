@@ -158,11 +158,46 @@ export async function rowHistory(table, key, org) {
     WHERE table_name = ${lit(table)} AND row_key = ${lit(key)} AND org_id = ${lit(org)} ORDER BY id`)
 }
 
-/** Kiểm chuỗi băm của audit_log: các dòng bị sửa, bị xóa hay bị chèn (chuỗi chung cho mọi tổ chức). */
+// Mốc neo đầu chuỗi audit_log, cất ngoài CSDL (kho S3, khóa truy cập riêng): chuỗi băm tự nó không biết dòng CUỐI bị xóa,
+// vì phần còn lại vẫn khớp nhau. Mốc ghi mã và mã băm của dòng cuối; kiểm mà dòng đó không còn hay đã đổi thì báo.
+// shortcut: các dòng mới hơn mốc gần nhất (tối đa AUDIT_ANCHOR_MINUTES phút) chưa được bảo vệ; người có quyền quản trị S3 vẫn sửa
+// được mốc. Triển khai thật thì bật khóa đối tượng (Object Lock, chế độ WORM) cho tiền tố audit-anchor/ hoặc gửi mốc ra hệ thống khác.
+const ANCHOR = `/${BUCKET}/audit-anchor/latest.json`
+async function readAnchor() {
+  const res = await s3fetch(ANCHOR)
+  if (res.status === 404) return null
+  if (!res.ok) throw new HttpError(502, `Không đọc được mốc neo nhật ký (${res.status})`)
+  return res.json()
+}
+
+/** Neo dòng cuối của audit_log ra kho S3 (gọi định kỳ). Không lùi mốc: CSDL có ít dòng hơn mốc cũ là dấu hiệu bị xóa, giữ nguyên để kiểm phát hiện. */
+export async function anchorAudit() {
+  const last = (await sql('SELECT id, entry_hash FROM audit_log ORDER BY id DESC LIMIT 1'))[0]
+  if (!last) return null
+  await ensureBucket()
+  const prev = await readAnchor()
+  if (prev && prev.id > Number(last[0])) throw new Error(`audit_log ngắn hơn mốc neo ${prev.id}: không ghi đè mốc`)
+  if (prev?.id === Number(last[0])) return prev
+  const anchor = { id: Number(last[0]), entry_hash: last[1], at: new Date().toISOString() }
+  const body = JSON.stringify(anchor)
+  for (const key of [ANCHOR, `/${BUCKET}/audit-anchor/${String(anchor.id).padStart(12, '0')}.json`]) {
+    const res = await s3fetch(key, { method: 'PUT', body })
+    if (!res.ok) throw new Error(`Không ghi được mốc neo nhật ký (${res.status})`)
+  }
+  return anchor
+}
+
+/** Kiểm chuỗi băm của audit_log: các dòng bị sửa, bị xóa hay bị chèn (chuỗi chung cho mọi tổ chức), kể cả dòng cuối đã neo. */
 export async function auditVerify() {
   const broken = await rowsJson('SELECT id, problem FROM audit_broken()')
   const [[rows]] = await sql('SELECT count(*) FROM audit_log')
-  return { ok: broken.length === 0, rows: Number(rows), broken }
+  const anchor = await readAnchor()
+  if (anchor) {
+    const at = (await sql(`SELECT entry_hash FROM audit_log WHERE id = ${Number(anchor.id)}`))[0]
+    if (!at) broken.push({ id: anchor.id, problem: 'mất dòng đã neo (dòng cuối bị xóa)' })
+    else if (at[0] !== anchor.entry_hash) broken.push({ id: anchor.id, problem: 'dòng đã neo bị thay' })
+  }
+  return { ok: broken.length === 0, rows: Number(rows), anchored: anchor?.id ?? null, broken }
 }
 
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
@@ -183,6 +218,7 @@ export async function handleCold(req, res) {
     if (req.method === 'GET' && path.startsWith('/lineage/submission/')) return json(res, 200, await submissionLineage(decodeURIComponent(path.slice(20)), org))
     if (req.method === 'GET' && path === '/audit') return json(res, 200, await rowHistory(url.searchParams.get('table'), url.searchParams.get('key'), org))
     if (req.method === 'GET' && path === '/audit/verify') return json(res, 200, await auditVerify())
+    if (req.method === 'POST' && path === '/audit/anchor') return json(res, 200, await anchorAudit())
     throw new HttpError(404, 'Không tìm thấy')
   } catch (err) {
     if (!(err instanceof HttpError)) console.error(err)

@@ -72,6 +72,26 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
     for (const user of ['staff1', 'manager1', 'accountant1']) assert.equal((await call(user, '/audit/verify')).status, 403, user)
   })
 
+  test('AUDIT-05 (nghịch) xóa lén DÒNG CUỐI bằng quyền siêu quản trị (chuỗi còn lại vẫn khớp) bị phát hiện nhờ mốc neo ngoài CSDL; mốc không bị lùi', async () => {
+    await publishApp() // có thêm ít nhất một dòng audit_log mới để neo
+    const anchor = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
+    const last = String(anchor.id) // bộ kiểm thử khác có thể vừa ghi thêm dòng sau mốc: xóa đúng dòng đã neo
+    const row = sql(`select row_to_json(l)::text from audit_log l where id = ${last}`)
+    sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; DELETE FROM audit_log WHERE id = ${last}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+    try {
+      if (Number(sql('select max(id) from audit_log')) < Number(last)) {
+        assert.equal(sql('select count(*) from audit_broken()'), '0', 'riêng chuỗi băm không thấy được việc xóa dòng cuối')
+        assert.equal((await call('director1', '/audit/anchor', { method: 'POST' })).status, 500, 'không ghi đè mốc khi nhật ký ngắn đi')
+      }
+      const v = await (await call('director1', '/audit/verify')).json()
+      assert.equal(v.ok, false)
+      assert.ok(v.broken.some((b) => b.id === Number(last) && b.problem === 'mất dòng đã neo (dòng cuối bị xóa)'), JSON.stringify(v.broken))
+    } finally {
+      sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; INSERT INTO audit_log OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(null::audit_log, '${row.replaceAll("'", "''")}'); ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+    }
+    assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'trả lại đúng dòng thì khớp')
+  })
+
   test('AUDIT-04 (nghịch) chỉ giám đốc xem lịch sử, và chỉ của tổ chức mình (API và GraphQL)', async () => {
     const app = await publishApp()
     const path = `/audit?table=app&key=${app}`
