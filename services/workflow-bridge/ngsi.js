@@ -27,7 +27,7 @@ import https from 'node:https'
 import { HttpError } from './files.js'
 import { claimsOf, rolesOf, orgOf } from './cold.js'
 import { listSensors, createSensor, recordReadings, readJson, onReadings } from './sensors.js'
-import { sql, lit } from './db.js'
+import { sql, lit, gqlAs } from './db.js'
 
 const CORE = 'https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld'
 const CONTEXT = [CORE, { '@vocab': 'https://dxlab.example/ns#' }]
@@ -194,8 +194,9 @@ async function createSubscription(req, org) {
   const endpoint = checkEndpoint(b.notification?.endpoint?.uri)
   if ((await sql(`SELECT 1 FROM ngsi_subscription WHERE id = ${lit(id)}`)).length) throw new HttpError(409, 'Thuê bao đã tồn tại')
   if (Number((await sql(`SELECT count(*) FROM ngsi_subscription WHERE org_id = ${lit(org)}`))[0][0]) >= MAX_SUBS) throw new HttpError(403, `Tổ chức đã có đủ ${MAX_SUBS} thuê bao, hãy hủy bớt (NGSI_MAX_SUBSCRIPTIONS)`)
-  await sql(`INSERT INTO ngsi_subscription (id, org_id, entity_id, watched, q, endpoint, throttling, owner_id)
-    VALUES (${lit(id)}, ${lit(org)}, ${entity === undefined ? 'NULL' : lit(entity)}, ARRAY[${watched.map(lit).join(',')}]::text[], ${b.q ? lit(b.q) : 'NULL'}, ${lit(endpoint)}, ${throttling ?? 'NULL'}, ${lit(claimsOf(req).sub ?? '')})`)
+  await gqlAs(claimsOf(req), org, 'director', 'mutation($o: ngsi_subscription_insert_input!) { insert_ngsi_subscription(objects: [$o]) { affected_rows } }', { o: {
+    id, entity_id: entity ?? null, watched: `{${watched.join(',')}}`, q: b.q || null, endpoint, throttling,
+  } })
   return id
 }
 
@@ -292,8 +293,9 @@ async function subscriptions(req, res, url, org) {
   if (req.method === 'DELETE' && one) {
     requireWrite(req)
     const id = decodeURIComponent(one[1])
-    const gone = await sql(`DELETE FROM ngsi_subscription WHERE id = ${lit(id)} AND org_id = ${lit(org)} RETURNING id`)
-    if (!gone.length) throw new HttpError(404, 'Không tìm thấy thuê bao')
+    // Hasura chỉ cho xóa thuê bao của tổ chức trong phiên (quyền backend_only của giám đốc; giám đốc xem được mã thuê bao như qua NGSI-LD).
+    const gone = (await gqlAs(claimsOf(req), org, 'director', 'mutation($id: String!) { delete_ngsi_subscription(where: {id: {_eq: $id}}) { affected_rows } }', { id })).delete_ngsi_subscription.affected_rows
+    if (!gone) throw new HttpError(404, 'Không tìm thấy thuê bao')
     return send(res, 204)
   }
   if (req.method !== 'GET') throw new HttpError(405, 'Phương thức không được hỗ trợ')

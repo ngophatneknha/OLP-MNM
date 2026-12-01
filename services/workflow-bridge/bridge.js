@@ -21,7 +21,7 @@ import { generateApp } from './ai.js'
 import { handleFiles } from './files.js'
 import { handleEvents, notify } from './events.js'
 import { handleCold, archiveAll, anchorAudit, claimsOf } from './cold.js'
-import { serveTraced, setActor, current, withSpan, parseTraceparent } from './trace.js'
+import { serveTraced, current, withSpan, parseTraceparent } from './trace.js'
 import { handleIngest } from './ingest.js'
 import { handleSensors } from './sensors.js'
 import { handleFill } from './fill.js'
@@ -237,9 +237,7 @@ async function route(req, res) {
         return
       }
     } else {
-      // Sự kiện Hasura mang phiên của người vừa bấm: thay đổi do bridge làm tiếp được ghi tên người đó trong audit_log.
-      const session = payload.event?.session_variables ?? {}
-      setActor(session['x-hasura-user-id'], session['x-hasura-role'])
+      // Việc bridge làm tiếp sau sự kiện được ghi là của workflow-bridge; thao tác của người bấm đã được Hasura ghi theo token của họ.
       if (current()?.span) current().span.name = `event ${payload.trigger?.name}`
       await handlers[payload.trigger.name](payload.event.data.new)
       notify() // hồ sơ, nhật ký hay ứng dụng vừa đổi: báo các trình duyệt đang mở tải lại
@@ -252,4 +250,4 @@ async function route(req, res) {
 }
 
 // Mỗi yêu cầu chạy trong một span truy vết (trace.js); mọi câu SQL ghi người làm và mã truy vết vào audit_log (db.js).
-createServer((req, res) => serveTraced(req, res, claimsOf(req), () => route(req, res))).listen(3000, () => console.log('workflow-bridge lắng nghe cổng 3000'))
+createServer((req, res) => serveTraced(req, res, () => route(req, res))).listen(3000, () => console.log('workflow-bridge lắng nghe cổng 3000'))

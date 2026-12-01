@@ -34,16 +34,17 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
     assert.equal(count(), n, 'sửa mà không đổi giá trị (2 -> 2) không sinh dòng')
   })
 
-  test('AUDIT-02 việc bridge làm tiếp sau một thao tác được ghi tên người bấm và mang mã truy vết; cột đổi liên tục do hệ thống (số đo cuối) không sinh dòng', async () => {
+  test('AUDIT-02 người duyệt được ghi theo token của họ; việc bridge làm tiếp ghi là workflow-bridge (không nhân danh ai) và mang mã truy vết; cột đổi liên tục do hệ thống (số đo cuối) không sinh dòng', async () => {
     const app = await publishApp()
     const s = (await submit('staff1', app, { so_tien: 3 })).data.insert_submission_one.id
     await waitStatus('manager1', s, { current_step: 'truong_phong' })
     assert.ok(!(await act('manager1', s, 'truong_phong', 'approve')).errors)
     await waitStatus('accountant1', s, { current_step: 'chi_tien' })
     const manager = await userId('manager1')
-    const [r] = rows(`select actor_role, via, trace_id ~ '^[0-9a-f]{32}$' from audit_log where table_name = 'submission' and row_key = '${s}' and op = 'UPDATE'
-      and changes -> 'current_step' ->> 'new' = 'chi_tien' and actor_id = '${manager}'`)
-    assert.equal(r, 'manager|bridge|t', 'bước tiếp theo do bridge đặt nhưng ghi đúng người duyệt')
+    assert.equal(sql(`select count(*) from submission_event where submission_id = '${s}' and action = 'approve' and actor_id = '${manager}'`), '1', 'người duyệt: Hasura đặt theo token')
+    const [r] = rows(`select actor_id, coalesce(actor_role, '-'), via, trace_id ~ '^[0-9a-f]{32}$' from audit_log where table_name = 'submission' and row_key = '${s}' and op = 'UPDATE'
+      and changes -> 'current_step' ->> 'new' = 'chi_tien'`)
+    assert.equal(r, 'workflow-bridge|-|bridge|t', 'bước tiếp theo do bridge đặt: ghi đúng là bridge, không mượn tên người duyệt')
     const sensor = sql('select key from sensor limit 1')
     if (sensor) {
       const n = sql('select count(*) from audit_log')
@@ -90,6 +91,23 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
       sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; INSERT INTO audit_log OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(null::audit_log, '${row.replaceAll("'", "''")}'); ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
     }
     assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'trả lại đúng dòng thì khớp')
+  })
+
+  test('AUDIT-06 bridge ghi thay người dùng bằng đúng quyền của họ trong Hasura (backend_only), không bằng SET LOCAL; người dùng không gọi thẳng được lệnh ghi đó', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs')
+    const repair = await publishApp(JSON.parse(readFileSync(new URL('../library/iot/sua_chua.json', import.meta.url), 'utf8')).spec)
+    const key = `audit_${uid()}`
+    const r = await call('director1', '/sensors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, name: 'Tủ đông', unit: 'C', threshold: 8, direction: 'above', repair_app: repair }) })
+    assert.equal(r.status, 201, await r.clone().text())
+    const [a] = rows(`select actor_id, actor_role, via, org_id from audit_log where table_name = 'sensor' and row_key = '${key}' and op = 'INSERT'`)
+    assert.equal(a, `${await userId('director1')}|director|bridge|default`, 'người làm là giám đốc, quyền do Hasura kiểm, đi qua bridge')
+    assert.equal(sql(`select owner_id from sensor where key = '${key}'`), await userId('director1'), 'chủ sở hữu do Hasura đặt theo phiên')
+    const direct = await as('director1', `mutation { insert_sensor(objects: [{key: "x_${uid()}", name: "x", threshold: 1, direction: "above", repair_app: "${repair}", token_hash: "${'0'.repeat(64)}"}]) { affected_rows } }`)
+    assert.ok(direct.errors, 'gọi thẳng GraphQL bằng token không thấy lệnh ghi backend_only (không vượt được kiểm tra của bridge)')
+    const dir = new URL('../services/workflow-bridge/', import.meta.url)
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && !n.endsWith('.test.js'))) {
+      assert.doesNotMatch(readFileSync(new URL(f, dir), 'utf8'), /SET LOCAL|set_config\(/i, `${f} không tự đặt người làm cho phiên CSDL`)
+    }
   })
 
   test('AUDIT-04 (nghịch) chỉ giám đốc xem lịch sử, và chỉ của tổ chức mình (API và GraphQL)', async () => {

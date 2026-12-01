@@ -64,27 +64,18 @@ export async function withSpan(name, opts, fn) {
   }
 }
 
-const ROLE_ORDER = ['director', 'manager', 'accountant', 'staff']
-/** Bọc một yêu cầu HTTP: span SERVER tiếp nối traceparent của cổng, người gọi lấy từ token (cổng API đã xác thực chữ ký). */
-export function serveTraced(req, res, claims, fn) {
+/** Bọc một yêu cầu HTTP: span SERVER tiếp nối traceparent của cổng. */
+export function serveTraced(req, res, fn) {
   if (req.method === 'GET' && req.url === '/' && !req.headers.traceparent) return fn() // kiểm tra sức khỏe của Docker mỗi 15 giây
   const path = maskPii(safeDecode(req.url.split('?')[0])).slice(0, 200)
   const span = startSpan(`${req.method} /${path.split('/')[1] ?? ''}`, {
     kind: 'server', parent: parseTraceparent(req.headers.traceparent), attributes: { 'http.request.method': req.method, 'url.path': path },
   })
-  const roles = claims?.realm_access?.roles ?? []
-  const ctx = { span, actor: typeof claims?.sub === 'string' ? claims.sub : undefined, role: ROLE_ORDER.find((r) => roles.includes(r)) }
   res.setHeader('traceparent', traceparentOf(span))
   res.on('finish', () => endSpan(span, { error: res.statusCode >= 500 ? new Error(`HTTP ${res.statusCode}`) : undefined, attributes: { 'http.response.status_code': res.statusCode } }))
-  return store.run(ctx, fn)
+  return store.run({ span }, fn)
 }
 const safeDecode = (p) => { try { return decodeURIComponent(p) } catch { return p } }
-
-/** Đổi người làm trong ngữ cảnh hiện tại (ví dụ sự kiện Hasura mang session_variables của người bấm). */
-export function setActor(actor, role) {
-  const ctx = current()
-  if (ctx && typeof actor === 'string' && actor) { ctx.actor = actor; ctx.role = role }
-}
 
 // Mọi lần gọi ra ngoài bằng fetch thành span CLIENT và mang traceparent. Ngoài ngữ cảnh yêu cầu thì gọi thẳng, không tạo span.
 globalThis.fetch = async function tracedFetch(input, init = {}) {

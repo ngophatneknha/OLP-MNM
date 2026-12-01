@@ -11,8 +11,12 @@
 --    xóa hay sửa lén một dòng (bằng quyền siêu quản trị) làm audit_broken() báo đúng dòng bị phá.
 --  - Không chép dữ liệu cá nhân vào một nơi không xóa được: cột nhạy cảm (dữ liệu hồ sơ, tên người, nội dung tự do, khóa)
 --    chỉ ghi {"changed": true}; giá trị thật nằm ở bảng gốc, nơi lệnh xóa theo Luật Bảo vệ dữ liệu cá nhân vẫn làm được.
---  - Người làm lấy từ phiên Hasura (claim của token đã được cổng API xác thực), hoặc từ dx.actor / tiêu đề x-hasura-dx-actor do
---    workflow-bridge đặt khi làm thay người dùng; không có thì là quyền quản trị (admin, migration, psql).
+--  - Người làm chỉ lấy từ phiên Hasura (hasura.user), không từ biến tự đặt bằng SET LOCAL:
+--      người dùng gọi GraphQL: claim của token đã được Hasura kiểm chữ ký (via = hasura);
+--      bridge ghi thay người dùng trên bảng chỉ bridge được ghi: quyền backend_only của vai trò người đó, Hasura vẫn kiểm
+--        tổ chức và chủ sở hữu (via = bridge, người làm là người dùng);
+--      việc của chính bridge (sự kiện, lịch, thiết bị): người làm là workflow-bridge (via = bridge);
+--      còn lại là quyền quản trị (admin, migration, psql).
 --  - Người dùng gọi thẳng GraphQL thì dòng không có trace_id: Hasura bản cộng đồng không đưa traceparent vào phiên; chuỗi truy vết
 --    của yêu cầu đó vẫn có ở cổng APISIX (Jaeger), tìm theo thời điểm và người làm.
 
@@ -60,8 +64,7 @@ DECLARE
   ch jsonb := '{}';
   k text;
   usr jsonb := nullif(current_setting('hasura.user', true), '')::jsonb;
-  actor text := nullif(current_setting('dx.actor', true), '');
-  trace text := nullif(current_setting('dx.trace_id', true), '');
+  trace text := usr ->> 'x-hasura-dx-trace-id';
   org text;
   a audit_log;
   prev text;
@@ -83,15 +86,13 @@ BEGIN
   a.op := TG_OP;
   a.org_id := org;
   a.changes := ch;
-  trace := coalesce(trace, usr ->> 'x-hasura-dx-trace-id');
   a.trace_id := CASE WHEN trace ~ '^[0-9a-f]{32}$' THEN trace END;
+  -- Tiêu đề x-hasura-dx-actor do workflow-bridge gửi (services/workflow-bridge/db.js: adminHeaders, gqlAs).
   IF usr ? 'x-hasura-user-id' THEN
-    a.via := 'hasura'; a.actor_id := usr ->> 'x-hasura-user-id'; a.actor_role := usr ->> 'x-hasura-role';
+    a.via := CASE WHEN usr ? 'x-hasura-dx-actor' THEN 'bridge' ELSE 'hasura' END;
+    a.actor_id := usr ->> 'x-hasura-user-id'; a.actor_role := usr ->> 'x-hasura-role';
   ELSIF usr ? 'x-hasura-dx-actor' THEN
-    -- workflow-bridge gọi GraphQL bằng khóa quản trị, kèm tiêu đề x-hasura-dx-* (services/workflow-bridge/db.js, adminHeaders).
-    a.via := 'bridge'; a.actor_id := usr ->> 'x-hasura-dx-actor'; a.actor_role := usr ->> 'x-hasura-dx-role';
-  ELSIF actor IS NOT NULL THEN
-    a.via := 'bridge'; a.actor_id := actor; a.actor_role := nullif(current_setting('dx.actor_role', true), '');
+    a.via := 'bridge'; a.actor_id := usr ->> 'x-hasura-dx-actor'; a.actor_role := NULL;
   ELSE
     a.via := 'admin'; a.actor_id := session_user; a.actor_role := coalesce(usr ->> 'x-hasura-role', 'admin');
   END IF;

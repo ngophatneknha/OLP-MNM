@@ -10,7 +10,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { HttpError } from './files.js'
 import { claimsOf, rolesOf, orgOf } from './cold.js'
 import { notify } from './events.js'
-import { sql, lit, adminHeaders } from './db.js'
+import { sql, lit, adminHeaders, gqlAs } from './db.js'
 
 const { HASURA_URL } = process.env
 const KEY = /^[a-z][a-z0-9_]{1,30}$/
@@ -61,8 +61,11 @@ export async function createSensor(claims, org, b) {
   if (missing.length) throw new HttpError(400, `Ứng dụng sửa chữa thiếu trường: ${missing.join(', ')}`)
   if ((await sql(`SELECT 1 FROM sensor WHERE key = ${lit(b.key)}`)).length) throw new HttpError(409, 'Mã cảm biến đã tồn tại')
   const token = randomBytes(24).toString('base64url')
-  await sql(`INSERT INTO sensor (key, org_id, name, unit, threshold, direction, repair_app, owner_id, owner_name, token_hash, lat, lon)
-    VALUES (${lit(b.key)}, ${lit(org)}, ${lit(b.name.trim())}, ${lit(String(b.unit ?? '').slice(0, 20))}, ${threshold}, ${lit(b.direction)}, ${lit(b.repair_app)}, ${lit(claims.sub ?? '')}, ${lit(claims.name ?? claims.preferred_username ?? '')}, '${sha(token)}', ${hasGeo ? lat : 'NULL'}, ${hasGeo ? lon : 'NULL'})`)
+  // Ghi bằng quyền giám đốc trong Hasura (backend_only): tổ chức và chủ sở hữu do Hasura đặt theo phiên, không do bridge tự ghi.
+  await gqlAs(claims, org, 'director', 'mutation($o: sensor_insert_input!) { insert_sensor(objects: [$o]) { affected_rows } }', { o: {
+    key: b.key, name: b.name.trim(), unit: String(b.unit ?? '').slice(0, 20), threshold, direction: b.direction, repair_app: b.repair_app,
+    owner_name: claims.name ?? claims.preferred_username ?? '', token_hash: sha(token), lat: hasGeo ? lat : null, lon: hasGeo ? lon : null,
+  } })
   return { key: b.key, token, note: 'Token chỉ hiện một lần: cất vào thiết bị' }
 }
 

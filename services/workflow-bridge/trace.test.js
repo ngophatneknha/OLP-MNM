@@ -18,8 +18,8 @@ await new Promise((r) => backend.listen(0, '127.0.0.1', r))
 after(() => { collector.close(); backend.close() })
 process.env.OTEL_EXPORTER_OTLP_ENDPOINT = `http://127.0.0.1:${collector.address().port}`
 const BACK = `http://127.0.0.1:${backend.address().port}`
-const { parseTraceparent, traceparentOf, startSpan, withSpan, serveTraced, setActor, current, flush, toOtlp } = await import('./trace.js')
-const { auditPrefix } = await import('./db.js')
+const { parseTraceparent, traceparentOf, startSpan, withSpan, serveTraced, current, flush, toOtlp } = await import('./trace.js')
+const { adminHeaders } = await import('./db.js')
 
 const allSpans = () => received.flatMap((r) => r.body.resourceSpans[0].scopeSpans[0].spans)
 function fakeReqRes(headers = {}, url = '/ngsi-ld/v1/entities?q=0912345678') {
@@ -41,15 +41,13 @@ test('yêu cầu đi qua cổng: span của bridge nối tiếp chuỗi truy v�
   const gateway = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'
   const { req, res } = fakeReqRes({ traceparent: gateway })
   let inner
-  await serveTraced(req, res, { sub: 'user-1', realm_access: { roles: ['staff', 'director'] } }, async () => {
+  await serveTraced(req, res, async () => {
     inner = current()
     await fetch(`${BACK}/ok`)
     await fetch(`${BACK}/hong`)
   })
   res.finish()
   await flush()
-  assert.equal(inner.actor, 'user-1')
-  assert.equal(inner.role, 'director', 'vai trò cao nhất của người gọi')
   assert.equal(inner.span.traceId, '4bf92f3577b34da6a3ce929d0e0e4736')
   assert.equal(res.headers.traceparent, traceparentOf(inner.span), 'phản hồi trả lại traceparent để bên gọi tìm được chuỗi')
   assert.equal(downstream.length, 2)
@@ -76,7 +74,7 @@ test('yêu cầu đi qua cổng: span của bridge nối tiếp chuỗi truy v�
 test('cổng không lấy mẫu (cờ 00) thì bridge không gửi span nhưng vẫn mang cùng mã truy vết xuống dưới', async () => {
   const before = allSpans().length
   const { req, res } = fakeReqRes({ traceparent: '00-11111111111111111111111111111111-2222222222222222-00' })
-  await serveTraced(req, res, {}, () => fetch(`${BACK}/ok`))
+  await serveTraced(req, res, () => fetch(`${BACK}/ok`))
   res.finish()
   await flush()
   assert.equal(allSpans().length, before)
@@ -86,33 +84,27 @@ test('cổng không lấy mẫu (cờ 00) thì bridge không gửi span nhưng v
 test('gọi thẳng không qua cổng thì mở chuỗi mới; kiểm tra sức khỏe và việc nền không tạo span', async () => {
   const { req, res } = fakeReqRes({})
   let ctx
-  await serveTraced(req, res, {}, () => { ctx = current() })
+  await serveTraced(req, res, () => { ctx = current() })
   assert.match(ctx.span.traceId, /^[0-9a-f]{32}$/)
   assert.equal(ctx.span.parentSpanId, '')
   assert.equal(ctx.actor, undefined)
   const health = fakeReqRes({}, '/')
-  await serveTraced({ ...health.req, method: 'GET' }, health.res, {}, () => { ctx = current() })
+  await serveTraced({ ...health.req, method: 'GET' }, health.res, () => { ctx = current() })
   assert.equal(ctx, undefined)
   assert.equal(await withSpan('SQL SELECT', {}, async () => current()), undefined, 'ngoài yêu cầu, withSpan không tạo span gốc')
   const root = await withSpan('archive daily', { root: true }, async () => current().span)
   assert.equal(root.parentSpanId, '')
 })
 
-test('sự kiện Hasura đổi người làm; câu SQL của bridge mang người làm, vai trò và mã truy vết cho audit_log', async () => {
-  assert.equal(auditPrefix(undefined), "SET LOCAL dx.actor = 'workflow-bridge';", 'ngoài yêu cầu: người làm là chính bridge')
-  const { req, res } = fakeReqRes({})
-  await serveTraced(req, res, {}, async () => {
-    setActor('user-2', 'manager')
-    const p = auditPrefix()
-    assert.match(p, /SET LOCAL dx\.actor = 'user-2';/)
-    assert.match(p, /SET LOCAL dx\.actor_role = 'manager';/)
-    assert.match(p, new RegExp(`SET LOCAL dx\\.trace_id = '${current().span.traceId}';`))
-    setActor('', 'x')
-    assert.equal(current().actor, 'user-2', 'người làm rỗng không ghi đè')
-  })
-  const { req: r2, res: s2 } = fakeReqRes({})
-  await serveTraced(r2, s2, { sub: "o'brien" }, async () => {
-    assert.match(auditPrefix(), /SET LOCAL dx\.actor = 'o''brien';/, 'giá trị lạ được đóng nháy, không chèn được SQL')
+test('việc của bridge ghi người làm là chính bridge và mang mã truy vết, không nhân danh người gọi (không còn SET LOCAL)', async () => {
+  assert.equal(adminHeaders(undefined)['x-hasura-dx-actor'], 'workflow-bridge')
+  assert.equal(adminHeaders(undefined)['x-hasura-dx-trace-id'], undefined, 'ngoài yêu cầu: không có mã truy vết')
+  const { req, res } = fakeReqRes({ authorization: 'Bearer x.eyJzdWIiOiJ1c2VyLTIifQ.y' })
+  await serveTraced(req, res, async () => {
+    const h = adminHeaders()
+    assert.equal(h['x-hasura-dx-actor'], 'workflow-bridge', 'token của người gọi không đổi người làm của việc hệ thống')
+    assert.equal(h['x-hasura-dx-trace-id'], current().span.traceId)
+    assert.equal(Object.keys(h).filter((k) => /user-id|dx-role/.test(k)).length, 0)
   })
 })
 
