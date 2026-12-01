@@ -237,14 +237,28 @@ services:
       - "127.0.0.1:16686:16686"
 
   # Trục sự kiện streaming (profile stream): NATS JetStream lưu tin trên đĩa, phát lại được. workflow-bridge phát sự kiện duyệt
-  # hồ sơ theo mẫu outbox khi đặt NATS_URL=nats://nats:4222. Cổng chỉ mở trên 127.0.0.1 của máy chủ, cần token.
+  # hồ sơ theo mẫu outbox khi đặt NATS_URL=nats://nats:4222. Bắt buộc TLS (CA riêng do nats-certs tạo một lần) và tài khoản riêng
+  # theo quyền tối thiểu (infra/nats/nats.conf); cổng chỉ mở trên 127.0.0.1 của máy chủ.
+  nats-certs:
+    image: node:22.19.0-alpine
+    profiles: ["stream"]
+    working_dir: /app
+    command: node natscert.js /certs
+    volumes:
+      - ./services/workflow-bridge:/app:ro
+      - natscerts:/certs
   nats:
     image: nats:2.14.10-alpine # Apache-2.0
     profiles: ["stream"]
     restart: unless-stopped
-    command: ["-js", "-sd", "/data", "--auth", "${NATS_TOKEN:-change-me-nats-token}", "-m", "8222"]
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      NATS_BRIDGE_PASSWORD: ${NATS_BRIDGE_PASSWORD:-change-me}
+      NATS_READER_PASSWORD: ${NATS_READER_PASSWORD:-change-me}
     volumes:
       - natsdata:/data
+      - natscerts:/certs:ro
+      - ./infra/nats/nats.conf:/etc/nats/nats.conf:ro
     ports:
       - "127.0.0.1:4222:4222"
     healthcheck:
@@ -252,8 +266,17 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    depends_on:
+      nats-certs:
+        condition: service_completed_successfully
+
+  # workflow-bridge đọc CA của NATS để kiểm chứng thư khi nâng kết nối lên TLS (volume trống nếu chưa bật profile stream).
+  workflow-bridge:
+    volumes:
+      - natscerts:/certs:ro
 
 volumes:
+  natscerts:
   vlogsdata:
   jaegerdata:
   natsdata:

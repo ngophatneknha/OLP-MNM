@@ -139,7 +139,10 @@ services:
       NATS_URL: ${NATS_URL:-}
       # Truy vết OpenTelemetry (profile logs): http://jaeger:4318; trống là không gửi span (mã truy vết vẫn ghi vào nhật ký, audit_log).
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
-      NATS_TOKEN: ${NATS_TOKEN:-change-me-nats-token}
+      # Tài khoản NATS của bridge (chỉ được phát dx.>), CA riêng do dịch vụ nats-certs tạo (infra/nats/nats.conf).
+      NATS_USER: bridge
+      NATS_PASSWORD: ${NATS_BRIDGE_PASSWORD:-change-me}
+      NATS_CA: /certs/ca.pem
       # Tìm kiếm và hỏi đáp (tùy chọn): chỉ hoạt động khi bật profile search ở docker-compose.optional.yml.
       MEILI_URL: http://meilisearch:7700
       EXTRACTOR_URL: http://extractor:8000

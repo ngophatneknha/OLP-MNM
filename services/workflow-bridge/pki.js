@@ -43,17 +43,21 @@ const ext = (id, critical, value) => seq(oid(id), ...(critical ? [der(0x01, Buff
 const pem = (buf, label) => `-----BEGIN ${label}-----\n${buf.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END ${label}-----\n`
 
 /** Dựng chứng thư X.509 v3: `issuer` = { name DER, privateKey } hoặc null nếu tự ký. */
-function buildCert({ subjectName, publicKey, isCa, signerKey, issuerName, notBefore, notAfter }) {
+function buildCert({ subjectName, publicKey, isCa, signerKey, issuerName, notBefore, notAfter, dns }) {
   const serial = randomBytes(16); serial[0] &= 0x7f; if (!serial[0]) serial[0] = 1
   const alg = seq(oid(ECDSA_SHA256))
-  const usage = isCa ? bits([0x06], 1) : bits([0xc0], 6) // CA: keyCertSign, cRLSign; người ký: digitalSignature, nonRepudiation
+  // CA: keyCertSign, cRLSign; người ký: digitalSignature, nonRepudiation; máy chủ TLS (có dns): digitalSignature
+  const usage = isCa ? bits([0x06], 1) : dns ? bits([0x80], 7) : bits([0xc0], 6)
+  // Máy chủ TLS: tên máy (dNSName) và địa chỉ IPv4 (iPAddress) trong subjectAltName, mục đích serverAuth.
+  const san = dns && ext('2.5.29.17', false, seq(...dns.map((h) => (/^\d+\.\d+\.\d+\.\d+$/.test(h) ? der(0x87, Buffer.from(h.split('.').map(Number))) : der(0x82, Buffer.from(h))))))
+  const eku = dns && ext('2.5.29.37', false, seq(oid('1.3.6.1.5.5.7.3.1')))
   const tbs = seq(
     der(0xa0, int(Buffer.from([2]))), int(serial), alg, issuerName ?? subjectName,
     seq(time(notBefore), time(notAfter)), subjectName,
     publicKey.export({ type: 'spki', format: 'der' }),
     der(0xa3, seq(
       ext('2.5.29.19', true, seq(...(isCa ? [der(0x01, Buffer.from([0xff]))] : []))),
-      ext('2.5.29.15', true, usage))))
+      ext('2.5.29.15', true, usage), ...(dns ? [san, eku] : []))))
   const signature = sign('sha256', tbs, { key: signerKey, dsaEncoding: 'der' })
   return pem(seq(tbs, alg, bits(signature, 0)), 'CERTIFICATE')
 }
@@ -95,6 +99,13 @@ export function newLeaf(ca, org, actorId, actorName, now = new Date()) {
 }
 
 // ---- Kho khóa và chứng thư trong CSDL ----
+/** Chứng thư máy chủ TLS do CA `ca` cấp cho các tên máy, địa chỉ trong `dns` (dùng cho NATS: natscert.js). */
+export function newServerCert(ca, org, dns, now = new Date()) {
+  const { publicKey, privateKey } = keyPair()
+  const certPem = buildCert({ subjectName: name(dns[0], org), publicKey, isCa: false, signerKey: createPrivateKey(ca.keyPem), issuerName: caName(org), notBefore: new Date(now - 60_000), notAfter: years(LEAF_YEARS * 5), dns })
+  return { certPem, keyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }) }
+}
+
 async function loadKey(subject) {
   const row = (await sql(`SELECT cert_pem, key_enc FROM pki_key WHERE subject = ${lit(subject)}`))[0]
   return row ? { certPem: row[0], keyPem: decryptKey(row[1]) } : null

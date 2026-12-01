@@ -12,15 +12,19 @@
 // trong cửa sổ 1 giờ, ngoài cửa sổ đó bên nghe phải tự bỏ trùng theo event_id (khóa duy nhất của mọi tin).
 // Chạy nhiều bản bridge: chỉ bản giữ hợp đồng thuê (lease 30 giây, gia hạn mỗi vòng) trong stream_cursor được phát.
 // Tin chỉ có mã hồ sơ, bước, hành động, trạng thái và thời điểm: không có dữ liệu biểu mẫu, ghi chú hay tên người (không PII).
-// Máy khách NATS tối giản viết bằng node:net (giao thức chữ của NATS), để bridge vẫn không phụ thuộc thư viện ngoài.
-// shortcut: thứ tự tin trên NATS gần đúng theo id (tin commit trễ đến sau), bên nghe sắp lại theo event_id nếu cần; chưa có TLS tới NATS
-// (cùng mạng nội bộ Docker), chưa tách quyền theo tổ chức trên NATS (một token cho cả hệ thống).
+// Máy khách NATS tối giản viết bằng node:net/node:tls (giao thức chữ của NATS), để bridge vẫn không phụ thuộc thư viện ngoài.
+// Bảo mật: máy chủ yêu cầu TLS (CA riêng do dịch vụ nats-certs tạo) thì nâng kết nối lên TLS ngay sau INFO, kiểm chứng thư theo CA
+// trong NATS_CA; xác thực bằng tài khoản riêng (NATS_USER/NATS_PASSWORD): tài khoản của bridge chỉ được phát dx.> và quản lý stream DX,
+// tài khoản đọc chỉ được nghe (infra/nats/nats.conf). Một tài khoản lộ không cho phép giả tin của bên kia.
+// shortcut: thứ tự tin trên NATS gần đúng theo id (tin commit trễ đến sau), bên nghe sắp lại theo event_id nếu cần.
 import { connect as tcp } from 'node:net'
+import { connect as tlsConnect } from 'node:tls'
+import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { sql, lit } from './db.js'
 
-const { NATS_URL = '', NATS_TOKEN = '' } = process.env
+const { NATS_URL = '', NATS_USER = '', NATS_PASSWORD = '', NATS_CA = '' } = process.env
 export const STREAM = 'DX'
 const BATCH = 200
 const ACK_TIMEOUT_MS = 5000
@@ -29,29 +33,31 @@ const LEASE_S = 30
 const SETTLE = "interval '1 hour'" // sự kiện cũ hơn mức này coi như mọi giao dịch có id nhỏ hơn đã xong
 export const OWNER = `${hostname()}:${process.pid}:${randomBytes(4).toString('hex')}`
 
-/** Kết nối NATS tối giản: PUB/HPUB, SUB, PING; chờ trả lời qua hộp thư (inbox) riêng. */
-export async function natsConnect(url = NATS_URL, token = NATS_TOKEN) {
+/**
+ * Kết nối NATS tối giản: PUB/HPUB, SUB, PING; chờ trả lời qua hộp thư (inbox) riêng.
+ * auth: { user, pass, ca } (ca là nội dung PEM của CA; máy chủ đòi TLS mà không có ca thì từ chối kết nối).
+ */
+export async function natsConnect(url = NATS_URL, { user = NATS_USER, pass = NATS_PASSWORD, ca = NATS_CA && readFileSync(NATS_CA, 'utf8') } = {}) {
   const u = new URL(url)
-  const sock = tcp({ host: u.hostname, port: Number(u.port || 4222) })
+  let sock = tcp({ host: u.hostname, port: Number(u.port || 4222) })
   sock.setNoDelay(true)
   let buf = Buffer.alloc(0)
   const subs = new Map()
   const inbox = `_INBOX.${randomBytes(8).toString('hex')}`
   let sid = 1
   let ready
-  // Máy chủ đóng kết nối trước PONG (đang khởi động, sai token) hay im lặng quá hạn thì báo lỗi, không treo vòng outbox.
-  const opened = new Promise((ok, fail) => {
-    const timer = setTimeout(() => { fail(new Error('NATS: quá thời gian kết nối')); sock.destroy() }, ACK_TIMEOUT_MS)
+  let fail
+  // Máy chủ đóng kết nối trước PONG (đang khởi động, sai mật khẩu) hay im lặng quá hạn thì báo lỗi, không treo vòng outbox.
+  const opened = new Promise((ok, no) => {
+    const timer = setTimeout(() => { no(new Error('NATS: quá thời gian kết nối')); sock.destroy() }, ACK_TIMEOUT_MS)
     ready = () => { clearTimeout(timer); ok() }
-    sock.once('error', (err) => { clearTimeout(timer); fail(err) })
-    sock.once('close', () => { clearTimeout(timer); fail(new Error('NATS: kết nối đã đóng trước khi sẵn sàng')) })
+    fail = (err) => { clearTimeout(timer); no(err) }
   })
   const waiting = new Map() // mã hộp thư con -> resolve
   let closed = false
-  sock.on('error', () => {}) // lỗi mạng dẫn tới 'close'; xử lý ở đó để tiến trình bridge không sập
-  sock.on('close', () => { closed = true })
   const write = (s) => { if (closed) throw new Error('NATS: kết nối đã đóng'); sock.write(s) }
-  sock.on('data', (chunk) => {
+  const hello = () => write(`CONNECT ${JSON.stringify({ verbose: false, pedantic: false, headers: true, no_responders: true, name: 'workflow-bridge', tls_required: sock.encrypted === true, ...(user ? { user, pass } : {}) })}\r\nSUB ${inbox}.* 0\r\nPING\r\n`)
+  const onData = (chunk) => {
     buf = Buffer.concat([buf, chunk])
     for (;;) {
       const nl = buf.indexOf('\r\n')
@@ -71,16 +77,33 @@ export async function natsConnect(url = NATS_URL, token = NATS_TOKEN) {
       }
       buf = buf.subarray(nl + 2)
       if (op === 'INFO') {
-        write(`CONNECT ${JSON.stringify({ verbose: false, pedantic: false, headers: true, no_responders: true, name: 'workflow-bridge', ...(token ? { auth_token: token } : {}) })}\r\nSUB ${inbox}.* 0\r\nPING\r\n`)
+        const info = JSON.parse(args.join(' ') || '{}')
+        if (!info.tls_required) { hello(); continue }
+        if (!ca) { sock.destroy(); fail(new Error('NATS: máy chủ yêu cầu TLS nhưng chưa có NATS_CA')); return }
+        // Nâng chính kết nối này lên TLS (chuẩn của NATS: INFO bằng chữ thường, sau đó bắt tay TLS), kiểm chứng thư theo CA riêng.
+        const plain = sock
+        plain.removeListener('data', onData)
+        sock = tlsConnect({ socket: plain, ca, servername: u.hostname })
+        attach(sock)
+        sock.once('secureConnect', hello)
+        return
       } else if (op === 'PONG') {
         ready()
       } else if (op === 'PING') {
         write('PONG\r\n')
       } else if (op === '-ERR') {
-        sock.destroy(new Error(`NATS: ${args.join(' ')}`))
+        const err = new Error(`NATS: ${args.join(' ')}`)
+        fail(err)
+        sock.destroy(err)
       }
     }
-  })
+  }
+  function attach(s) {
+    s.on('data', onData)
+    s.on('error', (err) => fail(err)) // lỗi mạng hay chứng thư sai dẫn tới 'close'; tiến trình bridge không sập
+    s.on('close', () => { closed = true; fail(new Error('NATS: kết nối đã đóng trước khi sẵn sàng')) })
+  }
+  attach(sock)
   await opened
   const request = (subject, payload, headers = {}) => new Promise((ok, fail) => {
     if (closed) return fail(new Error('NATS: kết nối đã đóng'))
