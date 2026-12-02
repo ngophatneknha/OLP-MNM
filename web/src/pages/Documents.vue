@@ -7,7 +7,7 @@ Tài liệu (không gian [H]): mọi tệp đính kèm mà tôi được phép x
 <script setup>
 import { t } from '../i18n.js'
 import { computed, onMounted, ref } from 'vue'
-import { Download, FileText } from 'lucide-vue-next'
+import { Download } from 'lucide-vue-next'
 import { gql, downloadFile, formatSize, ago, toast } from '../lib.js'
 
 const files = ref(null)
@@ -36,7 +36,6 @@ const save = (file) => downloadFile(file).catch((err) => toast(err.message, fals
     <input id="doc-search" v-model="query" class="input max-w-sm" :placeholder="t('doc.findPh')" />
     <ul class="panel mt-4">
       <li v-for="f in shown" :key="f.id" class="panel-row">
-        <span class="tile-icon"><FileText :size="20" aria-hidden="true" /></span>
         <div class="min-w-[min(100%,12rem)] flex-1">
           <div class="font-medium">{{ f.name }}</div>
           <div class="text-sm text-pencil">

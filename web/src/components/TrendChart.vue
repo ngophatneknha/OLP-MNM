@@ -30,7 +30,7 @@ const aria = computed(() => t('mat.trendAria', { h: props.trend.at(-1)?.H ?? '�
 </script>
 
 <template>
-  <p v-if="!enough" class="rounded bg-ground px-4 py-6 text-sm text-pencil">{{ t('mat.noHistory', { h: trend.at(-1)?.H ?? '–', d: trend.at(-1)?.D ?? '–' }) }}</p>
+  <p v-if="!enough" class="text-sm text-pencil">{{ t('mat.noHistory', { h: trend.at(-1)?.H ?? '–', d: trend.at(-1)?.D ?? '–' }) }}</p>
   <svg v-else :viewBox="`0 0 ${W} ${H}`" class="h-auto w-full" role="img" :aria-label="aria">
     <g stroke="var(--color-line)" stroke-width="1" font-size="11" fill="var(--color-pencil)">
       <g v-for="v in [0, 50, 100]" :key="v">

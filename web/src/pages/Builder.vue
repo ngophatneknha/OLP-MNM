@@ -10,7 +10,7 @@ Sửa quy trình đang chạy không xuất bản thẳng mà mở một đề x
 import { t } from '../i18n.js'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2, Download, Upload } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, PenLine, Plus, Trash2, Download, Upload } from 'lucide-vue-next'
 import { gql, slug, toast, ROLE_LABEL, CATEGORIES } from '../lib.js'
 import { appJson, download } from '../exporter.js'
 import SignatureRow from '../components/SignatureRow.vue'
@@ -211,7 +211,7 @@ id="description" v-model="description" class="input" rows="3"
           :placeholder="t('bld.descPh')" />
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <button class="btn-primary" :disabled="drafting || description.trim().length < 10" @click="draft">
-            <Sparkles :size="16" aria-hidden="true" /> {{ drafting ? t('bld.drafting') : t('bld.draft') }}
+            <PenLine :size="16" aria-hidden="true" /> {{ drafting ? t('bld.drafting') : t('bld.draft') }}
           </button>
           <span class="text-sm text-pencil">{{ t('bld.aiOnlySuggests') }}</span>
         </div>

@@ -8,7 +8,7 @@ Gửi hồ sơ: chọn loại hồ sơ, điền form (dựng hoàn toàn từ qu
 import { t } from '../i18n.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ChevronRight, Paperclip, Send, Sparkles, X } from 'lucide-vue-next'
+import { ArrowLeft, ChevronRight, Paperclip, PenLine, Send, X } from 'lucide-vue-next'
 import { auth, gql, routeText, toast, uploadFile, formatSize, fillFromFile } from '../lib.js'
 import SignatureRow from '../components/SignatureRow.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
@@ -144,7 +144,7 @@ async function submit() {
               :type="field.type === 'date' ? 'date' : 'text'" :inputmode="field.type === 'number' ? 'decimal' : undefined"
               :aria-invalid="!!errors[field.key]" :aria-describedby="errors[field.key] ? `e-${field.key}` : undefined"
             />
-            <p v-if="aiFilled[field.key]" class="mt-1 inline-flex items-center gap-1 text-xs text-pen"><Sparkles :size="12" aria-hidden="true" /> {{ t('apps.aiCheck') }}</p>
+            <p v-if="aiFilled[field.key]" class="mt-1 inline-flex items-center gap-1 text-xs text-pen"><PenLine :size="12" aria-hidden="true" /> {{ t('apps.aiCheck') }}</p>
             <p v-if="errors[field.key]" :id="`e-${field.key}`" class="mt-1 text-sm text-seal">{{ errors[field.key] }}</p>
           </div>
         </div>
@@ -155,7 +155,7 @@ async function submit() {
             <li v-for="(file, i) in files" :key="i" class="flex items-center gap-2">
               <Paperclip :size="14" class="text-pencil" aria-hidden="true" /> <span class="min-w-0 flex-1 truncate">{{ file.name }}</span>
               <span class="num text-pencil">{{ formatSize(file.size) }}</span>
-              <button v-if="readable(file)" type="button" class="btn-quiet !min-h-7 !px-2 text-xs text-pen" :disabled="reading" @click="readWithAi(file)"><Sparkles :size="14" aria-hidden="true" /> {{ reading ? t('apps.aiReading') : t('apps.aiRead') }}</button>
+              <button v-if="readable(file)" type="button" class="btn-quiet !min-h-7 !px-2 text-xs text-pen" :disabled="reading" @click="readWithAi(file)"><PenLine :size="14" aria-hidden="true" /> {{ reading ? t('apps.aiReading') : t('apps.aiRead') }}</button>
               <button type="button" class="btn-icon !h-7 !w-7" :aria-label="t('apps.removeFile', { name: file.name })" @click="files.splice(i, 1)"><X :size="14" aria-hidden="true" /></button>
             </li>
           </ul>

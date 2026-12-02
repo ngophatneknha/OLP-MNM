@@ -23,7 +23,7 @@ Vào địa chỉ ứng dụng (mặc định http://localhost:3000), nhập tà
 ## [H] Con người
 
 ### Bàn làm việc
-Trang đầu tiên. Mục **Chờ bạn xử lý** (trưởng phòng, giám đốc, kế toán) liệt kê hồ sơ đang cần bạn kèm người gửi, thông tin chính và gợi ý của trợ lý AI nếu có; duyệt hoặc từ chối ngay tại đó. **Từ chối bắt buộc ghi lý do** để người gửi biết cần sửa gì. Mục **Hồ sơ bạn đã gửi** cho biết từng hồ sơ đang ở đâu.
+Trang đầu tiên. Với trưởng phòng, giám đốc, kế toán, mục đầu trang ghi luôn số việc ("2 hồ sơ chờ bạn") và liệt kê hồ sơ đang cần bạn kèm người gửi, thông tin chính và gợi ý của trợ lý AI nếu có; duyệt hoặc từ chối ngay tại đó. **Từ chối bắt buộc ghi lý do** để người gửi biết cần sửa gì. Mục **Hồ sơ bạn đã gửi** cho biết từng hồ sơ đang ở đâu; hồ sơ đã xong có dấu đỏ *ĐÃ DUYỆT* như tờ giấy đã đóng dấu.
 
 ### Bảng công việc
 Hồ sơ xếp cột như bảng Kanban: *Chờ bạn*, *Đang chờ người khác*, *Hoàn tất*, *Bị từ chối*. Mỗi cột hiện tối đa 15 hồ sơ mới nhất; bấm vào thẻ để mở hồ sơ.
@@ -43,8 +43,8 @@ Thông tin của bạn, số hồ sơ đã gửi, số việc đang chờ, và *
 Chọn loại hồ sơ, điền các ô (ô có dấu * bắt buộc), đính kèm tệp nếu cần (mỗi tệp tối đa 10 MB; tệp bị phát hiện mã độc sẽ bị từ chối) rồi gửi. Trang hồ sơ hiện **sơ đồ quy trình** (bước đang chờ sáng lên, bước đã ký có dấu ✓, bước không áp dụng nét đứt có đường vòng; tự cập nhật sau vài giây khi hồ sơ chuyển bước) và **hàng ô ký**: ai đã ký có dấu đỏ kèm tên và giờ, ô đang chờ sáng lên, và nhật ký đầy đủ bên dưới. Bạn không thể tự duyệt hồ sơ của chính mình.
 
 ### Quy trình
-Danh sách quy trình đang chạy, mỗi quy trình có **phiên bản** bất biến. Từ đây:
-- **Góp ý hoặc báo lỗi** quy trình: ai cũng làm được.
+Danh sách quy trình nằm bên trái (trên điện thoại là một hàng vuốt ngang); bấm tên để xem. Mỗi quy trình có **phiên bản** bất biến. Từ đây:
+- **Góp ý hoặc báo lỗi** quy trình: ai cũng làm được, bấm nút cùng tên để mở ô góp ý.
 - **Đề xuất thay đổi** (trưởng phòng): hệ thống hiển thị phần khác biệt bằng lời thường và **chạy thử trên các hồ sơ đã có**, cho biết bao nhiêu hồ sơ sẽ đổi đường đi. Người chấp nhận (giám đốc) phải khác người đề xuất. Hồ sơ cũ vẫn chạy theo phiên bản cũ.
 - **Tải BPMN 2.0** hoặc **Tải JSON** của quy trình đang chạy. Tệp BPMN có sẵn sơ đồ, mở và sửa được bằng bpmn.io hay Camunda Modeler; tệp JSON có cùng khuôn với kho mẫu `library/`.
 
@@ -86,7 +86,7 @@ Dữ liệu là của tổ chức, nên mọi thứ ở trang này tải về đ
 Gõ câu hỏi bằng lời thường. Trợ lý tìm trong hồ sơ và các tệp văn bản bạn **được phép xem**, trả lời ngắn gọn và **ghi số nguồn** cho từng ý; bấm vào nguồn để mở hồ sơ gốc. Nếu không có tài liệu nào liên quan, nó nói thẳng thay vì đoán. (Cần bật thành phần tìm kiếm, xem [TRI_TUE.md](TRI_TUE.md).)
 
 ### Trợ lý AI thử việc (trưởng phòng, giám đốc)
-Ở mỗi bước duyệt, trợ lý đi qua bốn nấc: *Người làm*, *Chạy bóng* (âm thầm cho ý kiến để so với quyết định của người), *Gợi ý* (người duyệt thấy gợi ý kèm lý do), *Tự duyệt* (chỉ duyệt hồ sơ hợp lệ, **không bao giờ tự từ chối**). Chỉ giám đốc nâng nấc, từng nấc một, và chỉ khi có ít nhất 10 quyết định thật của người với từ 90% khớp. Trưởng phòng và giám đốc hạ nấc được bất cứ lúc nào.
+Ở mỗi bước duyệt, trợ lý đi qua bốn nấc: *Người làm*, *Chạy bóng* (âm thầm cho ý kiến để so với quyết định của người), *Gợi ý* (người duyệt thấy gợi ý kèm lý do), *Tự duyệt* (chỉ duyệt hồ sơ hợp lệ, **không bao giờ tự từ chối**). Chỉ giám đốc nâng nấc, từng nấc một, và chỉ khi có ít nhất 10 quyết định thật của người với từ 90% khớp. Trưởng phòng và giám đốc hạ nấc được bất cứ lúc nào. Mọi bước duyệt nằm chung một bảng (quy trình, bước, nấc hiện tại); giám đốc thấy thêm cột *Tiến tới nấc sau*, ví dụ "5/6 quyết định, 83% khớp".
 
 ## Gặp sự cố?
 

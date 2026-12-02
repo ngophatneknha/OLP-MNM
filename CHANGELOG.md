@@ -25,6 +25,11 @@ SPDX-License-Identifier: Apache-2.0
 - Lỗi cần người dùng sửa (thêm người dùng, gửi hồ sơ, đính kèm tệp, gửi đề xuất, xuất bản quy trình, duyệt hoặc từ chối) hiện ngay dưới nút liên quan và không tự biến mất; từ chối lỗi thì giữ hộp thoại và lý do đã gõ.
 - Một cách ghi ngày giờ cho mọi trang: ngày luôn dạng 20/11/2026 (kể cả ô ngày trong biểu mẫu), nhãn quá hạn ở Bàn làm việc ghi "Quá 5,1 ngày" thay vì "Quá 123 giờ".
 - Trang Tài liệu khi trống có lối "Gửi hồ sơ có đính kèm"; chân thanh bên hiện đủ tên người và tên tổ chức thay vì cắt "An Nguy…"; câu giới thiệu trang Người dùng của tổ chức bỏ lặp chữ "tổ chức".
+- Bàn làm việc: bỏ khung chào và 3 ô số (trùng với câu tóm tắt); với người duyệt, mục đầu ghi luôn số việc ("2 hồ sơ chờ bạn"). Hồ sơ đã xong trong "Hồ sơ bạn đã gửi" có dấu đỏ nhỏ *ĐÃ DUYỆT* thay cho nhãn màu xanh.
+- Tiêu đề mục viết thường, đậm vừa, thay cho chữ in hoa giãn cách; biểu tượng loại hồ sơ không còn ô nền màu, trang Tài liệu bỏ biểu tượng lặp ở mỗi dòng. Chữ có chân chỉ còn cho thứ là giấy tờ (tên hồ sơ, chữ ký); tiêu đề trang Người dùng của tổ chức dùng kiểu chung. Nút nhờ AI dùng biểu tượng bút thay cho ngôi sao lấp lánh.
+- Số liệu: "Đang chờ lâu nhất lúc này" lên ngay sau tổng quan, trước mức trưởng thành H-P-D-I; xu hướng 4 tuần chưa đủ dữ liệu thì chỉ còn một dòng chữ.
+- Trợ lý AI: một bảng chung cho mọi bước duyệt thay cho một khối mỗi quy trình, có cột tiến độ lên nấc sau cho giám đốc; nút nâng, hạ nấc có nhãn đọc màn hình ghi rõ bước và quy trình.
+- Quy trình: danh sách quy trình luôn hiện bên trái (điện thoại: hàng vuốt ngang) thay cho ô chọn; ô góp ý chỉ mở khi bấm "Góp ý hoặc báo lỗi". Nhãn phiên bản dùng màu trung tính (vàng chỉ dành cho việc đang chờ); sửa vài lớp CSS không tồn tại (`page-hint`, `chip`, `text-slate-400`).
 - Điện thoại: thanh dưới chỉ còn 4 mục hằng ngày (Bàn làm việc, Gửi hồ sơ, Bảng công việc, Cá nhân) và mục "Thêm" chứa phần còn lại cùng nút đổi ngôn ngữ; nhân viên thấy khối "Gửi hồ sơ mới" ở đầu Bàn làm việc.
 
 ## [2.7.2] - 2026-12-06

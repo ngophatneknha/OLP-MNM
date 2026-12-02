@@ -72,29 +72,47 @@ const recent = computed(() => opinions.value.filter((o) => o.matched !== null).s
   <p v-else-if="!sections.length" class="panel mt-8 px-4 py-5 text-pencil">{{ t('ast.none') }}</p>
   <p v-if="!isDirector && apps" class="hint mt-4">{{ t('ast.evidenceHint') }}</p>
 
-  <section v-for="s in sections" :key="s.app.key" class="mt-8" :aria-label="s.app.name">
-    <h2 class="section-title">{{ s.app.name }}</h2>
-    <ul class="panel mt-3">
-      <li v-for="item in s.steps" :key="item.step.key" class="panel-row items-start">
-        <div class="min-w-[min(100%,13rem)] flex-1">
-          <div class="font-medium">{{ item.step.name }}</div>
-          <div class="text-xs text-pencil">{{ ROLE_LABEL[item.step.role] }}</div>
-          <span class="pill mt-2" :class="item.level >= 3 ? 'pill-done' : item.level === 2 ? 'pill-wait' : 'pill-plain'">{{ t('ast.level', { n: item.level, name: AUTONOMY[item.level].name }) }}</span>
-        </div>
-
-        <div v-if="isDirector && item.level >= 2" class="min-w-[min(100%,13rem)] flex-1 text-sm">
-          <div class="num">{{ t('ast.matched') }} <strong>{{ t('ast.matchedOf', { hits: item.ev.hits, total: item.ev.total }) }}</strong><template v-if="item.ev.total"> ({{ Math.round(item.ev.hits / item.ev.total * 100) }}%)</template></div>
-          <div class="mt-1 h-2 overflow-hidden rounded-full bg-ground"><div class="h-full rounded-full" :class="canRaise(item.ev, item.level) ? 'bg-done' : 'bg-pen'" :style="{ width: `${Math.min(100, item.ev.total / MIN_DECISIONS * 100)}%` }" /></div>
-          <div class="mt-1 text-xs text-pencil">{{ item.level >= 4 ? t('ast.top') : canRaise(item.ev, item.level) ? t('ast.enough') : t('ast.need', { n: MIN_DECISIONS, pct: MIN_RATE * 100 }) }}</div>
-        </div>
-
-        <div class="flex gap-2">
-          <button v-if="isDirector && item.level < 4" class="btn-primary" :disabled="!canRaise(item.ev, item.level)" @click="setLevel(s.app, item, item.level + 1)"><ArrowUp :size="16" aria-hidden="true" /> {{ t('ast.raise') }}</button>
-          <button v-if="item.level > 1" class="btn-quiet" @click="setLevel(s.app, item, item.level - 1)"><ArrowDown :size="16" aria-hidden="true" /> {{ t('ast.lower') }}</button>
-        </div>
-      </li>
-    </ul>
-  </section>
+  <!-- Một bảng cho mọi bước duyệt: so được các bước với nhau thay vì đọc từng khối giống hệt. -->
+  <div v-if="sections.length" class="panel mt-8 overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="text-xs text-pencil">
+        <tr>
+          <th class="px-4 py-2 font-medium">{{ t('stats.th.process') }}</th>
+          <th class="px-4 py-2 font-medium">{{ t('proc.th.step') }}</th>
+          <th class="px-4 py-2 font-medium">{{ t('ast.th.level') }}</th>
+          <th v-if="isDirector" class="px-4 py-2 font-medium">{{ t('ast.th.next') }}</th>
+          <th class="px-4 py-2"><span class="sr-only">{{ t('ast.th.actions') }}</span></th>
+        </tr>
+      </thead>
+      <tbody v-for="s in sections" :key="s.app.key" class="border-t border-line">
+        <tr v-for="(item, i) in s.steps" :key="item.step.key" :class="{ 'border-t border-line': i }">
+          <th v-if="i === 0" scope="rowgroup" :rowspan="s.steps.length" class="px-4 py-3 align-top font-medium">{{ s.app.name }}</th>
+          <td class="px-4 py-3 align-top">
+            <div>{{ item.step.name }}</div>
+            <div class="text-xs text-pencil">{{ ROLE_LABEL[item.step.role] }}</div>
+          </td>
+          <td class="px-4 py-3 align-top">
+            <span class="pill whitespace-nowrap" :class="item.level >= 3 ? 'pill-done' : item.level === 2 ? 'pill-wait' : 'pill-plain'">{{ t('ast.level', { n: item.level, name: AUTONOMY[item.level].name }) }}</span>
+          </td>
+          <td v-if="isDirector" class="min-w-48 px-4 py-3 align-top">
+            <template v-if="item.level >= 4">{{ t('ast.top') }}</template>
+            <template v-else-if="item.level >= 2">
+              <div class="num">{{ t('ast.matchedOf', { hits: item.ev.hits, total: item.ev.total }) }}<template v-if="item.ev.total">, {{ t('ast.matchPct', { pct: Math.round(item.ev.hits / item.ev.total * 100) }) }}</template></div>
+              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-ground"><div class="h-full rounded-full" :class="canRaise(item.ev, item.level) ? 'bg-done' : 'bg-pen'" :style="{ width: `${Math.min(100, item.ev.total / MIN_DECISIONS * 100)}%` }" /></div>
+              <div class="mt-1 text-xs text-pencil">{{ canRaise(item.ev, item.level) ? t('ast.enough') : t('ast.need', { n: MIN_DECISIONS, pct: MIN_RATE * 100 }) }}</div>
+            </template>
+            <span v-else class="text-pencil">{{ t('ast.offHint') }}</span>
+          </td>
+          <td class="px-4 py-3 align-top">
+            <div class="flex justify-end gap-2">
+              <button v-if="isDirector && item.level < 4" class="btn-primary whitespace-nowrap" :disabled="!canRaise(item.ev, item.level)" :aria-label="t('ast.raiseAria', { step: item.step.name, process: s.app.name })" @click="setLevel(s.app, item, item.level + 1)"><ArrowUp :size="16" aria-hidden="true" /> {{ t('ast.raise') }}</button>
+              <button v-if="item.level > 1" class="btn-quiet whitespace-nowrap" :aria-label="t('ast.lowerAria', { step: item.step.name, process: s.app.name })" @click="setLevel(s.app, item, item.level - 1)"><ArrowDown :size="16" aria-hidden="true" /> {{ t('ast.lower') }}</button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
   <section v-if="recent.length" class="mt-10" aria-labelledby="recent-title">
     <h2 id="recent-title" class="section-title">{{ t('ast.recent') }}</h2>

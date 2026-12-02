@@ -86,6 +86,17 @@ const percent = (n) => (m.value.total ? Math.round((n / m.value.total) * 100) : 
       </ul>
     </section>
 
+    <section v-if="m.longestWaiting.length" aria-labelledby="stuck-title">
+      <h2 id="stuck-title" class="section-title">{{ t('stats.stuckTitle') }}</h2>
+      <ul class="panel mt-3">
+        <li v-for="w in m.longestWaiting" :key="w.id" class="panel-row">
+          <RouterLink :to="`/ho-so/${w.id}`" class="min-w-[min(100%,14rem)] flex-1 font-medium hover:text-pen hover:underline">{{ t('stats.stuckRef', { process: w.process, no: w.no }) }}</RouterLink>
+          <span class="text-sm text-pencil">{{ t('stats.waitsOn', { role: ROLE_LABEL[w.role], step: w.step }) }}</span>
+          <span class="pill pill-wait num">{{ formatHours(w.hours) }}</span>
+        </li>
+      </ul>
+    </section>
+
     <section v-if="maturity" aria-labelledby="mat-title">
       <h2 id="mat-title" class="section-title">{{ t('mat.title') }}</h2>
       <p class="mt-1 max-w-[65ch] text-pencil">{{ t('mat.lead') }}</p>
@@ -175,17 +186,6 @@ const percent = (n) => (m.value.total ? Math.round((n / m.value.total) * 100) : 
             <div class="h-2 flex-1 overflow-hidden rounded-full bg-ground"><div class="h-full rounded-full bg-pen" :style="{ width: `${(s.avgHours / maxHours) * 100}%` }" /></div>
             <span class="num w-20 text-right text-sm">{{ formatHours(s.avgHours) }}</span>
           </div>
-        </li>
-      </ul>
-    </section>
-
-    <section v-if="m.longestWaiting.length" aria-labelledby="stuck-title">
-      <h2 id="stuck-title" class="section-title">{{ t('stats.stuckTitle') }}</h2>
-      <ul class="panel mt-3">
-        <li v-for="w in m.longestWaiting" :key="w.id" class="panel-row">
-          <RouterLink :to="`/ho-so/${w.id}`" class="min-w-[min(100%,14rem)] flex-1 font-medium hover:text-pen hover:underline">{{ t('stats.stuckRef', { process: w.process, no: w.no }) }}</RouterLink>
-          <span class="text-sm text-pencil">{{ t('stats.waitsOn', { role: ROLE_LABEL[w.role], step: w.step }) }}</span>
-          <span class="pill pill-wait num">{{ formatHours(w.hours) }}</span>
         </li>
       </ul>
     </section>

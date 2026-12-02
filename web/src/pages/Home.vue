@@ -61,21 +61,11 @@ const summary = computed(() => {
   if (running) parts.push(t('home.sum.running', { n: running }))
   return parts.length ? t('home.sum.has', { parts: parts.join(t('home.sum.and')) }) : t('home.sum.none')
 })
-const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'pill-stop' }[s.status])
 </script>
 
 <template>
-  <section class="hero">
-    <div>
-      <h1 class="page-title">{{ greeting() }}, {{ givenName(auth.name) }}</h1>
-      <p class="page-lead">{{ summary }}</p>
-    </div>
-    <dl v-if="submissions" class="flex gap-4">
-      <div class="hero-stat"><dt>{{ t('home.stat.waiting') }}</dt><dd class="num">{{ waiting.length }}</dd></div>
-      <div class="hero-stat"><dt>{{ t('home.stat.running') }}</dt><dd class="num">{{ mine.filter((s) => s.status === 'running').length }}</dd></div>
-      <div class="hero-stat"><dt>{{ t('home.stat.done') }}</dt><dd class="num">{{ mine.filter((s) => s.status === 'approved').length }}</dd></div>
-    </dl>
-  </section>
+  <h1 class="page-title">{{ greeting() }}, {{ givenName(auth.name) }}</h1>
+  <p class="page-lead">{{ summary }}</p>
 
   <p v-if="ready.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-pen-wash px-4 py-3 text-sm">
     <span>{{ t('ai.ready', { n: ready.length }) }}</span>
@@ -86,10 +76,10 @@ const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'p
     {{ t('home.failed', { err: failed }) }}
   </p>
 
-  <div v-if="submissions" class="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <div v-if="submissions" class="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
     <div class="min-w-0 space-y-8">
       <section v-if="auth.role !== 'staff'" aria-labelledby="waiting-title">
-        <h2 id="waiting-title" class="section-title">{{ t('home.waitTitle') }}</h2>
+        <h2 id="waiting-title" class="section-title">{{ waiting.length ? t('home.waitCount', { n: waiting.length }) : t('home.waitTitle') }}</h2>
         <div v-if="waiting.length === 0" class="panel mt-3 flex items-center gap-3 px-4 py-5 text-pencil">
           <CircleCheck :size="20" class="text-done" aria-hidden="true" /> {{ t('home.waitDone') }}
         </div>
@@ -119,7 +109,8 @@ const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'p
               <div class="font-medium">{{ t('home.item', { name: s.app.name, no: s.no }) }}</div>
               <div class="num text-sm text-pencil">{{ headline(s) }}</div>
             </div>
-            <span class="pill" :class="pill(s)">{{ whereIs(s) }}</span>
+            <span v-if="s.status === 'approved'" class="text-xs text-pencil"><span class="stamp stamp-sm mr-2">{{ t('sig.stamp.approved') }}</span>{{ ago(s.finished_at) }}</span>
+            <span v-else class="pill" :class="s.status === 'rejected' ? 'pill-stop' : 'pill-wait'">{{ whereIs(s) }}</span>
             <ChevronRight :size="18" class="hidden text-pencil sm:block" aria-hidden="true" />
           </RouterLink>
         </div>

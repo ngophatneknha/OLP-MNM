@@ -10,5 +10,5 @@ const ICONS = { 'Tài chính': Banknote, 'Nhân sự': CalendarDays, 'Mua sắm'
 </script>
 
 <template>
-  <span class="tile-icon"><component :is="ICONS[category] ?? FileText" :size="20" aria-hidden="true" /></span>
+  <component :is="ICONS[category] ?? FileText" :size="20" class="shrink-0 text-pencil" aria-hidden="true" />
 </template>
