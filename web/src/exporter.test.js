@@ -4,7 +4,8 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { csvCell, toCsv, toJson, eventRows } from './exporter.js'
+import { csvCell, toCsv, toJson, eventRows, appJson } from './exporter.js'
+import { readFileSync } from 'node:fs'
 import { incompleteLogs } from './maturity.js'
 
 const sub = (over = {}) => ({
@@ -42,4 +43,9 @@ test('incompleteLogs: bước không áp dụng không bị tính thiếu; thi�
   assert.equal(incompleteLogs([sub()]).length, 0, 'giám đốc không áp dụng cho 3 triệu')
   assert.equal(incompleteLogs([sub({ data: { so_tien: 9000000 } })]).length, 1, 'trên 5 triệu cần giám đốc')
   assert.equal(incompleteLogs([sub({ status: 'running', data: { so_tien: 9000000 } })]).length, 0, 'hồ sơ đang chạy chưa tính')
+})
+
+test('quy trình xuất ra JSON đúng khuôn tệp trong library/ để nhập lại được', () => {
+  const item = JSON.parse(readFileSync(new URL('../../library/tam_ung.json', import.meta.url)))
+  assert.deepEqual(JSON.parse(appJson({ ...item, status: 'published', versions: [] })), item)
 })

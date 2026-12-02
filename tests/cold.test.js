@@ -82,6 +82,17 @@ describe('LIN: phả hệ dữ liệu lấy tự động từ danh mục Postgre
     assert.ok(edges.some((e) => e.to === `bi.app_${app}` && e.from === 'public.submission'), 'thiếu cạnh bảng nguồn -> view báo cáo')
     assert.ok(edges.some((e) => /cold_archive/.test(e.to) && e.from === 'public.submission_event'))
   })
+  test('LIN-02 quy trình tải ra BPMN 2.0 có sơ đồ cho mọi vai trò; mã lạ → 404; không token → 401', async () => {
+    const app = await publishApp()
+    const r = await call('staff1', `/apps/${app}/bpmn`)
+    assert.equal(r.status, 200)
+    assert.match(r.headers.get('content-disposition'), new RegExp(`${app}\\.bpmn`))
+    const xml = await r.text()
+    assert.match(xml, new RegExp(`<process id="app_${app}"`))
+    assert.match(xml, new RegExp(`<bpmndi:BPMNPlane id="plane" bpmnElement="app_${app}">`))
+    assert.equal((await call('staff1', '/apps/khong_co/bpmn')).status, 404)
+    assert.equal((await fetch(`${GW}/apps/${app}/bpmn`)).status, 401)
+  })
 })
 
 describe('ING: nạp hàng loạt hồ sơ', () => {

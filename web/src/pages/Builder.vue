@@ -10,8 +10,9 @@ Sửa quy trình đang chạy không xuất bản thẳng mà mở một đề x
 import { t } from '../i18n.js'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2, Download } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2, Download, Upload } from 'lucide-vue-next'
 import { gql, slug, toast, ROLE_LABEL, CATEGORIES } from '../lib.js'
+import { appJson, download } from '../exporter.js'
 import SignatureRow from '../components/SignatureRow.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
 
@@ -76,6 +77,22 @@ function fork(item) {
   load({ ...item, key: taken ? '' : item.key, name: taken ? t('bld.copy', { name: item.name }) : item.name })
 }
 
+const importError = ref('')
+/** Nhập quy trình từ tệp JSON (tệp "Tải JSON" xuất ra, hay tệp trong thư mục library/). Máy chủ vẫn kiểm tra đầy đủ khi xuất bản. */
+async function importFile(event) {
+  const [file] = event.target.files
+  event.target.value = ''
+  importError.value = ''
+  try {
+    const item = JSON.parse(await file.text())
+    const spec = item?.spec
+    if (!Array.isArray(spec?.fields) || !Array.isArray(spec.steps) || !spec.fields.every((f) => typeof f?.label === 'string') || !spec.steps.every((s) => typeof s?.name === 'string')) throw new Error('shape')
+    fork({ ...item, key: /^[a-z][a-z0-9_]{1,30}$/.test(item.key) ? item.key : '', name: String(item.name ?? '') })
+  } catch {
+    importError.value = t('bld.importBad', { name: file.name })
+  }
+}
+
 async function draft() {
   drafting.value = true
   aiError.value = ''
@@ -123,12 +140,7 @@ const preview = computed(() => toSpec())
 
 function exportJson() {
   const key = app.key || slug(app.name)
-  const content = JSON.stringify({ key, name: app.name.trim(), category: app.category, description: app.description.trim() || app.name.trim(), spec: toSpec() }, null, 2)
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([content + '\n'], { type: 'application/json' }))
-  link.download = `${key}.json`
-  link.click()
-  URL.revokeObjectURL(link.href)
+  download(`${key}.json`, appJson({ key, name: app.name.trim(), category: app.category, description: app.description.trim(), spec: toSpec() }), 'application/json')
 }
 
 async function propose() {
@@ -220,6 +232,8 @@ id="description" v-model="description" class="input" rows="3"
 
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
       <button class="btn-quiet" @click="fromScratch"><Plus :size="16" aria-hidden="true" /> {{ t('bld.scratch') }}</button>
+      <label class="btn-quiet cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pen"><Upload :size="16" aria-hidden="true" /> {{ t('bld.import') }}<input type="file" accept=".json,application/json" class="sr-only" @change="importFile" /></label>
+      <p v-if="importError" class="w-full text-sm text-seal" role="alert">{{ importError }}</p>
     </div>
 
     <section v-if="existing.length" aria-labelledby="mine-title">

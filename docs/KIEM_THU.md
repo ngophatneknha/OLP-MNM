@@ -95,6 +95,7 @@ Kết quả rà soát 1.2.1: cài sạch từ bản phát hành 1.2.0 giải né
 | COLD-04 | Chỉ giám đốc vận hành kho lạnh | Nhân viên, trưởng phòng bị 403; không token bị 401 |
 | LAKE-01 | SQL trên kho lạnh bằng DuckDB (`scripts/cold-sql.sh`): hồ sơ đã xuất hiện trong bảng ảo `cold` theo đúng tổ chức, đọc được dữ liệu và nhật ký sự kiện | DuckDB đọc S3 bằng SigV4 |
 | LIN-01 | Phả hệ lấy tự động từ danh mục PostgreSQL: view báo cáo của ứng dụng vừa xuất bản truy ngược về bảng nguồn | `GET /lineage` |
+| LIN-02 | Quy trình tải ra BPMN 2.0 có sơ đồ (mở được bằng bpmn.io), mọi vai trò đọc được; mã lạ 404, không token 401 | `GET /apps/<mã>/bpmn` |
 | ING-01 | Nạp CSV nhiều dòng: dòng đúng được nhận, dòng sai bị từ chối kèm số dòng, rào chắn của CSDL vẫn nguyên | `POST /ingest?app=<mã>` bằng token nhân viên |
 | ING-02 | Nạp JSON; ứng dụng lạ 404; quá 500 dòng 413; không token 401 | như trên |
 

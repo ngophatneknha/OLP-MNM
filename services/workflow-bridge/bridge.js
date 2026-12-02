@@ -17,9 +17,9 @@
 
 import { createServer } from 'node:http'
 import { readdirSync, readFileSync } from 'node:fs'
-import { validateSpec, toBpmn, toViewSql, simulate } from './compile.js'
+import { validateSpec, toBpmn, toViewSql, simulate, withDiagram } from './compile.js'
 import { generateApp } from './ai.js'
-import { handleFiles } from './files.js'
+import { handleFiles, asUser, HttpError } from './files.js'
 import { handleEvents, notify } from './events.js'
 import { handleCold, archiveAll, claimsOf } from './cold.js'
 import { startAnchoring } from './anchor.js'
@@ -214,6 +214,22 @@ startAnchoring()
 // Mỗi ngày đẩy hồ sơ đã kết thúc quá ARCHIVE_AFTER_DAYS (mặc định 90) xuống kho lạnh.
 setInterval(() => withSpan('archive daily', { root: true }, archiveAll).catch((err) => console.error('Xuất kho lạnh:', err.message)), 24 * 3600 * 1000).unref()
 
+/** GET /apps/<key>/bpmn: tải quy trình dạng BPMN 2.0 có sơ đồ để mở bằng công cụ khác. Đọc bằng quyền của người gọi qua Hasura. */
+async function handleAppExport(req, res) {
+  try {
+    const key = req.method === 'GET' && req.url.match(/^\/apps\/([a-z][a-z0-9_]{1,30})\/bpmn$/)?.[1]
+    if (!key) throw new HttpError(404, 'Không tìm thấy')
+    const app = (await asUser(req, 'query($k: String!) { app_by_pk(key: $k) { key name spec } }', { k: key })).app_by_pk
+    if (!app) throw new HttpError(404, 'Không tìm thấy quy trình')
+    res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'content-disposition': `attachment; filename="${app.key}.bpmn"` })
+      .end(withDiagram(toBpmn(app.key, app.name, app.spec)))
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500
+    if (status === 500) console.error(err)
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ message: status === 500 ? 'Lỗi máy chủ' : err.message }))
+  }
+}
+
 async function route(req, res) {
   accessLog(req, res)
   // Cổng 3000 mở cho mọi container cùng mạng: không tin phần giữa của JWT nếu chưa kiểm chữ ký (H1).
@@ -230,6 +246,7 @@ async function route(req, res) {
   if (req.url.startsWith('/files')) return handleFiles(req, res)
   if (req.url.startsWith('/fill')) return handleFill(req, res)
   if (req.url.startsWith('/search') || req.url.startsWith('/ask')) return handleSearch(req, res)
+  if (req.url.startsWith('/apps/')) return handleAppExport(req, res)
   try {
     if (req.method !== 'POST' || req.headers['x-bridge-secret'] !== BRIDGE_SECRET) {
       res.writeHead(401).end()

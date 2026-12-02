@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { validateSpec, toBpmn, toViewSql, isKey, simulate } from './compile.js'
+import { validateSpec, toBpmn, toViewSql, isKey, simulate, withDiagram } from './compile.js'
 
 const spec = {
   fields: [
@@ -44,6 +44,15 @@ test('BPMN có rẽ nhánh điều kiện, nhánh từ chối và bước task',
   // mọi targetRef/sourceRef đều trỏ tới phần tử có thật
   const ids = new Set([...bpmn.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]))
   for (const [, ref] of bpmn.matchAll(/(?:sourceRef|targetRef|default)="([^"]+)"/g)) assert.ok(ids.has(ref), ref)
+})
+
+test('BPMN tải về có sơ đồ: mỗi nút một hình, mỗi luồng một đường nối', () => {
+  const bpmn = withDiagram(toBpmn('tam_ung', 'Tạm ứng', spec))
+  const ids = [...bpmn.matchAll(/<(?:startEvent|endEvent|userTask|exclusiveGateway|sequenceFlow) id="([^"]+)"/g)].map((m) => m[1])
+  const drawn = [...bpmn.matchAll(/bpmnElement="([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual([...drawn].sort(), [...ids, 'app_tam_ung'].sort())
+  assert.match(bpmn, /xmlns:bpmndi="http:\/\/www.omg.org\/spec\/BPMN\/20100524\/DI"/)
+  assert.ok(!toBpmn('tam_ung', 'Tạm ứng', spec).includes('bpmndi'), 'bản triển khai cho Flowable giữ nguyên')
 })
 
 test('view phẳng ép kiểu số', () => {

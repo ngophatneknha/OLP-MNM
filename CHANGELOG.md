@@ -13,8 +13,12 @@ SPDX-License-Identifier: Apache-2.0
 - `seed.js` nạp thêm quy trình sửa chữa, 3 cảm biến có tọa độ (một cái đang vượt ngưỡng nên tự mở hồ sơ sửa chữa) và một hóa đơn đính kèm, để Bản đồ cảm biến, Tài liệu và Hỏi đáp không trống trong buổi trình diễn. Tất cả đi qua API như người dùng thật.
 - Hỏi đáp tài liệu có 3 câu hỏi mẫu bấm được, khớp dữ liệu mẫu.
 - Trang đăng nhập Keycloak có theme `infra/keycloak/themes/dxlab` (kế thừa keycloak.v2): màu và ô "DX" giống web, tiếng Việt mặc định (Keycloak không có sẵn bản dịch tiếng Việt), kể cả trang thiết lập và nhập mã OTP. Realm bật đa ngôn ngữ `vi`, `en`; máy đã chạy từ trước chọn theme theo hướng dẫn ở docs/VAN_HANH.md.
+- Trang "Dữ liệu của tổ chức" (`/du-lieu`, giám đốc): tải toàn bộ hồ sơ và nhật ký ra CSV/JSON, tải từng quy trình dạng BPMN 2.0 và JSON, nút "Kiểm chứng" tính lại chuỗi băm của kho lạnh (`/archive/verify`) và nhật ký kiểm toán (`/audit/verify`) rồi báo bằng lời, và bảng phả hệ dữ liệu (`/lineage`).
+- `GET /apps/<mã>/bpmn`: BPMN 2.0 kèm sơ đồ (`withDiagram` trong `compile.js`, các nút xếp một hàng, nhánh từ chối đi xuống) để mở bằng bpmn.io hay Camunda Modeler; bản triển khai cho Flowable giữ nguyên không có sơ đồ. Trang Quy trình có nút "Tải BPMN 2.0" và "Tải JSON".
+- Soạn quy trình có "Nhập từ tệp JSON" (cùng khuôn với `library/` và tệp tải về); tệp hỏng báo ngay dưới nút, trùng mã thì thành bản sao.
 
 ### Changed
+- Tệp JSON tải về không còn ký tự BOM ở đầu (chuẩn JSON không cho phép, và `JSON.parse` của Node báo lỗi khi đọc); CSV vẫn có BOM để Excel đọc đúng tiếng Việt.
 - Khóa tài khoản ở trang Người dùng của tổ chức phải gõ lại đúng tên đăng nhập của người bị khóa (như xóa kho trên GitHub); máy chủ cũng kiểm tra lại (`confirm` trong thân `POST /orgs/users/<id>/disable`). Giám đốc nay tự khóa được mình sau cảnh báo, có cảnh báo riêng khi là giám đốc duy nhất còn hoạt động, rồi bị đăng xuất; giám đốc khác mở lại. Ca ORG-15 sửa theo.
 - Điểm H (hồ sơ không chờ quá 48 giờ) và "Gợi ý cải tiến quy trình" tính cả hồ sơ chưa xong đang chờ ở bước hiện tại; trước đây chỉ tính bước đã ký nên có thể ghi 100% trong khi hồ sơ đang chờ nhiều ngày.
 - Hỏi đáp tài liệu hỏi máy chủ trước (`GET /ask` trả `{ enabled }`, kiểm Meilisearch còn chạy); tìm kiếm chưa bật thì báo bằng lời thường thay vì để người dùng gõ câu hỏi rồi mới thấy lỗi. Thông báo lỗi 503 không còn lộ tên tệp cấu hình; chi tiết bật profile chỉ hiện cho giám đốc.

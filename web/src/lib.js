@@ -246,14 +246,15 @@ export async function uploadFile(submissionId, file) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message ?? t('err.upload', { name: file.name }))
 }
 
-/** Tải tệp về máy. Trình duyệt không gửi được token khi bấm liên kết, nên lấy qua fetch rồi lưu. */
-export async function downloadFile(file) {
+/** Tải một điểm cuối của gateway thành tệp. Trình duyệt không gửi được token khi bấm liên kết, nên lấy qua fetch rồi lưu. */
+export async function downloadPath(path, name) {
   await keycloak.updateToken(30)
-  const res = await fetch(`${apiUrl}/files/${file.id}`, { headers: { authorization: `Bearer ${keycloak.token}`, 'x-hasura-role': auth.role } })
+  const res = await fetch(`${apiUrl}${path}`, { headers: { authorization: `Bearer ${keycloak.token}`, 'x-hasura-role': auth.role } })
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message ?? t('err.download'))
   const link = document.createElement('a')
   link.href = URL.createObjectURL(await res.blob())
-  link.download = file.name
+  link.download = name
   link.click()
   URL.revokeObjectURL(link.href)
 }
+export const downloadFile = (file) => downloadPath(`/files/${file.id}`, file.name)

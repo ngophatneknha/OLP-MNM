@@ -46,9 +46,10 @@ Chọn loại hồ sơ, điền các ô (ô có dấu * bắt buộc), đính k�
 Danh sách quy trình đang chạy, mỗi quy trình có **phiên bản** bất biến. Từ đây:
 - **Góp ý hoặc báo lỗi** quy trình: ai cũng làm được.
 - **Đề xuất thay đổi** (trưởng phòng): hệ thống hiển thị phần khác biệt bằng lời thường và **chạy thử trên các hồ sơ đã có**, cho biết bao nhiêu hồ sơ sẽ đổi đường đi. Người chấp nhận (giám đốc) phải khác người đề xuất. Hồ sơ cũ vẫn chạy theo phiên bản cũ.
+- **Tải BPMN 2.0** hoặc **Tải JSON** của quy trình đang chạy. Tệp BPMN có sẵn sơ đồ, mở và sửa được bằng bpmn.io hay Camunda Modeler; tệp JSON có cùng khuôn với kho mẫu `library/`.
 
 ### Soạn quy trình (trưởng phòng)
-Ba cách tạo: lấy từ **kho quy trình mẫu**, tự khai báo ô và bước trên form, hoặc **gõ mô tả bằng lời** để trợ lý AI phác thảo. AI chỉ đề xuất: bạn xem lại trên form rồi mới **Xuất bản**. Mỗi bước có người xử lý (vai trò), loại (duyệt hoặc chỉ thực hiện) và điều kiện tùy chọn, ví dụ "chỉ khi Số tiền trên 5.000.000". Bản mô tả sai sẽ không bao giờ được xuất bản.
+Bốn cách tạo: lấy từ **kho quy trình mẫu**, tự khai báo ô và bước trên form, **nhập từ tệp JSON** (tệp tải từ trang Quy trình của một tổ chức khác, hay một tệp trong `library/`), hoặc **gõ mô tả bằng lời** để trợ lý AI phác thảo. AI chỉ đề xuất: bạn xem lại trên form rồi mới **Xuất bản**. Mỗi bước có người xử lý (vai trò), loại (duyệt hoặc chỉ thực hiện) và điều kiện tùy chọn, ví dụ "chỉ khi Số tiền trên 5.000.000". Bản mô tả sai sẽ không bao giờ được xuất bản.
 
 ## [D] Dữ liệu
 
@@ -71,6 +72,13 @@ Ba cách tạo: lấy từ **kho quy trình mẫu**, tự khai báo ô và bư�
 | I, Trí tuệ | bước đã có ý kiến của trợ lý AI (50%); bước đã nâng nấc tự chủ (50%) |
 
 Thành phần chưa có dữ liệu thì bỏ ra khỏi trung bình. Mức: dưới 40 "Khởi đầu", từ 40 "Đang phát triển", từ 70 "Trưởng thành". Công thức nằm ở `web/src/maturity.js`, có kiểm thử.
+
+### Dữ liệu của tổ chức (giám đốc)
+Dữ liệu là của tổ chức, nên mọi thứ ở trang này tải về được ở định dạng mở và dùng được ngoài DX-Lab:
+- **Hồ sơ và nhật ký ký duyệt:** toàn bộ hồ sơ ra CSV (mở bằng Excel hay LibreOffice Calc) hoặc JSON (giữ thêm dữ liệu từng hồ sơ).
+- **Quy trình:** mỗi quy trình đang chạy tải được dạng BPMN 2.0 (có sơ đồ) và JSON.
+- **Kiểm chứng:** một nút tính lại chuỗi mã băm của kho lạnh và của nhật ký kiểm toán, rồi báo bằng lời "nguyên vẹn" hoặc liệt kê chỗ bị sửa, bị xóa.
+- **Phả hệ dữ liệu:** bảng nào chảy sang view báo cáo, kho lạnh hay số liệu nào. Các view báo cáo lấy thẳng từ danh mục của PostgreSQL, không khai tay.
 
 ## [I] Trí tuệ
 

@@ -8,7 +8,8 @@ và chạy thử trên hồ sơ cũ, người khác duyệt mới phát hành), 
 <script setup>
 import { live } from '../live.js'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { auth, gql, diffSpec, formatTime } from '../lib.js'
+import { auth, gql, diffSpec, formatTime, downloadPath } from '../lib.js'
+import { appJson, download } from '../exporter.js'
 import SignatureRow from '../components/SignatureRow.vue'
 import ProcessFlow from '../components/ProcessFlow.vue'
 import { t } from '../i18n.js'
@@ -21,7 +22,7 @@ const issue = reactive({ title: '', body: '' })
 let timer
 
 const QUERY = `{ app(order_by: {name: asc}) {
-  key name status spec
+  key name status spec category description
   versions(order_by: {version: desc}) { version spec note author_name reviewer_name created_at }
   changes(order_by: {id: desc}) { id name spec note status checks author_id author_name reviewer_name review_note created_at decided_at }
   issues(order_by: {id: desc}) { id title body status author_name created_at }
@@ -64,6 +65,9 @@ const sendIssue = () => run(async () => {
   issue.title = issue.body = ''
 })
 
+const getBpmn = () => run(() => downloadPath(`/apps/${app.value.key}/bpmn`, `${app.value.key}.bpmn`))
+const getJson = () => download(`${app.value.key}.json`, appJson(app.value), 'application/json')
+
 const closeIssue = (item) => run(() => gql(
   'mutation($id: bigint!) { update_app_issue_by_pk(pk_columns: {id: $id}, _set: {status: "closed"}) { id } }', { id: item.id }))
 
@@ -92,6 +96,10 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
       </div>
       <div class="mt-3"><ProcessFlow :spec="app.spec" /></div>
       <div class="mt-3"><SignatureRow :spec="app.spec" /></div>
+      <div v-if="app.status === 'published'" class="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+        <button type="button" class="btn-quiet" @click="getBpmn">{{ t('proc.getBpmn') }}</button>
+        <button type="button" class="btn-quiet" @click="getJson">{{ t('proc.getJson') }}</button>
+      </div>
     </section>
 
     <section class="mt-8">

@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Inbox, FilePlus2, FolderOpen, ChartNoAxesColumn, Bot, Workflow, PencilRuler, LogOut, CircleCheck, CircleAlert, Columns3, CalendarDays, MessageCircleQuestion, UserRound, Languages, MapPin, Users, Ellipsis } from 'lucide-vue-next'
+import { Inbox, FilePlus2, FolderOpen, ChartNoAxesColumn, Bot, Workflow, PencilRuler, LogOut, CircleCheck, CircleAlert, Columns3, CalendarDays, MessageCircleQuestion, UserRound, Languages, MapPin, Users, Ellipsis, Database } from 'lucide-vue-next'
 import { auth, logout, initials, toasts } from './lib.js'
 import { t, i18n, setLang } from './i18n.js'
 
@@ -22,6 +22,7 @@ const items = [
   { to: '/soan', label: 'nav.builder', icon: PencilRuler, space: 'P', role: 'manager' },
   { to: '/so-lieu', label: 'nav.stats', icon: ChartNoAxesColumn, space: 'D', roles: ['manager', 'director'] },
   { to: '/ban-do', label: 'nav.map', icon: MapPin, space: 'D', roles: ['manager', 'director'] },
+  { to: '/du-lieu', label: 'nav.data', icon: Database, space: 'D', role: 'director' },
   { to: '/hoi-dap', label: 'nav.ask', icon: MessageCircleQuestion, space: 'I' },
   { to: '/tro-ly', label: 'nav.assistant', icon: Bot, space: 'I', roles: ['manager', 'director'] },
 ].filter((item) => (!item.role || auth.role === item.role) && (!item.roles || item.roles.includes(auth.role)))

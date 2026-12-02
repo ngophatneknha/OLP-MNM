@@ -140,6 +140,7 @@ Mọi yêu cầu đi qua APISIX (cổng 9080), nơi kiểm JWT, giới hạn t�
 | `/events` | Kênh thời gian thực (SSE), dự phòng khi WebSocket bị chặn | mọi người dùng |
 | `/ingest` | Nạp hàng loạt hồ sơ CSV/JSON | người dùng nạp, bằng quyền của mình |
 | `/archive`, `/archive/verify`, `/lineage` | Kho lạnh, kiểm chứng sổ cái, phả hệ dữ liệu | giám đốc |
+| `/apps/<mã>/bpmn` | Tải quy trình dạng BPMN 2.0 có sơ đồ (BPMNDI) để mở bằng công cụ khác; đọc bằng quyền Hasura của người gọi (300 lần/phút) | mọi người dùng |
 | `/sensors` | Đăng ký cảm biến (giám đốc), xem trạng thái (trưởng phòng, giám đốc) | người dùng |
 | `/signatures/verify`, `/pki/ca`, `/pki/crl`, `/pki/revoke` | Kiểm chứng chữ ký số của hồ sơ, tải chứng thư CA và danh sách thu hồi (CRL) của tổ chức; thu hồi chứng thư của một người (300 lần/phút) | người dùng; thu hồi: giám đốc |
 | `/ngsi-ld/v1/entities` | Cảm biến theo chuẩn NGSI-LD: đọc (trưởng phòng, giám đốc), `POST` và `PATCH .../attrs` (giám đốc) (300 lần/phút) | trưởng phòng, giám đốc |

@@ -30,9 +30,12 @@ export const toJson = (submissions) => JSON.stringify(submissions.map((s) => ({
   events: s.events.map((e) => ({ step: e.step_key, action: e.action, actor: e.actor_name ?? null, at: e.created_at, note: e.note ?? null })),
 })), null, 2)
 
-/** Tải một chuỗi thành tệp qua trình duyệt (BOM để Excel đọc đúng tiếng Việt). */
+/** Một quy trình dạng JSON giống tệp trong thư mục library/: nhập lại được ở trang Soạn quy trình hay góp vào kho mẫu. */
+export const appJson = (app) => JSON.stringify({ key: app.key, name: app.name, category: app.category, description: app.description || app.name, spec: app.spec }, null, 2) + '\n'
+
+/** Tải một chuỗi thành tệp qua trình duyệt. CSV có BOM để Excel đọc đúng tiếng Việt; JSON thì không (chuẩn JSON cấm BOM). */
 export function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob(['\ufeff', text], { type }))
+  const url = URL.createObjectURL(new Blob(type.startsWith('text/csv') ? ['\ufeff', text] : [text], { type }))
   const a = Object.assign(document.createElement('a'), { href: url, download: name })
   a.click()
   URL.revokeObjectURL(url)
