@@ -29,6 +29,7 @@ SPDX-License-Identifier: Apache-2.0
 - `scripts/gitops.sh apply` nay áp migration (`scripts/migrate.sh` mới) và tạo lại dịch vụ gắn tệp cấu hình vừa đổi; chạy lại khi kho không đổi chỉ `up -d`. Hướng dẫn nâng cấp từ 2.5.0 ở `docs/VAN_HANH.md`.
 
 ### Fixed
+- `audit_log`: xóa lén dòng cuối của chuỗi băm không bị `GET /audit/verify` phát hiện. Nay bridge neo đầu chuỗi (mã và băm dòng cuối) ra S3 `dxlab-cold/audit-anchor/` mỗi `AUDIT_ANCHOR_MINUTES` phút (mặc định 5) và khi giám đốc gọi `POST /audit/anchor`; verify báo dòng đã neo bị mất hay bị thay. Ca AUDIT-05.
 - Máy đang chạy bản cũ nâng cấp bằng `gitops.sh apply` không nhận bảng SQL mới (PostgreSQL chỉ chạy tệp khởi tạo trên volume trống) và cổng API, Keycloak, bridge vẫn đọc tệp cấu hình cũ: nay tự áp `05-*.sql` trở đi và tạo lại các dịch vụ đó. Ca OPS-MIGRATE.
 
 ## [2.5.0] - 2026-11-22
