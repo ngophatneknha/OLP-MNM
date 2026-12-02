@@ -9,6 +9,20 @@ SPDX-License-Identifier: Apache-2.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-01
+
+### Added
+- Z-09 WebSocket: kênh `/ws` đẩy cùng nhịp với SSE `/events` (không kèm dữ liệu, người nghe tải lại bằng GraphQL với quyền của mình). Trình duyệt không gửi được `Authorization` khi bắt tay nên tin đầu tiên là `{"token": ...}` trong 5 giây; workflow-bridge tự kiểm chữ ký RS256 bằng JWKS của realm `dxlab`, hạn dùng và realm (`ws.js`, máy chủ RFC 6455 tự viết, không thêm gói npm). Trang web mở `/ws` trên chính nguồn của nó (nginx chuyển tới cổng API, route `ws` có `enable_websocket`), nên không phải đổi CSP; hai lần không xác thực được thì lùi về SSE. Ca RT-01, RT-02 (`tests/realtime.test.js`), kiểm thử đơn vị `ws.test.js`, `web/src/live.test.js`.
+- Z-09 MQTT: profile `mqtt` chạy cổng MQTT 3.1.1 (`services/workflow-bridge/mqtt.js`, cổng 1883, mặc định chỉ 127.0.0.1, `MQTT_BIND` để mở): thiết bị CONNECT với mật khẩu là token thiết bị, PUBLISH lên `telemetry/<mã cảm biến>`; mỗi tin được chuyển thành `POST /telemetry/<mã>` nên xác thực, kiểm dữ liệu, mở hồ sơ sửa chữa, thông báo thời gian thực và thuê bao NGSI-LD giống đường HTTP. QoS 0 và 1 (PUBACK sau khi đã ghi), giới hạn 600 tin mỗi phút mỗi kết nối; token sai, chủ đề lạ thì ngắt. Không cần broker riêng, không thêm gói npm. Ca RT-03, kiểm thử đơn vị `mqtt.test.js`. Chưa có OPC UA, TLS cho MQTT.
+- Z-10 bộ điều khiển GitOps (`scripts/gitops.sh`): mỗi vòng `apply` kéo nhánh theo dõi, kiểm cấu hình, triển khai, kiểm sức khỏe (`GITOPS_HEALTH`); hỏng thì tự hoàn tác về bản tốt gần nhất và chặn bản hỏng tới khi có commit mới; không có bản mới thì sửa lệch (dịch vụ bị dừng, bị đổi tay). Lệnh mới `status`, `rollout` (triển khai lần lượt các máy trong `GITOPS_HOSTS` qua ssh, dừng ở máy đầu tiên hỏng); `infra/gitops/dxlab-gitops.service` chạy `watch` thành dịch vụ hệ thống. Ca GITOPS-01 đến GITOPS-04 (`tests/gitops.test.js`, kho Git thật, Docker được thay bằng tệp ghi lệnh). Cho Docker Compose, không phải ArgoCD/Flux.
+
+### Changed
+- `tests/hpdi.test.js`: Z-09 và Z-10 không còn là `todo`; bộ kiểm thử không còn ca `todo` nào.
+- `scripts/gitops.sh` chạy từ bản sao của chính nó (apply đổi cả tệp này khi đang chạy) và đưa thư mục về đúng mã commit đã triển khai (detached HEAD) thay vì `merge --ff-only`.
+
+### Fixed
+- `scripts/gitops.sh`: lỗi ở bước `check` hay triển khai bị bỏ qua khi gọi trong `if` (sh tắt `set -e` ở đó); nay mỗi bước trả lỗi rõ ràng.
+
 ## [2.6.0] - 2026-11-27
 
 ### Added
