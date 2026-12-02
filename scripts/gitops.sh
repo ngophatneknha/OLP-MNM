@@ -2,20 +2,48 @@
 # SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# GitOps nhẹ: cấu hình hạ tầng là mã trong kho; kho là nguồn sự thật, máy chạy phải khớp kho.
-#   sh scripts/gitops.sh check        kiểm cấu hình trong kho hợp lệ (compose, metadata Hasura, tuyến cổng API), không đổi gì
-#   sh scripts/gitops.sh apply        lấy bản mới của nhánh hiện tại (chỉ tiến, không ghi đè), kiểm, rồi đưa hệ thống đang chạy về đúng cấu hình
-#                                     (dựng lại dịch vụ, áp migration CSDL bằng scripts/migrate.sh, nạp lại metadata Hasura)
-#   sh scripts/gitops.sh watch [giây] lặp lại apply theo chu kỳ (mặc định 300 giây); chạy bằng `nohup` hoặc dịch vụ hệ thống
-# shortcut: không phải bộ điều khiển như ArgoCD/Flux (không có điều phối nhiều máy, không tự hoàn tác); đủ cho một máy Docker Compose.
+# Bộ điều khiển GitOps cho Docker Compose: kho là nguồn sự thật, máy chạy phải khớp kho. Cùng nguyên tắc với ArgoCD/Flux
+# (kéo từ Git, hòa giải liên tục, sửa lệch, tự hoàn tác, triển khai nhiều máy) nhưng không cần Kubernetes.
+#   sh scripts/gitops.sh check          kiểm cấu hình trong kho hợp lệ (compose, metadata Hasura, tuyến cổng API), không đổi gì
+#   sh scripts/gitops.sh apply          một vòng hòa giải: lấy bản mới của nhánh theo dõi, kiểm, triển khai, kiểm sức khỏe;
+#                                       hỏng thì tự hoàn tác về bản tốt gần nhất và đánh dấu bản hỏng (không thử lại tới khi có bản mới).
+#                                       Không có bản mới thì sửa lệch: dịch vụ bị dừng, bị xóa hay bị đổi cấu hình tay được đưa về như kho.
+#   sh scripts/gitops.sh watch [giây]   lặp lại apply theo chu kỳ (mặc định 300 giây); chạy bằng dịch vụ hệ thống: infra/gitops/dxlab-gitops.service
+#   sh scripts/gitops.sh status         nhánh theo dõi, bản đang chạy, bản hỏng bị chặn, kết quả vòng gần nhất
+#   sh scripts/gitops.sh rollout        triển khai lần lượt lên các máy trong GITOPS_HOSTS, dừng ngay ở máy đầu tiên hỏng
+#                                       (máy đó đã tự hoàn tác), nên một bản hỏng không lan ra cả cụm.
+# Biến môi trường:
+#   GITOPS_BRANCH   nhánh theo dõi (mặc định: nhánh đang mở ở lần apply đầu, ghi vào .git/gitops-branch)
+#   GITOPS_HEALTH   lệnh kiểm sức khỏe sau triển khai (mặc định: node tests/wait-ready.js 300)
+#   GITOPS_HOSTS    danh sách máy cho rollout, cách nhau bởi khoảng trắng: "local" hoặc "người@máy:/đường/dẫn/kho"
+#   GITOPS_SSH      lệnh ssh dùng cho rollout (mặc định: ssh -o BatchMode=yes)
+# Trạng thái nằm trong .git (không thuộc kho): gitops-branch, gitops-applied (bản tốt đang chạy), gitops-bad, gitops-status.
+# Máy triển khai chạy bản ở dạng "detached HEAD" đúng mã commit; đừng sửa tay trong thư mục này (git sẽ từ chối, không ghi đè).
+# shortcut: migration CSDL chỉ tiến (các tệp chạy lại được, chỉ thêm), hoàn tác chỉ đưa mã và cấu hình về bản cũ, không hạ lược đồ;
+# mỗi máy tự kéo và tự hòa giải, rollout chỉ điều phối thứ tự qua ssh, chưa có giao diện xem cả cụm như ArgoCD.
 set -eu
-cd "$(dirname "$0")/.."
+# Chạy từ bản sao của chính tệp này: apply đổi mã trong thư mục (kể cả tệp này), sh đang đọc dở tệp thì sẽ chạy lẫn hai bản.
+if [ -z "${GITOPS_ROOT:-}" ]; then
+  GITOPS_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+  copy="$(mktemp)"
+  cp "$0" "$copy"
+  export GITOPS_ROOT
+  exec sh "$copy" "$@"
+fi
+case "$0" in "${TMPDIR:-/tmp}"/*) rm -f "$0" ;; esac  # sh đã mở tệp, xóa tên tệp không ảnh hưởng
+cd "$GITOPS_ROOT"
+unset GITOPS_ROOT  # lệnh con (watch, rollout) tự sao chép lại từ đầu
+GIT_DIR="$(git rev-parse --git-dir)"
+STATE="$GIT_DIR/gitops-applied"
+BAD="$GIT_DIR/gitops-bad"
+STATUS="$GIT_DIR/gitops-status"
 
+# Mỗi bước có "|| return 1": apply gọi check trong "if", ở đó sh bỏ qua set -e.
 check() {
-  docker compose -f docker-compose.yml config -q
-  docker compose -f docker-compose.yml -f docker-compose.optional.yml config -q
-  node -e "JSON.parse(require('fs').readFileSync('infra/hasura/metadata.json','utf8'))"
-  grep -q 'routes:' infra/apisix/apisix.yaml && grep -q '#END' infra/apisix/apisix.yaml
+  docker compose -f docker-compose.yml config -q || return 1
+  docker compose -f docker-compose.yml -f docker-compose.optional.yml config -q || return 1
+  node -e "JSON.parse(require('fs').readFileSync('infra/hasura/metadata.json','utf8'))" || return 1
+  { grep -q 'routes:' infra/apisix/apisix.yaml && grep -q '#END' infra/apisix/apisix.yaml; } || { echo "infra/apisix/apisix.yaml thiếu routes: hoặc #END" >&2; return 1; }
   echo "Cấu hình trong kho hợp lệ."
 }
 
@@ -29,42 +57,114 @@ mounted() {
     const cfg = JSON.parse(require("fs").readFileSync(0, "utf8"))
     const changed = process.argv.slice(1).map((f) => path.resolve(f))
     const hit = (src) => !changed.length ? src.startsWith(process.cwd() + path.sep) : changed.some((f) => f === src || f.startsWith(src + path.sep))
-    console.log(Object.entries(cfg.services).filter(([, s]) => (s.volumes ?? []).some((v) => v.type === "bind" && hit(v.source))).map(([n]) => n).join(" "))
+    console.log(Object.entries(cfg.services ?? {}).filter(([, s]) => (s.volumes ?? []).some((v) => v.type === "bind" && hit(v.source))).map(([n]) => n).join(" "))
   ' "$@"
 }
 
-apply() {
-  state=.git/gitops-applied  # commit đã áp lần trước (nằm trong .git, không thuộc kho)
-  git fetch -q origin
-  branch="$(git rev-parse --abbrev-ref HEAD)"
-  if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$branch")" ]; then
-    git merge --ff-only "origin/$branch"
-    echo "Đã lấy bản mới: $(git rev-parse --short HEAD)"
-  fi
-  check
-  head="$(git rev-parse HEAD)"
-  last="$(cat "$state" 2>/dev/null || true)"
-  [ "$last" = "$head" ] && { echo "Hệ thống đã khớp với kho ở $(git rev-parse --short HEAD)."; docker compose up -d; return; }
-  docker compose up -d --build
-  sh scripts/migrate.sh  # PostgreSQL không tự chạy lại thư mục init trên volume cũ: áp các migration chạy lại được
-  if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null; then
-    svcs="$(mounted $(git diff --name-only "$last" "$head"))"
+# Đưa hệ thống đang chạy về đúng bản đang mở trong thư mục; $1 là bản đã chạy trước đó (trống nếu chưa có).
+deploy() {
+  docker compose up -d --build || return 1
+  sh scripts/migrate.sh || return 1  # PostgreSQL không tự chạy lại thư mục init trên volume cũ: áp các migration chạy lại được
+  if [ -n "$1" ] && git cat-file -e "$1^{commit}" 2>/dev/null; then
+    svcs="$(mounted $(git diff --name-only "$1" HEAD))"
   else
     svcs="$(mounted)"
   fi
-  svcs="$(echo "$svcs" | tr ' ' '\n' | grep -vxE 'hasura-init|postgres' | tr '\n' ' ')"
+  svcs="$(echo "$svcs" | tr ' ' '\n' | grep -vxE 'hasura-init|postgres' | tr '\n' ' ' || true)"
   if [ -n "${svcs% }" ]; then
     echo "Tạo lại dịch vụ có tệp cấu hình hay mã đổi: $svcs"
-    docker compose up -d --force-recreate --no-deps $svcs
+    docker compose up -d --force-recreate --no-deps $svcs || return 1
   fi
   docker compose up -d --force-recreate hasura-init  # nạp lại metadata Hasura theo kho (sau migration)
-  echo "$head" > "$state"
-  echo "Hệ thống khớp với kho ở $(git rev-parse --short HEAD)."
+}
+
+healthy() { sh -c "${GITOPS_HEALTH:-node tests/wait-ready.js 300}"; }
+short() { git rev-parse --short "$1"; }
+record() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $1 $(git rev-parse --short HEAD) $2" > "$STATUS"; echo "$2"; }
+open_rev() { git -c advice.detachedHead=false checkout -q --detach "$1"; }
+
+apply() {
+  # Một vòng tại một thời điểm (watch và lệnh tay không chồng nhau).
+  mkdir "$GIT_DIR/gitops.lock" 2>/dev/null || { echo "Đang có một vòng hòa giải khác chạy." >&2; return 1; }
+  trap 'rmdir "$GIT_DIR/gitops.lock"' EXIT
+  branch="${GITOPS_BRANCH:-$(cat "$GIT_DIR/gitops-branch" 2>/dev/null || git symbolic-ref -q --short HEAD || true)}"
+  [ -n "$branch" ] || { echo "Chưa biết nhánh theo dõi: đặt GITOPS_BRANCH" >&2; return 1; }
+  echo "$branch" > "$GIT_DIR/gitops-branch"
+  git fetch -q origin "$branch"
+  target="$(git rev-parse "origin/$branch")"
+  last="$(cat "$STATE" 2>/dev/null || true)"
+
+  if [ "$target" = "$(cat "$BAD" 2>/dev/null || true)" ]; then
+    [ -n "$last" ] && [ "$(git rev-parse HEAD)" != "$last" ] && open_rev "$last"
+    record blocked "Bản $(short "$target") đã hỏng lần trước: giữ bản $(git rev-parse --short HEAD), chờ bản sửa trên $branch."
+    return 1
+  fi
+  if [ "$target" = "$last" ]; then
+    # Sửa lệch: dịch vụ đang dừng hay bị đổi tay được tạo lại theo cấu hình trong kho (compose so cấu hình băm của từng container).
+    [ "$(git rev-parse HEAD)" = "$last" ] || open_rev "$last"
+    drift="$(docker compose up -d 2>&1 | grep -E 'Creat|Recreat|Starting' | grep -v hasura-init || true)"
+    [ -n "$drift" ] && echo "Đã sửa lệch so với kho:" && echo "$drift"
+    record synced "Hệ thống khớp với kho ở $(git rev-parse --short HEAD)."
+    return 0
+  fi
+
+  echo "Bản mới trên $branch: $(short "$target") (đang chạy: ${last:+$(short "$last")})"
+  open_rev "$target"
+  if ! check; then
+    echo "$target" > "$BAD"
+    [ -n "$last" ] && open_rev "$last"
+    record failed "Cấu hình bản $(short "$target") không hợp lệ: không triển khai, giữ bản ${last:+$(short "$last")}."
+    return 1
+  fi
+  if deploy "$last" && healthy; then
+    echo "$target" > "$STATE"
+    rm -f "$BAD"
+    record synced "Đã triển khai $(short "$target"), hệ thống khỏe."
+    return 0
+  fi
+  echo "$target" > "$BAD"
+  if [ -z "$last" ]; then
+    record failed "Bản $(short "$target") không khỏe sau triển khai và chưa có bản tốt nào để hoàn tác."
+    return 1
+  fi
+  echo "Bản $(short "$target") không khỏe: hoàn tác về $(short "$last")" >&2
+  open_rev "$last"
+  if deploy "$target" && healthy; then
+    record rolled-back "Bản $(short "$target") hỏng, đã tự hoàn tác về $(short "$last")."
+  else
+    record failed "Bản $(short "$target") hỏng và hoàn tác về $(short "$last") cũng chưa khỏe: cần người xem."
+  fi
+  return 1
+}
+
+status() {
+  echo "Nhánh theo dõi: $(cat "$GIT_DIR/gitops-branch" 2>/dev/null || echo '(chưa apply)')"
+  echo "Bản tốt đang chạy: $(cat "$STATE" 2>/dev/null || echo '(chưa có)')"
+  [ -f "$BAD" ] && echo "Bản hỏng bị chặn: $(cat "$BAD")"
+  echo "Vòng gần nhất: $(cat "$STATUS" 2>/dev/null || echo '(chưa có)')"
+}
+
+rollout() {
+  [ -n "${GITOPS_HOSTS:-}" ] || { echo "Đặt GITOPS_HOSTS, ví dụ: GITOPS_HOSTS=\"local ops@may2:/srv/olp-mnm\"" >&2; return 2; }
+  n=0
+  for host in $GITOPS_HOSTS; do
+    n=$((n + 1))
+    echo "== [$n] $host"
+    if [ "$host" = local ]; then
+      sh scripts/gitops.sh apply || { echo "Dừng rollout: máy $host hỏng (đã tự hoàn tác), các máy sau giữ bản cũ." >&2; return 1; }
+    else
+      ${GITOPS_SSH:-ssh -o BatchMode=yes} "${host%%:*}" "cd '${host#*:}' && sh scripts/gitops.sh apply" ||
+        { echo "Dừng rollout: máy $host hỏng (đã tự hoàn tác), các máy sau giữ bản cũ." >&2; return 1; }
+    fi
+  done
+  echo "Rollout xong trên $n máy."
 }
 
 case "${1:-}" in
   check) check ;;
   apply) apply ;;
-  watch) while :; do apply || echo "apply lỗi, thử lại sau" >&2; sleep "${2:-300}"; done ;;
-  *) echo "Dùng: sh scripts/gitops.sh check|apply|watch [giây]" >&2; exit 2 ;;
+  status) status ;;
+  rollout) rollout ;;
+  watch) while :; do sh scripts/gitops.sh apply || echo "Vòng hòa giải không thành công, thử lại sau" >&2; sleep "${2:-300}"; done ;;
+  *) echo "Dùng: sh scripts/gitops.sh check|apply|status|rollout|watch [giây]" >&2; exit 2 ;;
 esac
