@@ -106,7 +106,7 @@ Nhật ký ký duyệt (`submission_event`) **bất biến ở tầng cơ sở d
 | Tải tệp lên báo 422 | Tệp bị phát hiện mã độc | Đúng thiết kế; kiểm tra tệp |
 | Quy trình mới kẹt ở trạng thái "đang chờ" | Cầu nối chưa biên dịch xong hoặc Flowable chưa sẵn sàng | Chờ vài giây (cầu nối tự quét mỗi 10 giây); xem `docker compose logs workflow-bridge` |
 | Quy trình hiện trạng thái "lỗi" | Bản mô tả không hợp lệ (bị chặn đúng thiết kế) | Mở quy trình, đọc thông báo lỗi, sửa rồi xuất bản lại |
-| Hỏi đáp báo "Tìm kiếm chưa được bật" | Chưa bật profile `search` | `docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile search up -d` |
+| Hỏi đáp báo "Tổ chức chưa bật tìm kiếm tài liệu" | Chưa bật profile `search` | `docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile search up -d` |
 | Hỏi đáp có nguồn nhưng không có câu trả lời | Chưa cấu hình AI, hoặc dịch vụ AI giới hạn tần suất | Điền `AI_*` trong `.env`; nguồn vẫn dùng được |
 | Báo 429 | Vượt giới hạn tần suất của cổng API | Chờ một phút |
 | Trưởng phòng/giám đốc mất OTP | Mất ứng dụng OTP | Quản trị Keycloak (`http://127.0.0.1:8081` trên chính máy chủ hoặc qua đường hầm SSH, tài khoản quản trị trong `.env`): người dùng > Credentials > xóa OTP, lần sau thiết lập lại |

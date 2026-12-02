@@ -57,7 +57,7 @@ Ba cách tạo: lấy từ **kho quy trình mẫu**, tự khai báo ô và bư�
 
 **Việc đáng làm nhất và xu hướng:** dưới mỗi thẻ điểm H, P, D, I có một dòng chỉ thành phần có thể cộng nhiều điểm nhất (trọng số nhân phần còn thiếu) kèm việc cụ thể để làm. Bảng 4 tuần cho thấy H và D tính lại từ nhật ký tại từng mốc; P và I không có lịch sử đầy đủ nên không vẽ xu hướng, không bịa số.
 
-**Gợi ý cải tiến quy trình:** tính từ hồ sơ thật, không dùng AI. Một bước được nêu khi chờ trung bình quá 48 giờ, hoặc bị từ chối từ 40% trở lên, và có ít nhất 3 hồ sơ làm căn cứ. Mỗi gợi ý ghi rõ con số và dẫn tới trang Quy trình để đề xuất thay đổi. Cùng mục này cảnh báo vai trò mà quy trình cần nhưng chưa từng ký hồ sơ nào. Trên Bàn làm việc, hồ sơ chờ bạn quá 48 giờ có nhãn "Quá N giờ".
+**Gợi ý cải tiến quy trình:** tính từ hồ sơ thật, không dùng AI. Một bước được nêu khi chờ trung bình quá 48 giờ (tính cả hồ sơ chưa xong đang chờ ở bước đó), hoặc bị từ chối từ 40% trở lên, và có ít nhất 3 hồ sơ làm căn cứ. Mỗi gợi ý ghi rõ con số và dẫn tới trang Quy trình để đề xuất thay đổi. Cùng mục này cảnh báo vai trò mà quy trình cần nhưng chưa từng ký hồ sơ nào. Trên Bàn làm việc, hồ sơ chờ bạn quá 48 giờ có nhãn ghi thời gian đã chờ, ví dụ "Quá 2,5 ngày"; ngày giờ trên mọi trang ghi cùng một dạng 20/11/2026.
 
 **Nhật ký và xuất dữ liệu:** mục "Nhật ký và xuất dữ liệu" liệt kê hồ sơ đã xong nhưng thiếu dấu duyệt ở một bước áp dụng cho nó (bấm vào để mở hồ sơ), và có nút tải toàn bộ hồ sơ cùng nhật ký ra CSV hoặc JSON. Dữ liệu xuất ra chỉ gồm những gì vai trò của bạn được phép xem.
 
@@ -65,7 +65,7 @@ Ba cách tạo: lấy từ **kho quy trình mẫu**, tự khai báo ô và bư�
 
 | Không gian | Thành phần (trọng số) |
 |---|---|
-| H, Con người | hồ sơ không chờ quá 48 giờ ở mỗi bước (50%); mọi vai trò mà quy trình cần đều đã tham gia (50%) |
+| H, Con người | hồ sơ không chờ quá 48 giờ ở mỗi bước, kể cả hồ sơ chưa xong đang chờ (50%); mọi vai trò mà quy trình cần đều đã tham gia (50%) |
 | P, Quy trình | quy trình có từ 2 phiên bản (40%); đề xuất thay đổi đã được xử lý (40%); hồ sơ đang chạy đúng phiên bản mới nhất (20%) |
 | D, Dữ liệu | hồ sơ xong có nhật ký đủ mọi bước áp dụng (60%); quy trình có từ 5 hồ sơ trở lên (40%) |
 | I, Trí tuệ | bước đã có ý kiến của trợ lý AI (50%); bước đã nâng nấc tự chủ (50%) |

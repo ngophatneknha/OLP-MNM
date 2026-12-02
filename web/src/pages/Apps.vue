@@ -19,6 +19,7 @@ const apps = ref(null)
 const form = reactive({})
 const errors = reactive({})
 const sending = ref(false)
+const sendError = ref('') // gửi lỗi thì báo ngay dưới nút Gửi và giữ nguyên các ô đã điền
 const files = ref([])
 const reading = ref(false)
 const aiFilled = reactive({})
@@ -47,6 +48,7 @@ watch(selected, () => {
   for (const key of Object.keys(form)) delete form[key]
   for (const key of Object.keys(errors)) delete errors[key]
   files.value = []
+  sendError.value = ''
   for (const key of Object.keys(aiFilled)) delete aiFilled[key]
 })
 
@@ -68,6 +70,7 @@ async function submit() {
     return
   }
   sending.value = true
+  sendError.value = ''
   try {
     const { insert_submission_one: created } = await gql(
       'mutation($app: String!, $data: jsonb!) { insert_submission_one(object: {app_key: $app, data: $data}) { id no } }',
@@ -79,7 +82,7 @@ async function submit() {
     toast(failed.length ? t('apps.sentPartial', { no: created.no, failed: failed.join('; ') }) : t('apps.sent', { no: created.no }), !failed.length)
     router.push(`/ho-so/${created.id}`)
   } catch (err) {
-    toast(t('apps.sendFail', { err: err.message }), false)
+    sendError.value = t('apps.sendFail', { err: err.message })
   } finally {
     sending.value = false
   }
@@ -163,6 +166,7 @@ async function submit() {
         <div class="mt-3"><SignatureRow :spec="selected.spec" /></div>
 
         <button class="btn-primary mt-6" :disabled="sending"><Send :size="16" aria-hidden="true" /> {{ sending ? t('apps.sending') : t('apps.send') }}</button>
+        <p v-if="sendError" class="mt-2 text-sm text-seal" role="alert">{{ sendError }}</p>
       </form>
     </template>
   </template>

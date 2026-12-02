@@ -6,7 +6,7 @@
 // Hàm thuần, có kiểm thử: maturity.test.js.
 
 import { applies } from './flow.js'
-import { stepWaits } from './metrics.js'
+import { hoursWaiting, stepWaits } from './metrics.js'
 
 export const MIN_SUBMISSIONS = 5 // dưới ngưỡng này thì chưa đủ dữ liệu để chấm
 export const WAIT_LIMIT_HOURS = 48
@@ -34,11 +34,11 @@ export const maturityLevel = (score) => (score === null ? 'none' : score >= 70 ?
  * @param apps quy trình đã phát hành kèm spec, versions [{ version }], changes [{ status }]
  * @param autonomy [{ app_key, step_key, level }]
  */
-export function computeMaturity({ submissions, apps, autonomy }) {
+export function computeMaturity({ submissions, apps, autonomy, now = Date.now() }) {
   if (submissions.length < MIN_SUBMISSIONS) return { enough: false, have: submissions.length, need: MIN_SUBMISSIONS }
 
-  // H: hồ sơ không bị chờ quá lâu, và mọi vai trò mà quy trình cần đều đã tham gia.
-  const waits = submissions.flatMap((s) => stepWaits(s).map((w) => w.hours))
+  // H: hồ sơ không bị chờ quá lâu (kể cả hồ sơ chưa xong đang chờ ở bước hiện tại), và mọi vai trò mà quy trình cần đều đã tham gia.
+  const waits = submissions.flatMap((s) => [...stepWaits(s).map((w) => w.hours), ...(s.status === 'running' ? [hoursWaiting(s, now)] : [])])
   const rolesNeeded = new Set(apps.flatMap((a) => a.spec.steps.map((s) => s.role)))
   const rolesActive = new Set(submissions.flatMap((s) => s.events.map((e) => s.version.spec.steps.find((x) => x.key === e.step_key)?.role).filter(Boolean)))
   const H = combine([
@@ -103,7 +103,7 @@ export function weeklyTrend({ submissions, apps }, now = Date.now(), weeks = 4) 
       const done = s.finished_at && Date.parse(s.finished_at) <= cutoff
       return { ...s, status: done ? s.status : 'running', events: s.events.filter((e) => Date.parse(e.created_at) <= cutoff) }
     })
-    const r = computeMaturity({ submissions: slice, apps, autonomy: [] })
+    const r = computeMaturity({ submissions: slice, apps, autonomy: [], now: cutoff })
     return { at: cutoff, H: r.enough ? r.spaces.H.score : null, D: r.enough ? r.spaces.D.score : null }
   })
 }

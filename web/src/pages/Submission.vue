@@ -37,11 +37,14 @@ watch(() => submission.value?.events?.length, async (n) => {
   try { sigs.value = (await getJson(`/signatures/verify?submission=${route.params.id}`)).filter((e) => e.signed) } catch { sigs.value = null }
 }, { immediate: true })
 
+const attachError = ref('') // tệp không đính kèm được (quá lớn, nhiễm mã độc…) thì báo ngay dưới nút, không tự biến mất
 const canAttach = () => submission.value.submitter_id === auth.userId || waitsOnMe(submission.value)
 async function attach(event) {
+  const failed = []
   for (const file of event.target.files) {
-    try { await uploadFile(submission.value.id, file); toast(t('sub.attached', { name: file.name })) } catch (err) { toast(err.message, false) }
+    try { await uploadFile(submission.value.id, file); toast(t('sub.attached', { name: file.name })) } catch (err) { failed.push(`${file.name}: ${err.message}`) }
   }
+  attachError.value = failed.join('; ')
   event.target.value = ''
   load()
 }
@@ -99,6 +102,7 @@ const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'p
         <li v-if="!submission.attachments.length" class="panel-row text-pencil">{{ t('sub.noFiles') }}</li>
       </ul>
       <label v-if="canAttach()" class="btn-quiet mt-3 cursor-pointer"><Paperclip :size="16" aria-hidden="true" /> {{ t('sub.addFile') }}<input type="file" multiple class="sr-only" @change="attach" /></label>
+      <p v-if="attachError" class="mt-2 text-sm text-seal" role="alert">{{ attachError }}</p>
     </section>
 
     <section class="mt-8" aria-labelledby="flow-title">

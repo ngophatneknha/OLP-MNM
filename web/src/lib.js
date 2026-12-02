@@ -7,7 +7,7 @@
 import { startStream, startSocket } from './live.js'
 import Keycloak from 'keycloak-js'
 import { reactive } from 'vue'
-import { i18n, locale, t } from './i18n.js'
+import { formatDate, i18n, locale, t } from './i18n.js'
 
 /** Tên vai trò theo ngôn ngữ đang chọn (getter để đổi ngôn ngữ là đổi ngay, không cần tải lại). */
 export const ROLE_LABEL = {
@@ -95,9 +95,9 @@ export function slug(text) {
 
 export const formatValue = (field, value) =>
   value === undefined || value === null || value === '' ? '—'
-    : field.type === 'number' ? Number(value).toLocaleString(locale()) : String(value)
+    : field.type === 'number' ? Number(value).toLocaleString(locale()) : field.type === 'date' ? formatDate(value) : String(value)
 
-export const formatTime = (iso) => new Date(iso).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })
+export const formatTime = (iso) => formatDate(iso, true)
 
 /** "2 giờ trước", "hôm qua" — con người đọc khoảng cách thời gian dễ hơn dấu thời gian. */
 export function ago(iso) {

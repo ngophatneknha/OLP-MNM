@@ -8,7 +8,7 @@ Các nút hành động trên một hồ sơ đang chờ tôi. Từ chối mở 
 <script setup>
 import { ref } from 'vue'
 import { Check, X } from 'lucide-vue-next'
-import { sendAction, stepOf, toast } from '../lib.js'
+import { sendAction, stepOf } from '../lib.js'
 import { t } from '../i18n.js'
 
 const props = defineProps({ submission: { type: Object, required: true } })
@@ -17,21 +17,25 @@ const emit = defineEmits(['done'])
 const busy = ref(false)
 const dialog = ref(null)
 const reason = ref('')
+const error = ref('') // lỗi hiện ngay cạnh nút và không tự biến mất
 
 async function act(action, note) {
   busy.value = true
+  error.value = ''
   try {
     await sendAction(props.submission, action, note)
     emit('done')
+    return true
   } catch (err) {
-    toast(t('dec.fail', { err: err.message }), false)
+    error.value = t('dec.fail', { err: err.message })
+    return false
   } finally {
     busy.value = false
   }
 }
 
 async function refuse() {
-  await act('reject', reason.value)
+  if (!(await act('reject', reason.value))) return // gửi lỗi thì giữ hộp thoại và lý do đã gõ
   dialog.value.close()
   reason.value = ''
 }
@@ -46,6 +50,7 @@ async function refuse() {
       <button class="btn-primary" :disabled="busy" @click="act('approve')"><Check :size="16" aria-hidden="true" /> {{ t('dec.approve') }}</button>
       <button class="btn-danger" :disabled="busy" @click="dialog.showModal()"><X :size="16" aria-hidden="true" /> {{ t('dec.reject') }}</button>
     </template>
+    <p v-if="error" class="w-full text-sm text-seal" role="alert">{{ error }}</p>
 
     <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-0 text-ink">
       <form class="p-5" @submit.prevent="refuse">
@@ -53,6 +58,7 @@ async function refuse() {
         <label class="label mt-4" for="reason">{{ t('dec.reasonLabel') }}</label>
         <textarea id="reason" v-model="reason" class="input" rows="3" required minlength="5" :placeholder="t('dec.placeholder')" />
         <p class="hint">{{ t('dec.hint', { who: submission.submitter_name }) }}</p>
+        <p v-if="error" class="mt-2 text-sm text-seal" role="alert">{{ error }}</p>
         <div class="mt-5 flex justify-end gap-2">
           <button type="button" class="btn-quiet" @click="dialog.close()">{{ t('dec.back') }}</button>
           <button class="btn-danger" :disabled="busy || reason.trim().length < 5">{{ t('dec.rejectBtn') }}</button>

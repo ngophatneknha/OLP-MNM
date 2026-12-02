@@ -32,6 +32,7 @@ const existing = ref([])
 const library = ref([])
 const note = ref('')
 const busy = ref(false)
+const actError = ref('') // lỗi khi gửi đề xuất hoặc xuất bản: hiện ngay dưới nút, quy trình đang soạn giữ nguyên
 let timer
 
 const editing = computed(() => existing.value.some((a) => a.key === app.key))
@@ -132,6 +133,7 @@ function exportJson() {
 
 async function propose() {
   busy.value = true
+  actError.value = ''
   try {
     const { insert_app_change_one: change } = await gql(
       'mutation($o: app_change_insert_input!) { insert_app_change_one(object: $o) { id } }',
@@ -139,7 +141,7 @@ async function propose() {
     toast(t('bld.proposed', { id: change.id }))
     router.push('/quy-trinh')
   } catch (err) {
-    toast(t('bld.proposeFail', { err: err.message }), false)
+    actError.value = t('bld.proposeFail', { err: err.message })
   } finally {
     busy.value = false
   }
@@ -147,6 +149,7 @@ async function propose() {
 
 async function publish() {
   busy.value = true
+  actError.value = ''
   const key = app.key || slug(app.name)
   try {
     await gql('mutation($o: app_insert_input!) { insert_app_one(object: $o) { key } }',
@@ -162,14 +165,14 @@ async function publish() {
         toast(t('bld.published', { name: current.name }))
         router.push('/gui')
       } else {
-        toast(t('bld.publishFail', { err: current.error }), false)
+        actError.value = t('bld.publishFail', { err: current.error })
       }
     }, 1500)
   } catch (err) {
     busy.value = false
-    toast(err.message.includes('duplicate') || err.message.includes('Uniqueness')
+    actError.value = err.message.includes('duplicate') || err.message.includes('Uniqueness')
       ? t('bld.duplicate', { key })
-      : t('bld.saveFail', { err: err.message }), false)
+      : t('bld.saveFail', { err: err.message })
   }
 }
 </script>
@@ -349,6 +352,7 @@ id="description" v-model="description" class="input" rows="3"
         <button class="btn-primary" :disabled="busy" @click="publish">{{ busy ? t('bld.publishing') : t('bld.publish') }}</button>
       </div>
     </template>
+    <p v-if="actError" class="text-sm text-seal" role="alert">{{ actError }}</p>
     <button class="inline-flex items-center gap-1.5 text-sm text-pen hover:underline" @click="exportJson"><Download :size="16" aria-hidden="true" /> {{ t('bld.exportJson') }}</button>
   </div>
 </template>

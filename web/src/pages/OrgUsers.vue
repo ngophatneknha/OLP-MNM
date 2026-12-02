@@ -19,6 +19,7 @@ const dialog = ref(null)
 const target = ref(null)
 const typed = ref('')
 const lockError = ref('')
+const addError = ref('') // lỗi cần người dùng sửa thì nằm cạnh nút, không tự biến mất; dữ liệu đã nhập giữ nguyên
 const isSelf = computed(() => target.value?.id === auth.userId)
 const lastDirector = computed(() => (users.value ?? []).filter((u) => u.role === 'director' && u.enabled).length <= 1)
 
@@ -29,12 +30,13 @@ onMounted(load)
 
 async function add() {
   busy.value = true
+  addError.value = ''
   try {
     await postJson('/orgs/users', { ...form })
     toast(t('org.added', { name: form.username }))
     Object.assign(form, { username: '', name: '', role: 'staff', password: '' })
     await load()
-  } catch (err) { toast(err.message, false) } finally { busy.value = false }
+  } catch (err) { addError.value = err.message } finally { busy.value = false }
 }
 async function enable(u) {
   try { await postJson(`/orgs/users/${u.id}/enable`, {}); await load() } catch (err) { toast(err.message, false) }
@@ -69,7 +71,10 @@ async function lock() {
       <select v-model="form.role" class="input mt-1"><option v-for="r in ROLES" :key="r" :value="r">{{ ROLE_LABEL[r] }}</option></select>
     </label>
     <label class="block text-sm">{{ t('org.password') }}<input v-model="form.password" type="password" minlength="8" required class="input mt-1" autocomplete="new-password" /></label>
-    <div class="sm:col-span-2"><button class="btn-primary" :disabled="busy">{{ t('org.add') }}</button> <span class="hint">{{ t('org.tempHint') }}</span></div>
+    <div class="sm:col-span-2">
+      <button class="btn-primary" :disabled="busy">{{ t('org.add') }}</button> <span class="hint">{{ t('org.tempHint') }}</span>
+      <p v-if="addError" class="mt-2 text-sm text-seal" role="alert">{{ addError }}</p>
+    </div>
   </form>
 
   <p v-if="users === null" class="mt-6 text-pencil">{{ t('common.loading') }}</p>

@@ -6,9 +6,9 @@ Hỏi đáp tài liệu [I]: trợ lý chỉ trả lời từ hồ sơ và tệp
 Nội dung trích dẫn dựng bằng văn bản thuần (không v-html) vì tệp do người dùng tải lên.
 -->
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { Search, FileText, ClipboardList } from 'lucide-vue-next'
-import { postJson } from '../lib.js'
+import { auth, getJson, postJson } from '../lib.js'
 import { snippetParts } from '../snippet.js'
 import { t } from '../i18n.js'
 
@@ -16,6 +16,8 @@ const question = ref('')
 const busy = ref(false)
 const result = ref(null)
 const failed = ref('')
+const enabled = ref(true) // hỏi máy chủ trước, để không bắt người dùng gõ câu hỏi rồi mới biết tính năng đang tắt
+onMounted(async () => { try { enabled.value = (await getJson('/ask')).enabled } catch { /* không hỏi được thì cứ để ô hỏi, lỗi sẽ hiện khi gửi */ } })
 
 async function ask() {
   if (question.value.trim().length < 2) return
@@ -36,7 +38,11 @@ async function ask() {
   <h1 class="page-title">{{ t('ask.title') }}</h1>
   <p class="page-lead">{{ t('ask.lead') }}</p>
 
-  <form class="mt-6 flex flex-wrap gap-2" @submit.prevent="ask">
+  <div v-if="!enabled" class="panel mt-6 p-4" role="status">
+    <p>{{ t('ask.off') }}</p>
+    <p v-if="auth.role === 'director'" class="hint mt-2">{{ t('ask.offAdmin') }}</p>
+  </div>
+  <form v-else class="mt-6 flex flex-wrap gap-2" @submit.prevent="ask">
     <label class="sr-only" for="q">{{ t('ask.label') }}</label>
     <input id="q" v-model="question" class="input min-w-0 flex-1" :placeholder="t('ask.placeholder')" maxlength="500" autocomplete="off">
     <button class="btn-primary" :disabled="busy || question.trim().length < 2">
