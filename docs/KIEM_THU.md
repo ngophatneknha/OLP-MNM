@@ -155,7 +155,7 @@ Hai tổ chức dùng chung một hệ thống: tổ chức mặc định (`staf
 | ORG-12 | Giám đốc thêm người vào tổ chức của mình; đăng nhập được, token mang đúng `org_id` và vai trò | Keycloak Admin API qua `/orgs/users` |
 | ORG-13 | Danh sách chỉ có người cùng tổ chức; gửi kèm `org_id` hay tiêu đề `x-hasura-org-id` không đổi được tổ chức của người mới | hai tổ chức |
 | ORG-14 | Chỉ giám đốc; đầu vào xấu 400; trùng tên 409; không token 401 | cổng API |
-| ORG-15 | Khóa/mở lại chỉ với người cùng tổ chức; người bị khóa không đăng nhập được; không tự khóa mình | đăng nhập thật |
+| ORG-15 | Khóa/mở lại chỉ với người cùng tổ chức; khóa phải gõ lại đúng tên đăng nhập; người bị khóa không đăng nhập được; giám đốc tự khóa được khi xác nhận, giám đốc khác mở lại | đăng nhập thật |
 | ORG-16 | Vai trò `bi_<tổ chức>` chỉ đọc được view báo cáo của tổ chức mình, không đọc được bảng gốc | `SET ROLE` trong PostgreSQL |
 | UPG-01 | Nâng cấp CSDL từ lược đồ 1.8.2 có dữ liệu: áp migration 05..08 hai lần không lỗi, dữ liệu cũ còn nguyên thuộc tổ chức mặc định | CSDL tạm |
 

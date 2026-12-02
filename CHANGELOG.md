@@ -9,6 +9,9 @@ SPDX-License-Identifier: Apache-2.0
 
 ## [Unreleased]
 
+### Changed
+- Khóa tài khoản ở trang Người dùng của tổ chức phải gõ lại đúng tên đăng nhập của người bị khóa (như xóa kho trên GitHub); máy chủ cũng kiểm tra lại (`confirm` trong thân `POST /orgs/users/<id>/disable`). Giám đốc nay tự khóa được mình sau cảnh báo, có cảnh báo riêng khi là giám đốc duy nhất còn hoạt động, rồi bị đăng xuất; giám đốc khác mở lại. Ca ORG-15 sửa theo.
+
 ## [2.7.2] - 2026-12-06
 
 ### Fixed

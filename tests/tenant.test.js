@@ -188,15 +188,28 @@ describe('ORG-ADMIN: quản trị người dùng và BI theo tổ chức', () =>
     assert.equal((await make('director1', { username: a1 })).status, 409)
   })
 
-  test('ORG-15 khóa và mở lại: chỉ người cùng tổ chức; người bị khóa không đăng nhập được; không tự khóa mình', async () => {
+  test('ORG-15 khóa và mở lại: chỉ người cùng tổ chức; phải gõ lại tên đăng nhập; người bị khóa không đăng nhập được; tự khóa được khi xác nhận', async () => {
+    const lockBody = (confirm) => ({ method: 'POST', body: JSON.stringify({ confirm }) })
     const id = (await (await call('director1', '/orgs/users')).json()).find((u) => u.username === a1).id
-    assert.equal((await call('directorb1', `/orgs/users/${id}/disable`, { method: 'POST' })).status, 404, 'B khóa được người của A')
-    assert.equal((await call('director1', `/orgs/users/${id}/disable`, { method: 'POST' })).status, 200)
+    assert.equal((await call('directorb1', `/orgs/users/${id}/disable`, lockBody(a1))).status, 404, 'B khóa được người của A')
+    assert.equal((await call('director1', `/orgs/users/${id}/disable`, { method: 'POST', body: '{}' })).status, 400, 'khóa được khi chưa xác nhận')
+    assert.equal((await call('director1', `/orgs/users/${id}/disable`, lockBody('director1'))).status, 400, 'khóa được khi gõ sai tên')
+    assert.ok(await login(a1, 'matkhau-thu-1'), 'xác nhận sai mà tài khoản vẫn bị khóa')
+    assert.equal((await call('director1', `/orgs/users/${id}/disable`, lockBody(a1))).status, 200)
     await assert.rejects(() => login(a1, 'matkhau-thu-1'), 'người bị khóa vẫn đăng nhập được')
     assert.equal((await call('director1', `/orgs/users/${id}/enable`, { method: 'POST' })).status, 200)
     assert.ok(await login(a1, 'matkhau-thu-1'))
-    const me = (await (await call('director1', '/orgs/users')).json()).find((u) => u.username === 'director1').id
-    assert.equal((await call('director1', `/orgs/users/${me}/disable`, { method: 'POST' })).status, 400)
+
+    // Giám đốc tự khóa mình: dùng một giám đốc tạm để không khóa mất director1 của các ca khác.
+    const d1 = name()
+    assert.equal((await make('director1', { username: d1, role: 'director' })).status, 201)
+    const self = async (path, init) => fetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(d1, 'matkhau-thu-1')}`, 'x-hasura-role': 'director', 'content-type': 'application/json' } })
+    const myId = (await (await self('/orgs/users')).json()).find((u) => u.username === d1).id
+    assert.equal((await self(`/orgs/users/${myId}/disable`, { method: 'POST', body: '{}' })).status, 400, 'tự khóa được khi chưa xác nhận')
+    assert.equal((await self(`/orgs/users/${myId}/disable`, lockBody(d1))).status, 200)
+    await assert.rejects(() => login(d1, 'matkhau-thu-1'), 'giám đốc tự khóa vẫn đăng nhập được')
+    assert.equal((await call('director1', `/orgs/users/${myId}/enable`, { method: 'POST' })).status, 200, 'giám đốc khác không mở lại được')
+    assert.ok(await login(d1, 'matkhau-thu-1'))
   })
 
   test('ORG-16 BI theo tổ chức: vai trò bi_<tổ chức> chỉ đọc được view báo cáo của ứng dụng thuộc tổ chức mình', async () => {

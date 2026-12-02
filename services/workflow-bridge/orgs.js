@@ -4,7 +4,8 @@
 // Quản trị người dùng của tổ chức: giám đốc của một tổ chức thêm, xem, khóa tài khoản trong CHÍNH tổ chức đó (qua Keycloak Admin API).
 //  - GET  /orgs/users                      danh sách người dùng của tổ chức người gọi (kèm vai trò, trạng thái)
 //  - POST /orgs/users                      { username, name, role, password, temporary? } thêm người dùng vào tổ chức người gọi
-//  - POST /orgs/users/<id>/disable|enable  khóa hoặc mở lại tài khoản (chỉ người cùng tổ chức)
+//  - POST /orgs/users/<id>/disable|enable  khóa hoặc mở lại tài khoản (chỉ người cùng tổ chức);
+//    khóa phải gửi { confirm: <tên đăng nhập của người bị khóa> }, kể cả khi giám đốc tự khóa mình
 // org_id của người mới do máy chủ đặt theo token người gọi, không do người gọi chọn nên không tạo được người ở tổ chức khác.
 // shortcut: dùng tài khoản quản trị Keycloak (KEYCLOAK_ADMIN) của máy chủ; triển khai thật nên đổi sang client dịch vụ chỉ có quyền quản lý người dùng.
 import { HttpError } from './files.js'
@@ -83,11 +84,13 @@ async function create(org, body) {
   return { id, username: v.username, role: v.role, org }
 }
 
-async function setEnabled(org, id, enabled) {
+async function setEnabled(org, id, enabled, confirm) {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new HttpError(400, 'Mã người dùng không hợp lệ')
   const got = await kc(`/users/${id}`)
   const user = got.ok ? await got.json() : null
   if (!user || userOrg(user) !== org) throw new HttpError(404, 'Không tìm thấy người dùng trong tổ chức của bạn')
+  // Khóa là việc khó gỡ (tự khóa thì chỉ giám đốc khác mở lại được), nên phải gõ lại đúng tên đăng nhập như xóa kho trên GitHub.
+  if (!enabled && confirm !== user.username) throw new HttpError(400, 'Gõ lại đúng tên đăng nhập của người bị khóa để xác nhận')
   const res = await kc(`/users/${id}`, { method: 'PUT', body: JSON.stringify({ ...user, enabled }) })
   if (!res.ok) throw new HttpError(502, 'Keycloak từ chối cập nhật')
   return { id, enabled }
@@ -112,8 +115,8 @@ export async function handleOrgs(req, res) {
     if (req.method === 'POST' && path === '/orgs/users') return json(res, 201, await create(org, await readJson(req)))
     const m = path.match(/^\/orgs\/users\/([^/]+)\/(disable|enable)$/)
     if (req.method === 'POST' && m) {
-      if (m[1] === me.sub) throw new HttpError(400, 'Không tự khóa chính mình')
-      return json(res, 200, await setEnabled(org, m[1], m[2] === 'enable'))
+      const enabled = m[2] === 'enable'
+      return json(res, 200, await setEnabled(org, m[1], enabled, enabled ? undefined : (await readJson(req))?.confirm))
     }
     throw new HttpError(404, 'Không tìm thấy')
   } catch (err) {
