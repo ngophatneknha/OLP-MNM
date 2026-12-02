@@ -4,7 +4,7 @@
 // Đăng nhập (Keycloak, PKCE) và gọi GraphQL qua gateway. Cấu hình đọc từ /config.json lúc chạy,
 // nên một image dùng được cho mọi môi trường.
 
-import { startStream } from './live.js'
+import { startStream, startSocket } from './live.js'
 import Keycloak from 'keycloak-js'
 import { reactive } from 'vue'
 import { i18n, locale, t } from './i18n.js'
@@ -26,12 +26,12 @@ export const auth = reactive({ name: '', userId: '', role: 'staff', roles: [], o
 let keycloak
 let apiUrl
 
-/** Mở kênh thời gian thực (SSE) qua cổng API; gọi một lần sau khi đăng nhập. */
+/** Mở kênh thời gian thực qua cổng API, gọi một lần sau khi đăng nhập: WebSocket /ws trên cùng nguồn với trang
+ * (nginx chuyển tới cổng API, nên CSP 'self' là đủ), không được thì dùng SSE /events. */
 export function startLiveUpdates() {
-  startStream(`${apiUrl}/events`, async () => {
-    await keycloak.updateToken(30).catch(() => {})
-    return { authorization: `Bearer ${keycloak.token}`, 'x-hasura-role': auth.role }
-  })
+  const fresh = async () => { await keycloak.updateToken(30).catch(() => {}); return keycloak.token }
+  startSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, fresh, () =>
+    startStream(`${apiUrl}/events`, async () => ({ authorization: `Bearer ${await fresh()}`, 'x-hasura-role': auth.role })))
 }
 
 export async function login() {

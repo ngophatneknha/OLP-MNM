@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
 // SPDX-License-Identifier: Apache-2.0
 //
-// Cập nhật thời gian thực dùng chung: một kênh SSE cho cả ứng dụng, mỗi màn hình đăng ký hàm tải lại của mình.
+// Cập nhật thời gian thực dùng chung: một kênh WebSocket (dự phòng SSE) cho cả ứng dụng, mỗi màn hình đăng ký hàm tải lại của mình.
 // Có nhịp từ máy chủ thì tải lại ngay; kênh đang đứt thì quay về hỏi định kỳ (3 giây); kênh sống thì chỉ hỏi bù mỗi 30 giây.
 
 const FAST_MS = 3000
@@ -52,4 +52,34 @@ export function startStream(url, headers) {
     }
   })()
   return () => { stop = true }
+}
+
+/**
+ * Mở kênh WebSocket; tin đầu tiên gửi token (trình duyệt không gắn được Authorization khi bắt tay). Tự nối lại khi đứt.
+ * Chưa lần nào xác thực được (cổng chặn WebSocket, máy chủ cũ) sau 2 lần thử thì chuyển hẳn sang fallback (SSE).
+ */
+export function startSocket(url, token, fallback, Socket = globalThis.WebSocket) {
+  let stop = false
+  let failures = 0
+  let everReady = false
+  let ws
+  const connect = async () => {
+    if (stop) return
+    let ready = false
+    try { ws = new Socket(url) } catch { ws = null }
+    if (!ws) return retry(false)
+    ws.onopen = async () => ws.send(JSON.stringify({ token: await token() }))
+    ws.onmessage = (e) => {
+      if (e.data === 'ready') { ready = everReady = true; failures = 0; setConnected(true); tick() } else if (e.data === 'tick') tick()
+    }
+    ws.onclose = () => retry(ready)
+  }
+  const retry = (wasReady) => {
+    setConnected(false)
+    if (stop) return
+    if (!wasReady && !everReady && ++failures >= 2) { stop = true; fallback(); return }
+    setTimeout(connect, 3000)
+  }
+  connect()
+  return () => { stop = true; ws?.close() }
 }
