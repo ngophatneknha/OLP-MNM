@@ -19,6 +19,12 @@ const failed = ref('')
 const enabled = ref(true) // hỏi máy chủ trước, để không bắt người dùng gõ câu hỏi rồi mới biết tính năng đang tắt
 onMounted(async () => { try { enabled.value = (await getJson('/ask')).enabled } catch { /* không hỏi được thì cứ để ô hỏi, lỗi sẽ hiện khi gửi */ } })
 
+const EXAMPLES = ['ask.ex1', 'ask.ex2', 'ask.ex3'] // câu hỏi khớp dữ liệu mẫu, để người mới thấy ngay trợ lý làm được gì
+function tryExample(key) {
+  question.value = t(key)
+  ask()
+}
+
 async function ask() {
   if (question.value.trim().length < 2) return
   busy.value = true
@@ -49,6 +55,11 @@ async function ask() {
       <Search :size="16" aria-hidden="true" /> {{ busy ? t('ask.busy') : t('ask.go') }}
     </button>
   </form>
+
+  <div v-if="enabled && !result && !busy" class="mt-4 flex flex-wrap items-center gap-2 text-sm">
+    <span class="text-pencil">{{ t('ask.try') }}</span>
+    <button v-for="key in EXAMPLES" :key="key" type="button" class="btn-quiet text-sm" @click="tryExample(key)">{{ t(key) }}</button>
+  </div>
 
   <p v-if="failed" class="mt-4 rounded-md bg-seal-wash px-4 py-3 text-sm text-seal" role="alert">{{ failed }}</p>
 

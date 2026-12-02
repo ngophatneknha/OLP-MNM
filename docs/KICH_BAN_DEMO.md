@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
 cp .env.example .env            # điền AI_BASE_URL, AI_MODEL, AI_API_KEY nếu muốn trợ lý AI thật
 docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile search up -d --build
 node tests/wait-ready.js
-docker compose exec workflow-bridge node seed.js     # 4 quy trình, 11 hồ sơ nhiều trạng thái
+docker compose exec workflow-bridge node seed.js     # 4 quy trình và quy trình sửa chữa, 11 hồ sơ, 3 cảm biến có tọa độ (1 đang vượt ngưỡng), 1 hóa đơn đính kèm
 # hoặc dựng lại sạch cả hệ thống trước mỗi lần diễn tập: sh scripts/demo-reset.sh
 node scripts/demo-platform.mjs                       # chạy thử một lần để chắc phần demo nền tảng ổn (rồi dựng lại sạch)
 ```

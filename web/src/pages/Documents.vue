@@ -29,6 +29,7 @@ const save = (file) => downloadFile(file).catch((err) => toast(err.message, fals
   <p v-if="files === null" class="mt-8 text-pencil">{{ t('common.loading') }}</p>
   <div v-else-if="files.length === 0" class="panel mt-8 px-4 py-5 text-pencil">
     {{ t('doc.none') }}
+    <RouterLink to="/gui" class="mt-3 block font-medium text-pen hover:underline">{{ t('doc.firstFile') }}</RouterLink>
   </div>
   <template v-else>
     <label class="label mt-6" for="doc-search">{{ t('doc.find') }}</label>
