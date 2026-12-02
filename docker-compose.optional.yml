@@ -13,6 +13,7 @@
 #   Gom nhật ký tập trung:      ... --profile logs up -d    (Vector -> VictoriaLogs, tìm theo request_id)
 #   Truy vết OpenTelemetry:     OTEL_SAMPLER=always_on OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 ... --profile logs up -d
 #   Trục sự kiện NATS:          NATS_URL=nats://nats:4222 ... --profile stream up -d   (xem docs/VAN_HANH.md)
+#   Thiết bị nói MQTT:          ... --profile mqtt up -d   (cổng 1883, chủ đề telemetry/<mã cảm biến>, mật khẩu là token thiết bị)
 #   Mô hình AI chạy tại chỗ:      ... --profile ai up -d
 # Hướng dẫn: docs/VAN_HANH.md, docs/TRI_TUE.md
 
@@ -274,6 +275,29 @@ services:
   workflow-bridge:
     volumes:
       - natscerts:/certs:ro
+
+  # Cổng MQTT 3.1.1 cho thiết bị OT (profile mqtt): dịch mỗi tin PUBLISH telemetry/<mã> thành POST /telemetry/<mã> tới workflow-bridge,
+  # nên xác thực token thiết bị, kiểm dữ liệu, mở hồ sơ sửa chữa giống đường HTTP (services/workflow-bridge/mqtt.js, không cần broker riêng).
+  # Mặc định chỉ mở trên 127.0.0.1; cho thiết bị trong mạng nội bộ gửi vào thì đặt MQTT_BIND=0.0.0.0 (chưa có TLS: đặt sau proxy TCP có TLS khi ra Internet).
+  mqtt:
+    image: node:22.19.0-alpine
+    profiles: ["mqtt"]
+    restart: unless-stopped
+    working_dir: /app
+    command: node mqtt.js
+    environment:
+      BRIDGE_URL: http://workflow-bridge:3000
+    volumes:
+      - ./services/workflow-bridge:/app:ro
+    ports:
+      - "${MQTT_BIND:-127.0.0.1}:1883:1883"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1883"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      - workflow-bridge
 
 volumes:
   natscerts:
