@@ -108,6 +108,27 @@ routes:
         read: 120
       nodes:
         "workflow-bridge:3000": 1
+  # WebSocket /ws (thời gian thực, song song với SSE /events). Trình duyệt không gửi được tiêu đề Authorization khi bắt tay,
+  # nên cổng không chạy openid-connect ở đây: workflow-bridge tự kiểm chữ ký token Keycloak ở tin đầu tiên (ws.js).
+  - id: ws
+    uris: ["/ws"]
+    enable_websocket: true
+    plugins:
+      limit-count:
+        count: 120
+        time_window: 60
+        # Trình duyệt đi qua nginx của web: tính theo địa chỉ gốc (X-Forwarded-For) để mọi người dùng không chung một hạn mức.
+        key_type: var_combination
+        key: "$remote_addr $http_x_forwarded_for"
+        rejected_code: 429
+    upstream:
+      type: roundrobin
+      timeout:
+        connect: 6
+        send: 6
+        read: 3600
+      nodes:
+        "workflow-bridge:3000": 1
   # Thiết bị OT không có tài khoản Keycloak: tự xác thực bằng token riêng của từng cảm biến (kiểm ở workflow-bridge), cổng chỉ giới hạn tần suất.
   - id: data-read
     uris: ["/signatures/*", "/pki/*", "/ngsi-ld/*", "/orgs/*"]

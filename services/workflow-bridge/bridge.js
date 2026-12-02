@@ -8,6 +8,7 @@
 //   submission_act    có hành động duyệt/từ chối   -> hoàn tất user task tương ứng
 //   app_change_check  có đề xuất thay đổi quy trình -> kiểm tra hợp lệ + chạy thử trên hồ sơ cũ
 // Nhận yêu cầu tệp đính kèm tại /files (xem files.js).
+// Thông báo thời gian thực qua SSE tại /events (events.js) và WebSocket tại /ws (ws.js).
 // Tìm kiếm và hỏi đáp có dẫn nguồn tại /search và /ask (xem search.js).
 // Nhận Hasura action tại POST /library : kho quy trình mẫu đọc từ thư mục /library.
 // Nhận Hasura action tại POST /ai/spec : mô tả bằng lời -> bản mô tả ứng dụng (xem ai.js).
@@ -31,6 +32,7 @@ import { handleOrgs } from './orgs.js'
 import { sql, lit, adminHeaders } from './db.js'
 import { maskPii } from './pii.js'
 import { startRelay } from './stream.js'
+import { attachSocket } from './ws.js'
 import { handleSearch, syncIndex } from './search.js'
 import { opine, ensureAutonomy, ensureAllAutonomy } from './probation.js'
 
@@ -250,4 +252,6 @@ async function route(req, res) {
 }
 
 // Mỗi yêu cầu chạy trong một span truy vết (trace.js); mọi câu SQL ghi người làm và mã truy vết vào audit_log (db.js).
-createServer((req, res) => serveTraced(req, res, () => route(req, res))).listen(3000, () => console.log('workflow-bridge lắng nghe cổng 3000'))
+const server = createServer((req, res) => serveTraced(req, res, () => route(req, res)))
+attachSocket(server) // WebSocket /ws: cùng nhịp thời gian thực với SSE /events
+server.listen(3000, () => console.log('workflow-bridge lắng nghe cổng 3000'))
