@@ -56,7 +56,7 @@ Giới hạn: không phải ArgoCD/Flux (một máy, không tự hoàn tác); nh
 
 1. Sao lưu trước (`sh scripts/backup.sh`, xem mục Sao lưu và khôi phục ở đầu tài liệu).
 2. Chạy `sh scripts/gitops.sh apply` (hoặc `git pull`, `docker compose up -d --build`, `sh scripts/migrate.sh`, `docker compose up -d --force-recreate apisix keycloak workflow-bridge hasura-init`). Bảng mới: `ngsi_subscription` (09), `stream_cursor`, `stream_published` (10), `audit_log`, `lake_event` (11). Dữ liệu cũ không có lịch sử trong `audit_log`: lịch sử bắt đầu từ lúc nâng cấp. Ảnh `lakehouse` cần dựng lại (`--build`) để `lake.sh` ghi `lake_event`.
-3. Biến mới trong `.env` đều có giá trị mặc định an toàn nên thiếu cũng chạy: không có `NGSI_NOTIFY_ALLOW` thì không gửi thông báo thuê bao NGSI-LD; không có `NATS_URL` thì không phát sự kiện. Muốn bật thì chép từ `.env.example` các dòng `NGSI_NOTIFY_ALLOW`, `NGSI_NOTIFY_PRIVATE` (để trống khi triển khai thật), `NGSI_MAX_SUBSCRIPTIONS`, `NATS_URL`, `NATS_TOKEN` (đổi khỏi `change-me`), `LAKE_SNAPSHOT_DAYS`, `OTEL_SAMPLER`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `TRACE_RETENTION`.
+3. Biến mới trong `.env` đều có giá trị mặc định an toàn nên thiếu cũng chạy: không có `NGSI_NOTIFY_ALLOW` thì không gửi thông báo thuê bao NGSI-LD; không có `NATS_URL` thì không phát sự kiện. Muốn bật thì chép từ `.env.example` các dòng `NGSI_NOTIFY_ALLOW`, `NGSI_NOTIFY_PRIVATE` (để trống khi triển khai thật), `NGSI_MAX_SUBSCRIPTIONS`, `NATS_URL`, `NATS_BRIDGE_PASSWORD`, `NATS_READER_PASSWORD` (đổi khỏi `change-me`), `LAKE_SNAPSHOT_DAYS`, `OTEL_SAMPLER`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `TRACE_RETENTION`.
 
 Đã thử trên máy chạy 2.5.0 có dữ liệu: số dòng hồ sơ, sự kiện, cảm biến, ứng dụng, tổ chức giữ nguyên sau nâng cấp; bộ kiểm thử chính đạt sau khi thêm biến, trừ hai ca cần mạng ra ngoài (ca `OPS-MIGRATE` trong `tests/ops.test.js` kiểm phần migration).
 
@@ -253,7 +253,14 @@ Mỗi lần duyệt, từ chối hay xác nhận hồ sơ (bảng `submission_ev
 - Giao hàng ít nhất một lần: bridge chết giữa lúc phát và lúc đánh dấu thì tin được phát lại cùng mã. JetStream bỏ tin trùng trong cửa sổ 1 giờ; ngoài cửa sổ đó, **bên nghe phải tự bỏ trùng theo `event_id`**. Thứ tự gần đúng theo `event_id`, bên nghe cần thứ tự chặt thì sắp lại theo trường này.
 - Chạy nhiều bản bridge thì chỉ bản giữ hợp đồng thuê (lease 30 giây trong `stream_cursor`) được phát; bản đó chết thì bản khác nhận sau tối đa 30 giây.
 - NATS tắt thì việc duyệt vẫn chạy và tin được phát bù khi NATS sống lại.
- Tin không chứa dữ liệu biểu mẫu hay tên người. Dịch vụ khác nghe bằng bất kỳ thư viện NATS nào với `NATS_TOKEN`, qua cổng `127.0.0.1:4222`. Máy đang chạy cần áp `infra/postgres/init/10-stream.sql`. Giới hạn (shortcut): một token cho cả hệ thống (chưa tách quyền theo tổ chức), chưa TLS tới NATS (cùng mạng nội bộ Docker); cần giao thức Kafka thì thay bộ phát, không đổi thiết kế outbox.
+ Tin không chứa dữ liệu biểu mẫu hay tên người. Máy đang chạy cần áp `infra/postgres/init/10-stream.sql`.
+
+Bảo mật (`infra/nats/nats.conf`):
+- Bắt buộc TLS. Dịch vụ `nats-certs` tạo một lần CA riêng và chứng thư máy chủ (tên `nats`, `localhost`, `127.0.0.1`) vào volume `natscerts`; bridge kiểm chứng thư theo CA đó (`NATS_CA`), kết nối không TLS hay tới máy chủ có CA lạ bị từ chối (ca STREAM-06).
+- Tài khoản theo quyền tối thiểu: `bridge` (mật khẩu `NATS_BRIDGE_PASSWORD`) chỉ được phát `dx.>` và tạo, cập nhật stream `DX`; `reader` (`NATS_READER_PASSWORD`) chỉ được nghe `dx.>` và đọc lại tin, không phát được tin giả. Dịch vụ khác nghe bằng bất kỳ thư viện NATS nào với tài khoản `reader` và CA lấy từ `docker compose ... exec nats cat /certs/ca.pem`, qua cổng `127.0.0.1:4222`.
+- Đối tác chỉ được nghe một tổ chức: thêm vào `nats.conf` một tài khoản giống `reader` nhưng `subscribe: ["dx.<mã tổ chức>.>"]`.
+
+Giới hạn (shortcut): tài khoản theo tổ chức phải thêm tay vào `nats.conf` (chưa sinh tự động khi tạo tổ chức); cần giao thức Kafka thì thay bộ phát, không đổi thiết kế outbox.
 
 ## Giám sát (Prometheus)
 
