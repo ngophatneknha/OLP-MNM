@@ -43,6 +43,7 @@ services:
       KC_PROXY_HEADERS: xforwarded
     volumes:
       - ./infra/keycloak/realm:/opt/keycloak/data/import:ro
+      - ./infra/keycloak/themes:/opt/keycloak/themes:ro
     ports:
       - "${KEYCLOAK_BIND:-127.0.0.1}:${KEYCLOAK_PORT:-8081}:8080"
     healthcheck:

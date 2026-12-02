@@ -3,7 +3,9 @@ SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
 SPDX-License-Identifier: Apache-2.0
 -->
 <script setup>
-import { Inbox, FilePlus2, FolderOpen, ChartNoAxesColumn, Bot, Workflow, PencilRuler, LogOut, CircleCheck, CircleAlert, Columns3, CalendarDays, MessageCircleQuestion, UserRound, Languages, MapPin, Users } from 'lucide-vue-next'
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { Inbox, FilePlus2, FolderOpen, ChartNoAxesColumn, Bot, Workflow, PencilRuler, LogOut, CircleCheck, CircleAlert, Columns3, CalendarDays, MessageCircleQuestion, UserRound, Languages, MapPin, Users, Ellipsis } from 'lucide-vue-next'
 import { auth, logout, initials, toasts } from './lib.js'
 import { t, i18n, setLang } from './i18n.js'
 
@@ -23,6 +25,14 @@ const items = [
   { to: '/hoi-dap', label: 'nav.ask', icon: MessageCircleQuestion, space: 'I' },
   { to: '/tro-ly', label: 'nav.assistant', icon: Bot, space: 'I', roles: ['manager', 'director'] },
 ].filter((item) => (!item.role || auth.role === item.role) && (!item.roles || item.roles.includes(auth.role)))
+// Trên điện thoại thanh dưới chỉ giữ 4 việc hằng ngày, theo thứ tự này; các mục còn lại nằm trong "Thêm".
+const PHONE = ['/', '/gui', '/bang', '/ca-nhan']
+const ORDER = ['max-md:order-1', 'max-md:order-2', 'max-md:order-3', 'max-md:order-4'] // viết đủ tên lớp để Tailwind sinh ra
+const phoneClass = (to) => (PHONE.includes(to) ? ORDER[PHONE.indexOf(to)] : 'max-md:hidden')
+const moreItems = items.filter((item) => !PHONE.includes(item.to))
+const more = ref(false)
+const route = useRoute()
+watch(() => route.path, () => { more.value = false })
 const active = (to, path) => (to === '/' ? path === '/' || path.startsWith('/ho-so') : path.startsWith(to))
 </script>
 
@@ -46,13 +56,37 @@ const active = (to, path) => (to === '/' ? path === '/' || path.startsWith('/ho-
         <RouterLink
           :to="item.to"
           class="flex flex-1 flex-col items-center gap-1 px-1 py-2 text-[0.6875rem] text-white/75 transition-colors hover:bg-white/10 hover:text-white md:flex-none md:flex-row md:gap-3 md:rounded md:px-3 md:py-2 md:text-[0.8125rem]"
-          :class="{ '!bg-white/15 font-medium !text-white': active(item.to, $route.path) }"
+          :class="[phoneClass(item.to), { '!bg-white/15 font-medium !text-white': active(item.to, $route.path) }]"
         >
           <component :is="item.icon" :size="19" aria-hidden="true" />
           <span class="md:flex-1">{{ t(item.label) }}</span>
                   </RouterLink>
         </template>
+        <button
+          type="button"
+          class="flex flex-1 flex-col items-center gap-1 px-1 py-2 text-[0.6875rem] text-white/75 hover:bg-white/10 hover:text-white max-md:order-5 md:hidden"
+          :class="{ '!bg-white/15 font-medium !text-white': more || moreItems.some((item) => active(item.to, $route.path)) }"
+          :aria-expanded="more" aria-controls="more-menu" @click="more = !more"
+        >
+          <Ellipsis :size="19" aria-hidden="true" />
+          <span>{{ t('nav.more') }}</span>
+        </button>
       </nav>
+
+      <div v-if="more" id="more-menu" class="absolute inset-x-0 bottom-full grid grid-cols-3 gap-1 border-t border-white/15 bg-[#17233f] p-2 md:hidden" @keydown.esc="more = false">
+        <RouterLink
+          v-for="item in moreItems" :key="item.to" :to="item.to"
+          class="flex flex-col items-center gap-1 rounded px-1 py-2 text-center text-xs text-white/80 hover:bg-white/10 hover:text-white"
+          :class="{ '!bg-white/15 font-medium !text-white': active(item.to, $route.path) }"
+        >
+          <component :is="item.icon" :size="19" aria-hidden="true" />
+          {{ t(item.label) }}
+        </RouterLink>
+        <button type="button" class="flex flex-col items-center gap-1 rounded px-1 py-2 text-xs text-white/80 hover:bg-white/10 hover:text-white" @click="setLang(i18n.lang === 'vi' ? 'en' : 'vi')">
+          <Languages :size="19" aria-hidden="true" />
+          {{ t('nav.language') }}
+        </button>
+      </div>
 
       <div class="mt-auto hidden items-center gap-3 border-t border-white/15 px-4 py-4 md:flex">
         <span class="avatar bg-white/15 text-white">{{ initials(auth.name) }}</span>

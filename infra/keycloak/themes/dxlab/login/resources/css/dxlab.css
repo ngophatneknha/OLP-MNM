@@ -1,0 +1,41 @@
+/*
+ * SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Cùng màu với web (web/src/style.css): nền xanh mực của thanh bên, nút xanh bút bi, ô "DX" như góc trên trái của web.
+ */
+.login-pf body {
+  background: #17233f;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  --pf-v5-global--FontFamily--text: "Be Vietnam Pro", system-ui, sans-serif;
+  --pf-v5-global--FontFamily--heading: "Be Vietnam Pro", system-ui, sans-serif;
+  --pf-v5-global--primary-color--100: #1f4aa8;
+  --pf-v5-global--primary-color--200: #17377f;
+  --pf-v5-global--link--Color: #1f4aa8;
+  --pf-v5-global--link--Color--hover: #17377f;
+}
+#kc-header-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#kc-header-wrapper::before {
+  content: "DX";
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.25rem;
+  background: #fff;
+  color: #1f4aa8;
+  font-family: "Noto Serif", "Times New Roman", serif;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.pf-v5-c-login__main { border-radius: 0.5rem; }
+.pf-v5-c-login__main-header .pf-v5-c-title { font-weight: 600; }

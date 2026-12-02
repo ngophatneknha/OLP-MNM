@@ -344,6 +344,8 @@ Prometheus thu số đo của cổng API (APISIX) mỗi 15 giây, giao diện tr
 
 Tài khoản có vai trò **Trưởng phòng** hoặc **Giám đốc** phải nhập mã OTP (TOTP, ứng dụng như FreeOTP hay Google Authenticator) sau mật khẩu khi đăng nhập qua trình duyệt; lần đầu họ được hướng dẫn quét mã QR để thiết lập. Nhân viên và kế toán chỉ cần mật khẩu. Luồng khai báo trong `infra/keycloak/realm/dxlab-realm.json` (luồng `browser-mfa`), kiểm thử bằng ca T1-SSO-10.
 
+Trang đăng nhập dùng theme `infra/keycloak/themes/dxlab` (kế thừa `keycloak.v2`, thêm màu DX-Lab và bản dịch tiếng Việt, mặc định tiếng Việt). Keycloak chỉ nhập realm khi realm chưa có, nên máy đã chạy từ trước thì chọn tay trong trang quản trị Keycloak: Realm settings, mục Themes, Login theme `dxlab`; mục Localization bật Internationalization, thêm `vi` và đặt làm mặc định.
+
 Lưu ý: client dòng lệnh `dxlab-cli` dùng cấp quyền bằng mật khẩu chỉ để kiểm thử, không đi qua luồng trình duyệt nên không bị MFA chặn; không dùng nó ngoài môi trường phát triển.
 
 ## Nhiều tổ chức

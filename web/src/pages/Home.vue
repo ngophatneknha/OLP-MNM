@@ -126,7 +126,8 @@ const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'p
       </section>
     </div>
 
-    <section aria-labelledby="new-title">
+    <!-- Nhân viên: gửi hồ sơ là việc chính, nên trên điện thoại khối này lên đầu trang. -->
+    <section aria-labelledby="new-title" :class="{ 'max-lg:order-first': auth.role === 'staff' }">
       <h2 id="new-title" class="section-title">{{ t('home.newTitle') }}</h2>
       <div v-if="apps.length === 0" class="panel mt-3 px-4 py-5 text-sm text-pencil">
         {{ t('home.noProcess') }}

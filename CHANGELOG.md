@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
 ### Added
 - `seed.js` nạp thêm quy trình sửa chữa, 3 cảm biến có tọa độ (một cái đang vượt ngưỡng nên tự mở hồ sơ sửa chữa) và một hóa đơn đính kèm, để Bản đồ cảm biến, Tài liệu và Hỏi đáp không trống trong buổi trình diễn. Tất cả đi qua API như người dùng thật.
 - Hỏi đáp tài liệu có 3 câu hỏi mẫu bấm được, khớp dữ liệu mẫu.
+- Trang đăng nhập Keycloak có theme `infra/keycloak/themes/dxlab` (kế thừa keycloak.v2): màu và ô "DX" giống web, tiếng Việt mặc định (Keycloak không có sẵn bản dịch tiếng Việt), kể cả trang thiết lập và nhập mã OTP. Realm bật đa ngôn ngữ `vi`, `en`; máy đã chạy từ trước chọn theme theo hướng dẫn ở docs/VAN_HANH.md.
 
 ### Changed
 - Khóa tài khoản ở trang Người dùng của tổ chức phải gõ lại đúng tên đăng nhập của người bị khóa (như xóa kho trên GitHub); máy chủ cũng kiểm tra lại (`confirm` trong thân `POST /orgs/users/<id>/disable`). Giám đốc nay tự khóa được mình sau cảnh báo, có cảnh báo riêng khi là giám đốc duy nhất còn hoạt động, rồi bị đăng xuất; giám đốc khác mở lại. Ca ORG-15 sửa theo.
@@ -20,6 +21,7 @@ SPDX-License-Identifier: Apache-2.0
 - Lỗi cần người dùng sửa (thêm người dùng, gửi hồ sơ, đính kèm tệp, gửi đề xuất, xuất bản quy trình, duyệt hoặc từ chối) hiện ngay dưới nút liên quan và không tự biến mất; từ chối lỗi thì giữ hộp thoại và lý do đã gõ.
 - Một cách ghi ngày giờ cho mọi trang: ngày luôn dạng 20/11/2026 (kể cả ô ngày trong biểu mẫu), nhãn quá hạn ở Bàn làm việc ghi "Quá 5,1 ngày" thay vì "Quá 123 giờ".
 - Trang Tài liệu khi trống có lối "Gửi hồ sơ có đính kèm"; chân thanh bên hiện đủ tên người và tên tổ chức thay vì cắt "An Nguy…"; câu giới thiệu trang Người dùng của tổ chức bỏ lặp chữ "tổ chức".
+- Điện thoại: thanh dưới chỉ còn 4 mục hằng ngày (Bàn làm việc, Gửi hồ sơ, Bảng công việc, Cá nhân) và mục "Thêm" chứa phần còn lại cùng nút đổi ngôn ngữ; nhân viên thấy khối "Gửi hồ sơ mới" ở đầu Bàn làm việc.
 
 ## [2.7.2] - 2026-12-06
 
