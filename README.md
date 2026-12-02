@@ -127,7 +127,7 @@ flowchart TB
   BR --> S3
   BR --> AV
   DEV -- "token thiết bị" --> GW
-  BR -- "nhịp SSE" --> WEB
+  BR -- "nhịp WebSocket / SSE" --> WEB
 ```
 
 | Thành phần | Giấy phép |
@@ -163,7 +163,7 @@ docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile tl
 | `vector` | Qdrant, Text Embeddings Inference | tìm ngữ nghĩa (khuyên dùng cùng `search`), dịch vụ nhúng tách riêng |
 | `ai` | Ollama | mô hình ngôn ngữ chạy tại chỗ |
 
-Hướng dẫn: [VAN_HANH.md](docs/VAN_HANH.md) (TLS, WAF, két, sao lưu tự động và khôi phục, GitOps nhẹ, MFA, giám sát), [TRI_TUE.md](docs/TRI_TUE.md) (tìm kiếm, AI).
+Hướng dẫn: [VAN_HANH.md](docs/VAN_HANH.md) (TLS, WAF, két, sao lưu tự động và khôi phục, GitOps, MQTT, MFA, giám sát), [TRI_TUE.md](docs/TRI_TUE.md) (tìm kiếm, AI).
 
 **Image dựng sẵn** (chỉ là tiện lợi, cách cài chuẩn vẫn là dựng từ mã nguồn): `ghcr.io/ngophatneknha/dxlab-web` và `ghcr.io/ngophatneknha/dxlab-workflow-bridge` (mount `library/` vào `/library`).
 
@@ -187,8 +187,8 @@ Các mục dưới đây khai báo là `todo` trong báo cáo kiểm thử, khô
 - Gom nhật ký, truy vết OpenTelemetry và trục sự kiện (profile `logs`, `stream`) chạy một máy: Hasura bản cộng đồng không xuất span, Keycloak và Flowable chưa gửi span riêng; việc xóa dòng cuối của `audit_log` chỉ bị phát hiện khi dòng đó đã được neo ra kho S3 (5 phút một lần), tắt trigger từ trước thì không ghi được gì; NATS có TLS và tài khoản phát, nghe tách riêng nhưng chưa tách theo tổ chức sẵn.
 - Tìm ngữ nghĩa là tùy chọn (profile `vector`, mặc định tắt, mô hình nhỏ MiniLM); OCR chỉ 10 trang đầu.
 - Chữ ký số là PKI phần mềm (chứng thư X.509 do CA của từng tổ chức cấp, ký phía máy chủ, khóa mã hóa trong CSDL): **chưa có HSM, CRL/OCSP** và chưa phải chữ ký số có giá trị pháp lý theo luật.
-- Thời gian thực dùng SSE (chưa WebSocket); thiết bị gọi HTTP (chưa MQTT/OPC UA).
-- Sao lưu tự động chỉ gồm CSDL (kho tệp dùng script); két bí mật mới có một khóa mở; GitOps chỉ ở mức một máy, chưa phải ArgoCD/Flux.
+- Thời gian thực dùng WebSocket (dự phòng SSE); thiết bị gọi HTTP hoặc MQTT 3.1.1 (chưa OPC UA, MQTT chưa có TLS riêng).
+- Sao lưu tự động chỉ gồm CSDL (kho tệp dùng script); két bí mật mới có một khóa mở; GitOps là bộ điều khiển cho Docker Compose (tự hoàn tác, sửa lệch, rollout nhiều máy qua ssh), không phải ArgoCD/Flux, chưa có giao diện xem cả cụm.
 - Đa tổ chức đã cách ly ở CSDL, có quản trị người dùng theo tổ chức và vai trò BI riêng; còn thiếu: mã ứng dụng (`app.key`) vẫn duy nhất toàn hệ thống, bước Keycloak của nâng cấp từ bản cũ làm tay.
 
 ## Đóng góp

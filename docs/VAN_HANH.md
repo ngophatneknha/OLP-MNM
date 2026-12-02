@@ -33,24 +33,44 @@ Bản tự động chỉ gồm ba cơ sở dữ liệu (kèm `SHA256SUMS`); `res
 RESTORE_TEST=1 node --test tests/restore.test.js   # phá và khôi phục dữ liệu thật, không chạy cùng bộ khác
 ```
 
-## GitOps nhẹ
+## GitOps
 
-Cấu hình hạ tầng (compose, Hasura, cổng API, Keycloak) là mã trong kho; `scripts/gitops.sh` giữ máy chạy khớp với kho:
+Cấu hình hạ tầng (compose, Hasura, cổng API, Keycloak) là mã trong kho; bộ điều khiển `scripts/gitops.sh` giữ máy chạy khớp với kho, theo cùng nguyên tắc với ArgoCD/Flux (kéo từ Git, hòa giải liên tục, tự hoàn tác) nhưng cho Docker Compose:
 
 ```bash
 sh scripts/gitops.sh check        # kiểm cấu hình trong kho hợp lệ, không đổi gì
-sh scripts/gitops.sh apply        # lấy bản mới (chỉ tiến), kiểm, dựng lại, áp migration, nạp lại metadata Hasura
+sh scripts/gitops.sh apply        # một vòng: kéo bản mới, kiểm, triển khai, kiểm sức khỏe; hỏng thì tự hoàn tác
 sh scripts/gitops.sh watch 300    # lặp lại apply mỗi 300 giây
+sh scripts/gitops.sh status       # nhánh theo dõi, bản tốt đang chạy, bản hỏng bị chặn, kết quả vòng gần nhất
+GITOPS_HOSTS="local ops@may2:/srv/olp-mnm" sh scripts/gitops.sh rollout   # triển khai lần lượt nhiều máy
 sh scripts/migrate.sh             # chỉ áp lại tệp SQL 05-* trở đi lên CSDL đang chạy
 ```
 
-Khi có bản mới, `apply` làm theo thứ tự: `up -d --build`, `scripts/migrate.sh`, tạo lại các dịch vụ gắn tệp cấu hình vừa đổi trong kho (cổng API, Keycloak, workflow-bridge...), rồi nạp lại metadata Hasura. Mã bản đã áp ghi ở `.git/gitops-applied`; chạy lại khi kho không đổi chỉ còn `up -d`.
+Một vòng `apply`:
+1. Lấy `origin/<nhánh theo dõi>` (`GITOPS_BRANCH`, mặc định nhánh đang mở ở lần đầu). Thư mục chạy được đưa về đúng mã commit đó (detached HEAD); có sửa tay trong thư mục thì git từ chối, không ghi đè.
+2. Kiểm cấu hình (`check`). Sai thì không triển khai gì, quay về bản đang chạy, đánh dấu bản hỏng.
+3. Triển khai: `up -d --build`, `scripts/migrate.sh`, tạo lại các dịch vụ gắn tệp cấu hình vừa đổi (cổng API, Keycloak, workflow-bridge...), nạp lại metadata Hasura.
+4. Kiểm sức khỏe bằng `GITOPS_HEALTH` (mặc định `node tests/wait-ready.js 300`: đăng nhập được, qua cổng API đọc được dữ liệu, ClamAV sẵn sàng). Khỏe thì ghi bản tốt vào `.git/gitops-applied`. Không khỏe thì **tự hoàn tác**: đưa mã về bản tốt gần nhất, triển khai lại, ghi bản hỏng vào `.git/gitops-bad`; các vòng sau không thử lại bản đó cho tới khi nhánh có commit mới.
+5. Không có bản mới thì **sửa lệch**: `docker compose up -d` tạo lại dịch vụ bị dừng, bị xóa hay bị đổi cấu hình tay, và in ra dịch vụ đã sửa.
 
-Vì sao cần hai bước thêm:
+Mỗi máy chạy `watch` thành dịch vụ hệ thống: sửa `WorkingDirectory`, `User` trong `infra/gitops/dxlab-gitops.service` rồi `sudo cp infra/gitops/dxlab-gitops.service /etc/systemd/system/ && sudo systemctl enable --now dxlab-gitops`. Nhiều máy có thể theo các nhánh khác nhau (máy thử theo nhánh phát hành, máy thật theo `main`). Muốn đưa bản mới lên cả cụm theo thứ tự (máy thử trước), dùng `rollout`: chạy `apply` trên từng máy trong `GITOPS_HOSTS` (`local` hoặc `người@máy:/đường/dẫn/kho`, qua ssh), dừng ngay ở máy đầu tiên hỏng; máy đó đã tự hoàn tác, các máy sau giữ bản cũ.
+
+Vì sao cần migration và tạo lại dịch vụ:
 - PostgreSQL chỉ chạy `infra/postgres/init/*.sql` khi volume còn trống, nên máy đã có dữ liệu không tự nhận bảng mới. `migrate.sh` áp lại các tệp từ `05-` trở đi; mọi tệp này viết để chạy lại nhiều lần không hỏng dữ liệu (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`). Tệp `00-` đến `04-` là lược đồ gốc, không áp lại. Một tệp lỗi thì dừng ngay, báo tên tệp, các tệp sau chưa áp.
-- Docker gắn tệp cấu hình đơn lẻ theo inode: `git merge` thay tệp bằng tệp mới nên container đang chạy vẫn đọc bản cũ cho tới khi được tạo lại.
+- Docker gắn tệp cấu hình đơn lẻ theo inode: git thay tệp bằng tệp mới nên container đang chạy vẫn đọc bản cũ cho tới khi được tạo lại.
 
-Giới hạn: không phải ArgoCD/Flux (một máy, không tự hoàn tác); nhánh cục bộ lệch khỏi `origin` thì `apply` dừng thay vì ghi đè.
+Giới hạn: không phải ArgoCD/Flux (những công cụ đó cần Kubernetes); hoàn tác chỉ đưa mã và cấu hình về bản cũ, không hạ lược đồ CSDL (migration chỉ tiến và chỉ thêm, nên bản cũ vẫn chạy trên lược đồ mới); chưa có giao diện xem trạng thái cả cụm, xem từng máy bằng `status` hoặc `journalctl -u dxlab-gitops`.
+
+## Thiết bị gửi số đo bằng MQTT
+
+Thiết bị không gọi được HTTP thì gửi bằng MQTT 3.1.1 qua cổng `mqtt` (profile `mqtt`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile mqtt up -d
+mosquitto_pub -h localhost -p 1883 -u bom_1 -P '<token thiết bị>' -q 1 -t telemetry/bom_1 -m '{"value": 31.5}'
+```
+
+Mật khẩu là token thiết bị cấp khi đăng ký cảm biến (`POST /sensors`); chủ đề `telemetry/<mã cảm biến>`; nội dung giống thân `POST /telemetry/<mã>` (một số đo hoặc một mảng). QoS 1 chỉ được xác nhận sau khi số đo đã ghi. Token sai, nội dung sai hay chủ đề lạ thì cổng ngắt kết nối. Cổng chỉ mở trên 127.0.0.1; cho thiết bị trong mạng nội bộ gửi vào thì đặt `MQTT_BIND=0.0.0.0` trong `.env`. Chưa có TLS: khi đưa ra Internet, đặt sau một proxy TCP có TLS (Caddy layer4, stunnel) hoặc VPN. Thiết bị chỉ gửi lên, không đăng ký nhận tin.
 
 ### Nâng cấp từ 2.5.0 lên 2.6.0
 

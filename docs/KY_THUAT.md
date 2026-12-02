@@ -120,7 +120,8 @@ Mọi yêu cầu đi qua APISIX (cổng 9080), nơi kiểm JWT, giới hạn t�
 | `/files` | Đính kèm và tải tệp (quét mã độc, tối đa 10 MB) | người có quyền với hồ sơ |
 | `/search`, `/ask` | Tìm kiếm và hỏi đáp có kiểm quyền | mọi người dùng (cần profile `search`) |
 | `/fill?app=` | AI đọc chứng từ (PDF, ảnh) và gợi ý giá trị cho form; không lưu tệp | mọi người dùng (cần trạm extractor và trợ lý AI) |
-| `/events` | Kênh thời gian thực (SSE), chỉ đẩy nhịp rỗng | mọi người dùng |
+| `/ws` | Kênh thời gian thực WebSocket (tin đầu là token, bridge tự kiểm chữ ký), chỉ đẩy nhịp rỗng; trang web mở qua chính nguồn của nó | mọi người dùng |
+| `/events` | Kênh thời gian thực (SSE), dự phòng khi WebSocket bị chặn | mọi người dùng |
 | `/ingest` | Nạp hàng loạt hồ sơ CSV/JSON | người dùng nạp, bằng quyền của mình |
 | `/archive`, `/archive/verify`, `/lineage` | Kho lạnh, kiểm chứng sổ cái, phả hệ dữ liệu | giám đốc |
 | `/sensors` | Đăng ký cảm biến (giám đốc), xem trạng thái (trưởng phòng, giám đốc) | người dùng |

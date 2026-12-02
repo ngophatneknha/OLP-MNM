@@ -17,7 +17,7 @@ flowchart TB
   BR -- "tệp đính kèm" --> S3[("SeaweedFS S3<br/>không mở ra ngoài")]
   BR -- "quét mã độc" --> AV["ClamAV"]
   GW -- "/search, /ask" --> BR
-  GW -- "/events (SSE)" --> BR
+  GW -- "/ws (WebSocket), /events (SSE)" --> BR
   BR -. "tùy chọn" .-> MS["Meilisearch"]
 ```
 
