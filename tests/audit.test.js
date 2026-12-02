@@ -5,12 +5,28 @@
 // Mã ca: AUDIT-xx (ai sửa gì, lúc nào, chống sửa lén), LINEAGE-xx (dữ liệu đi đâu, từ khi nào).
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GW, ROLE, SPEC, login, as, sql, until, uid, publishApp, submit, act, waitStatus } from './lib.js'
+import { ROOT, GW, ROLE, SPEC, login, as, sql, until, uid, publishApp, submit, act, waitStatus } from './lib.js'
 
 const call = async (user, path, init = {}) => fetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
 const rows = (q) => sql(q).split('\n').filter(Boolean)
 const userId = async (user) => JSON.parse(Buffer.from((await login(user)).split('.')[1], 'base64url')).sub
 /** Sửa thẳng một dòng audit_log bằng quyền siêu quản trị (tắt trigger chặn sửa), như kẻ có quyền máy chủ CSDL. */
+/** Giữ khóa của chuỗi băm (cùng khóa trigger audit_row dùng) trong một phiên psql riêng: các lần ghi khác chờ tới khi nhả, nên
+ *  ca xóa rồi trả lại dòng cuối không làm dòng mới nối nhầm vào dòng trước (các tệp kiểm thử chạy song song). */
+async function holdAuditLock() {
+  const { spawn } = await import('node:child_process')
+  const p = spawn('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'dxlab', '-d', 'dxlab', '-At'], { cwd: ROOT })
+  let out = ''
+  const seen = (mark) => new Promise((resolve, reject) => {
+    const check = () => { if (out.includes(mark)) resolve() }
+    p.stdout.on('data', (d) => { out += d; check() })
+    p.on('exit', () => reject(new Error(`psql thoát trước khi thấy ${mark}: ${out}`)))
+    check()
+  })
+  p.stdin.write("SELECT pg_advisory_lock(hashtext('dxlab-audit'));\n\\echo DA_KHOA\n")
+  await seen('DA_KHOA')
+  return async () => { p.stdin.end("SELECT pg_advisory_unlock(hashtext('dxlab-audit'));\n"); await new Promise((r) => p.on('exit', r)) }
+}
 const tamper = (set, where) => sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; UPDATE audit_log SET ${set} WHERE ${where}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
 
 describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
@@ -47,9 +63,10 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
     assert.equal(r, 'workflow-bridge|-|bridge|t', 'bước tiếp theo do bridge đặt: ghi đúng là bridge, không mượn tên người duyệt')
     const sensor = sql('select key from sensor limit 1')
     if (sensor) {
-      const n = sql('select count(*) from audit_log')
+      const rowsOf = `select count(*) from audit_log where table_name = 'sensor' and row_key = '${sensor}'` // chỉ đếm dòng của cảm biến này: ca khác chạy song song
+      const n = sql(rowsOf)
       sql(`update sensor set last_value = coalesce(last_value, 0) + 1, last_at = now() where key = '${sensor}'`)
-      assert.equal(sql('select count(*) from audit_log'), n)
+      assert.equal(sql(rowsOf), n)
     }
   })
 
@@ -75,21 +92,24 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
 
   test('AUDIT-05 (nghịch) xóa lén DÒNG CUỐI bằng quyền siêu quản trị (chuỗi còn lại vẫn khớp) bị phát hiện nhờ mốc neo ngoài CSDL; mốc không bị lùi', async () => {
     await publishApp() // có thêm ít nhất một dòng audit_log mới để neo
-    const anchor = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
-    const last = String(anchor.id) // bộ kiểm thử khác có thể vừa ghi thêm dòng sau mốc: xóa đúng dòng đã neo
-    const row = sql(`select row_to_json(l)::text from audit_log l where id = ${last}`)
-    sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; DELETE FROM audit_log WHERE id = ${last}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+    const release = await holdAuditLock()
     try {
-      if (Number(sql('select max(id) from audit_log')) < Number(last)) {
-        assert.equal(sql('select count(*) from audit_broken()'), '0', 'riêng chuỗi băm không thấy được việc xóa dòng cuối')
-        assert.equal((await call('director1', '/audit/anchor', { method: 'POST' })).status, 500, 'không ghi đè mốc khi nhật ký ngắn đi')
+      const anchor = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
+      const last = String(anchor.id) // bộ kiểm thử khác có thể vừa ghi thêm dòng sau mốc: xóa đúng dòng đã neo
+      const row = sql(`select row_to_json(l)::text from audit_log l where id = ${last}`)
+      sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; DELETE FROM audit_log WHERE id = ${last}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+      try {
+        if (Number(sql('select max(id) from audit_log')) < Number(last)) {
+          assert.equal(sql('select count(*) from audit_broken()'), '0', 'riêng chuỗi băm không thấy được việc xóa dòng cuối')
+          assert.equal((await call('director1', '/audit/anchor', { method: 'POST' })).status, 500, 'không ghi đè mốc khi nhật ký ngắn đi')
+        }
+        const v = await (await call('director1', '/audit/verify')).json()
+        assert.equal(v.ok, false)
+        assert.ok(v.broken.some((b) => b.id === Number(last) && b.problem === 'mất dòng đã neo (dòng cuối bị xóa)'), JSON.stringify(v.broken))
+      } finally {
+        sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; INSERT INTO audit_log OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(null::audit_log, '${row.replaceAll("'", "''")}'); ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
       }
-      const v = await (await call('director1', '/audit/verify')).json()
-      assert.equal(v.ok, false)
-      assert.ok(v.broken.some((b) => b.id === Number(last) && b.problem === 'mất dòng đã neo (dòng cuối bị xóa)'), JSON.stringify(v.broken))
-    } finally {
-      sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; INSERT INTO audit_log OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(null::audit_log, '${row.replaceAll("'", "''")}'); ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
-    }
+    } finally { await release() }
     assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'trả lại đúng dòng thì khớp')
   })
 
