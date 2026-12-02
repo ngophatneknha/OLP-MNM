@@ -54,6 +54,10 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile logs --profile stream up -d
           node tests/wait-ready.js 300
           LOGS_OPTIONAL=1 OTEL_OPTIONAL=1 STREAM_OPTIONAL=1 node --test --test-reporter=spec tests/trace.test.js
+      - name: Thiết bị gửi số đo bằng MQTT (thành phần tùy chọn)
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile mqtt up -d --wait mqtt
+          MQTT_OPTIONAL=1 node --test --test-reporter=spec tests/realtime.test.js
       - name: Tự phục hồi khi dịch vụ gặp sự cố
         run: RECOVERY_TEST=1 node --test --test-reporter=spec tests/recovery.test.js
       - name: Dữ liệu mẫu cho bản demo cho điểm hợp lý
