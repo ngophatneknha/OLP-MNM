@@ -66,13 +66,13 @@ const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'p
   <template v-else>
     <div class="mt-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="font-serif text-2xl font-bold">{{ submission.app.name }}</h1>
+        <h1 class="page-title">{{ submission.app.name }}</h1>
         <p class="text-pencil">{{ t('sub.meta', { no: submission.no, who: submission.submitter_name, when: formatTime(submission.created_at) }) }}</p>
       </div>
       <span class="pill mt-1" :class="pill(submission)">{{ whereIs(submission) }}</span>
     </div>
 
-    <section v-if="waitsOnMe(submission)" class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pen/30 bg-pen-wash px-4 py-3" :aria-label="t('sub.aria.todo')">
+    <section v-if="waitsOnMe(submission)" class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pen/20 bg-pen-wash px-4 py-3" :aria-label="t('sub.aria.todo')">
       <p class="font-medium">
         {{ t('sub.needsYou', { action: t(stepOf(submission)?.type === 'task' ? 'act.do' : 'act.approve'), step: stepOf(submission)?.name }) }}
       </p>

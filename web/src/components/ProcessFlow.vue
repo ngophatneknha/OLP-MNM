@@ -25,7 +25,7 @@ const clip = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text
 </script>
 
 <template>
-  <div class="overflow-x-auto rounded-md border border-line bg-surface" role="group" :aria-label="t('flow.label')">
+  <div class="overflow-x-auto rounded-xl border border-line bg-surface" role="group" :aria-label="t('flow.label')">
     <svg :viewBox="`0 0 ${layout.width} ${layout.height}`" :width="layout.width" :height="layout.height" class="mx-auto block max-w-none" role="img" :aria-label="t('flow.label')">
       <defs>
         <marker id="flow-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

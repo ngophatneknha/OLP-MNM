@@ -38,14 +38,14 @@ const columns = computed(() => {
   <p class="page-lead">{{ t('board.lead') }}</p>
   <p v-if="!list" class="mt-8 text-pencil">{{ t('board.loading') }}</p>
   <div v-else class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-    <section v-for="col in columns" :key="col.key" :aria-label="col.title" class="min-w-0 rounded-lg border border-line bg-ground/60 p-3">
+    <section v-for="col in columns" :key="col.key" :aria-label="col.title" class="min-w-0 rounded-2xl bg-black/[0.035] p-3">
       <h2 class="mb-3 flex items-center justify-between text-sm font-semibold">
         {{ col.title }} <span class="pill num" :class="col.tone">{{ col.items.length }}</span>
       </h2>
       <p v-if="!col.items.length" class="px-1 py-3 text-sm text-pencil">{{ t('board.empty') }}</p>
       <ul class="space-y-2">
         <li v-for="s in col.items.slice(0, LIMIT)" :key="s.id">
-          <RouterLink :to="`/ho-so/${s.id}`" class="block rounded-md border border-line bg-surface p-3 text-sm transition-colors hover:border-pen">
+          <RouterLink :to="`/ho-so/${s.id}`" class="block rounded-xl bg-surface p-3 text-sm shadow-[0_1px_2px_rgb(0_0_0_/_0.05)] ring-1 ring-black/5 transition hover:ring-pen/40 active:scale-[0.99]">
             <div class="font-medium">{{ s.app.name }} #{{ s.no }}</div>
             <div class="num mt-0.5 truncate text-pencil">{{ headline(s) }}</div>
             <div class="mt-1 text-xs text-pencil">{{ s.submitter_id === auth.userId || !s.submitter_name ? '' : s.submitter_name + ' · ' }}{{ whereIs(s) }}</div>

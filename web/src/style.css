@@ -3,79 +3,91 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Ngôn ngữ thiết kế lấy từ bàn giấy văn phòng Việt Nam: mực bút bi xanh để ký, con dấu đỏ để xác nhận.
- * Khung và các nút là thứ ai cũng quen; điểm nhấn riêng duy nhất là hàng ô ký có đóng dấu (SignatureRow.vue).
+ * Khung theo cách làm của iOS (nền xám nhóm, thẻ trắng bo tròn, nút viên thuốc, thanh kính mờ) để quen tay và gọn mắt;
+ * điểm nhấn riêng vẫn là hàng ô ký có đóng dấu (SignatureRow.vue).
  */
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  /* Máy Apple dùng chữ hệ thống (SF) để có cảm giác iOS; máy khác dùng Be Vietnam Pro đã đóng gói sẵn. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Be Vietnam Pro", system-ui, sans-serif;
   --font-serif: "Noto Serif", "Times New Roman", serif;
 
-  --color-ground: #f4f5f7;      /* nền bàn làm việc */
+  --color-ground: #f2f2f7;      /* nền nhóm kiểu iOS */
   --color-surface: #ffffff;     /* mặt giấy */
-  --color-line: #d7dde6;        /* đường kẻ */
-  --color-ink: #131a26;         /* mực đen */
-  --color-pencil: #556070;      /* chữ phụ, 6.4:1 trên nền trắng */
-  --color-pen: #1f4aa8;         /* mực bút bi xanh: hành động chính, thanh điều hướng */
-  --color-pen-deep: #17377f;
-  --color-pen-wash: #eaf0fb;
-  --color-seal: #c4122f;        /* đỏ con dấu: chỉ dùng cho dấu duyệt và hành động từ chối */
-  --color-seal-wash: #fdecef;
-  --color-done: #18794e;
-  --color-done-wash: #e6f4ed;
-  --color-wait: #8a5a00;
-  --color-wait-wash: #fdf3d6;
-  --color-note: #fff1a8;        /* giấy nhớ: lời nhắn của trợ lý AI */
+  --color-line: #e5e5ea;        /* đường kẻ mảnh */
+  --color-ink: #1c1c1e;         /* mực đen */
+  --color-pencil: #636366;      /* chữ phụ, 6:1 trên nền trắng */
+  --color-pen: #0066cc;         /* mực bút bi xanh: hành động chính */
+  --color-pen-deep: #0052a3;
+  --color-pen-wash: #e8f1fc;
+  --color-seal: #d70015;        /* đỏ con dấu: chỉ dùng cho dấu duyệt và hành động từ chối */
+  --color-seal-wash: #fdecee;
+  --color-done: #1b7d36;
+  --color-done-wash: #e5f5ea;
+  --color-wait: #9a5b00;
+  --color-wait-wash: #fdf2dd;
+  --color-note: #fff3b8;        /* giấy nhớ: lời nhắn của trợ lý AI */
 }
 
 @layer base {
-  html { color: var(--color-ink); background: var(--color-ground); font-family: var(--font-sans); }
+  html { color: var(--color-ink); background: var(--color-ground); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
   body { background: var(--color-ground); }
   body { font-size: 0.875rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   ::selection { background: var(--color-pen); color: #fff; }
   input, textarea, select { caret-color: var(--color-pen); }
-  :focus-visible { outline: 2px solid var(--color-pen); outline-offset: 2px; border-radius: 4px; }
-  h1, h2, h3 { text-wrap: balance; }
-  dialog::backdrop { background: rgb(19 26 38 / 0.45); }
+  :focus-visible { outline: 2px solid var(--color-pen); outline-offset: 2px; border-radius: 6px; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.01em; }
+  dialog { box-shadow: 0 24px 64px rgb(0 0 0 / 0.18); }
+  dialog::backdrop { background: rgb(0 0 0 / 0.32); backdrop-filter: blur(6px); }
 }
 
 @layer components {
-  .page-title { @apply text-xl font-semibold tracking-tight; }
-  .page-lead { @apply mt-0.5 max-w-[75ch] text-sm text-pencil; }
-  .section-title { @apply text-base font-semibold; }
+  /* Tiêu đề lớn như iOS, chữ phụ xám dịu. */
+  .page-title { @apply text-[1.75rem] leading-tight font-bold tracking-tight; }
+  .page-lead { @apply mt-1 max-w-[75ch] text-[0.9375rem] text-pencil; }
+  .section-title { @apply text-lg font-semibold tracking-tight; }
 
-  /* Một khối nội dung: danh sách có đường kẻ, không phải lưới thẻ. */
-  .panel { @apply rounded-md border border-line bg-surface; }
-  .panel-row { @apply flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-2.5 first:border-t-0; }
-  a.panel-row, button.panel-row { @apply w-full text-left transition-colors hover:bg-pen-wash/50; }
+  /* Một khối nội dung: thẻ trắng bo tròn trên nền xám, đường kẻ trong thụt vào như danh sách nhóm của iOS. */
+  .panel, .kpi { @apply rounded-2xl bg-surface shadow-[0_1px_2px_rgb(0_0_0_/_0.04),0_6px_20px_-8px_rgb(0_0_0_/_0.08)] ring-1 ring-black/[0.05]; }
+  .panel-row { @apply relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 first:rounded-t-2xl last:rounded-b-2xl; }
+  .panel-row + .panel-row::before { content: ""; position: absolute; top: 0; right: 0; left: 1rem; border-top: 1px solid var(--color-line); }
+  a.panel-row, button.panel-row { @apply w-full text-left transition-colors hover:bg-black/[0.025] active:bg-black/[0.05]; }
 
+  /* Nút dạng viên thuốc, nhấn thì lún nhẹ. */
   .btn, .btn-primary, .btn-quiet, .btn-danger {
-    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100;
   }
-  .btn-primary { @apply bg-pen text-white hover:bg-pen-deep; }
-  .btn-quiet { @apply border border-line bg-surface text-ink hover:bg-ground; }
-  .btn-danger { @apply border border-seal/40 bg-surface text-seal hover:bg-seal-wash; }
-  .btn-icon { @apply inline-grid h-9 w-9 place-items-center rounded-md text-pencil transition-colors hover:bg-ground hover:text-ink disabled:opacity-30; }
+  .btn-primary { @apply bg-pen text-white shadow-[0_1px_2px_rgb(0_0_0_/_0.12),inset_0_1px_0_rgb(255_255_255_/_0.15)] hover:bg-pen-deep; }
+  .btn-quiet { @apply bg-black/[0.05] text-pen hover:bg-black/[0.08]; }
+  .btn-danger { @apply bg-seal/10 text-seal hover:bg-seal/15; }
+  .btn-icon { @apply inline-grid h-9 w-9 place-items-center rounded-full text-pencil transition-colors hover:bg-black/5 hover:text-ink disabled:opacity-30; }
 
   .label { @apply mb-1.5 block text-sm font-medium; }
   .hint { @apply mt-1 text-sm text-pencil; }
-  .input { @apply min-h-9 w-full rounded border border-line bg-surface px-3 py-1.5 text-sm placeholder:text-pencil/80 focus:border-pen focus:outline-2 focus:outline-offset-0 focus:outline-pen/25; }
+  .input { @apply min-h-10 w-full rounded-xl border border-black/10 bg-surface px-3.5 py-2 text-sm shadow-[0_1px_2px_rgb(0_0_0_/_0.04)] transition placeholder:text-pencil/70 focus:border-pen focus:outline-none focus:ring-4 focus:ring-pen/15; }
 
-  .pill { @apply inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium; }
+  /* Nhãn trạng thái có chấm màu ở đầu, không chỉ dựa vào màu chữ. */
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .pill-wait, .pill-done, .pill-stop { @apply before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-['']; }
   .pill-wait { @apply bg-wait-wash text-wait; }
   .pill-done { @apply bg-done-wash text-done; }
   .pill-stop { @apply bg-seal-wash text-seal; }
-  .pill-plain { @apply bg-ground text-pencil; }
+  .pill-plain { @apply bg-black/[0.05] text-pencil; }
 
   .num { font-variant-numeric: tabular-nums; }
 
-  .sidebar { background: #17233f; }
+  /* Thẻ số liệu: nhãn nhỏ, con số lớn, chú thích dưới (kiểu thẻ KPI). */
+  .kpi { @apply p-5; }
+  .kpi dt { @apply text-sm font-medium text-pencil; }
+  .kpi dd { @apply mt-1 tabular-nums text-3xl font-bold tracking-tight; }
+
   .fade-up { animation: fade-up 450ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 
-  .avatar { @apply inline-grid h-7 w-7 shrink-0 place-items-center rounded-full bg-pen-wash text-xs font-semibold text-pen; }
+  .avatar { @apply inline-grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#e8f1fc] to-[#d3e4f8] text-xs font-semibold text-pen; }
 
   /* Giấy nhớ: cách trợ lý AI "dán" lời nhắn, để người dùng thấy đây là gợi ý chứ không phải dữ liệu. */
-  .sticky-note { @apply rounded-sm bg-note px-4 py-3 text-sm text-ink shadow-[0_2px_6px_rgb(19_26_38_/_0.12)]; }
+  .sticky-note { @apply rounded-xl bg-note px-4 py-3 text-sm text-ink shadow-[0_2px_8px_rgb(0_0_0_/_0.08)]; }
 
   /* Con dấu: điểm nhấn riêng của sản phẩm. */
   .stamp {
@@ -97,6 +109,9 @@
   /* Dấu nhỏ trong danh sách: hồ sơ đã xong nhìn như tờ giấy đã đóng dấu, không phải một nhãn màu nữa. */
   .stamp-sm { padding: 0 0.4rem; border-width: 1.5px; outline-offset: 1.5px; font-size: 0.6875rem; transform: rotate(-3deg); }
   .stamp-fresh { animation: stamp-press 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+  /* Thanh kính mờ (thanh bên, thanh trên, thanh dưới điện thoại). */
+  .glass { @apply bg-white/85 backdrop-blur-xl backdrop-saturate-150; }
 }
 
 @keyframes fade-up {

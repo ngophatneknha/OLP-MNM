@@ -27,7 +27,7 @@ const boxes = computed(() => stepStates(props.spec, props.submission).map((box) 
 </script>
 
 <template>
-  <ol class="grid grid-cols-2 overflow-hidden rounded-md border-l border-t border-line sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
+  <ol class="grid grid-cols-2 overflow-hidden rounded-xl border-l border-t border-line sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
     <li v-if="submission" class="flex min-h-32 flex-col border-b border-r border-line bg-surface p-3">
       <div class="text-sm font-medium">{{ t('sig.requester') }}</div>
       <div class="mt-auto pt-3">

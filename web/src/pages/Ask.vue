@@ -61,7 +61,7 @@ async function ask() {
     <button v-for="key in EXAMPLES" :key="key" type="button" class="btn-quiet text-sm" @click="tryExample(key)">{{ t(key) }}</button>
   </div>
 
-  <p v-if="failed" class="mt-4 rounded-md bg-seal-wash px-4 py-3 text-sm text-seal" role="alert">{{ failed }}</p>
+  <p v-if="failed" class="mt-4 rounded-xl bg-seal-wash px-4 py-3 text-sm text-seal" role="alert">{{ failed }}</p>
 
   <div v-if="result" class="mt-6 space-y-6" aria-live="polite">
     <section v-if="result.answer || result.answerError">

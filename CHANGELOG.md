@@ -31,6 +31,8 @@ SPDX-License-Identifier: Apache-2.0
 - Trợ lý AI: một bảng chung cho mọi bước duyệt thay cho một khối mỗi quy trình, có cột tiến độ lên nấc sau cho giám đốc; nút nâng, hạ nấc có nhãn đọc màn hình ghi rõ bước và quy trình.
 - Quy trình: danh sách quy trình luôn hiện bên trái (điện thoại: hàng vuốt ngang) thay cho ô chọn; ô góp ý chỉ mở khi bấm "Góp ý hoặc báo lỗi". Nhãn phiên bản dùng màu trung tính (vàng chỉ dành cho việc đang chờ); sửa vài lớp CSS không tồn tại (`page-hint`, `chip`, `text-slate-400`).
 - Điện thoại: thanh dưới chỉ còn 4 mục hằng ngày (Bàn làm việc, Gửi hồ sơ, Bảng công việc, Cá nhân) và mục "Thêm" chứa phần còn lại cùng nút đổi ngôn ngữ; nhân viên thấy khối "Gửi hồ sơ mới" ở đầu Bàn làm việc.
+- Giao diện theo lối iOS: chữ hệ thống của Apple trên iPhone, Mac (máy khác dùng Be Vietnam Pro), nền xám nhóm, thẻ trắng bo tròn bóng mềm, nút viên thuốc, ô nhập bo tròn sáng viền xanh khi gõ, nhãn trạng thái có chấm màu; thanh bên và thanh dưới điện thoại kiểu kính mờ, mục đang mở là viên xanh đặc. Bàn làm việc: mỗi hồ sơ chờ duyệt là một thẻ có dòng ngày, trường chính chữ lớn (`keyField` trong `lib.js`) và nút Duyệt, Từ chối ở chân thẻ (theo thẻ duyệt chi của Ramp). Số liệu: tổng quan là 3 thẻ số lớn, thanh phân loại tách khúc bo tròn (theo Tremor). Bảng công việc, lịch, hộp thoại, sơ đồ quy trình bo góc đồng bộ. Chữ có chân chỉ còn cho chữ ký và con dấu; tên hồ sơ dùng kiểu tiêu đề chung.
+- Trang đăng nhập Keycloak: màn hình rộng chia đôi (theo mẫu chia đôi của Untitled UI), bên trái là tấm giấy xanh có dòng kẻ, con dấu "ĐÃ DUYỆT" và ba dòng nói hệ thống làm gì, bên phải là ô đăng nhập; điện thoại giữ một thẻ trắng trên nền sáng. Chỉ đổi CSS, không chép đè template của Keycloak.
 
 ## [2.7.2] - 2026-12-06
 

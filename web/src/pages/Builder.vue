@@ -343,7 +343,7 @@ id="description" v-model="description" class="input" rows="3"
   <!-- Bước 3 -->
   <div v-else class="mt-8 max-w-2xl space-y-6">
     <section class="panel p-5">
-      <h2 class="font-serif text-xl font-bold">{{ app.name }}</h2>
+      <h2 class="text-xl font-bold tracking-tight">{{ app.name }}</h2>
       <p v-if="app.description" class="mt-1 text-pencil">{{ app.description }}</p>
       <div class="mt-4"><SignatureRow :spec="preview" /></div>
     </section>

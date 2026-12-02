@@ -88,11 +88,11 @@ async function lock() {
     </li>
   </ul>
 
-  <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-0 text-ink">
+  <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 text-ink">
     <form v-if="target" class="p-5" @submit.prevent="lock">
       <h2 class="section-title">{{ isSelf ? t('org.lockSelfTitle') : t('org.lockTitle', { name: target.name }) }}</h2>
       <p class="mt-3 text-sm">{{ isSelf ? t('org.lockSelfWarn') : t('org.lockWarn', { name: target.name }) }}</p>
-      <p v-if="isSelf && lastDirector" class="mt-3 rounded-lg bg-seal-wash p-3 text-sm text-seal" role="alert">{{ t('org.lockLastDirector') }}</p>
+      <p v-if="isSelf && lastDirector" class="mt-3 rounded-xl bg-seal-wash p-3 text-sm text-seal" role="alert">{{ t('org.lockLastDirector') }}</p>
       <label class="label mt-4" for="lock-confirm">{{ t('org.lockType', { username: target.username }) }}</label>
       <input id="lock-confirm" v-model="typed" class="input" autocomplete="off" spellcheck="false" />
       <p v-if="lockError" class="mt-2 text-sm text-seal" role="alert">{{ lockError }}</p>

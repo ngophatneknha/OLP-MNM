@@ -51,13 +51,13 @@ const isToday = (d) => dayKey(d) === dayKey(new Date())
     <button class="btn-quiet ml-2" @click="cursor = monthStart()">{{ t('cal.today') }}</button>
   </div>
   <div class="mt-3 overflow-x-auto">
-    <div class="grid min-w-[42rem] grid-cols-7 gap-px overflow-hidden rounded-lg border border-line bg-line">
+    <div class="grid min-w-[42rem] grid-cols-7 gap-px overflow-hidden rounded-2xl border border-line bg-line">
       <div v-for="w in weekdays" :key="w" class="bg-ground px-2 py-1.5 text-xs font-medium text-pencil">{{ w }}</div>
       <div v-for="c in cells" :key="c.date.toISOString()" class="min-h-24 p-1.5" :class="c.inMonth ? 'bg-surface' : 'bg-ground/60'">
         <div class="num text-xs" :class="isToday(c.date) ? 'inline-grid h-5 w-5 place-items-center rounded-full bg-pen font-semibold text-white' : 'text-pencil'">{{ c.date.getDate() }}</div>
         <RouterLink
           v-for="(it, i) in c.items.slice(0, 3)" :key="i" :to="`/ho-so/${it.s.id}`"
-          class="mt-1 block truncate rounded px-1.5 py-0.5 text-xs"
+          class="mt-1 block truncate rounded-md px-1.5 py-0.5 text-xs"
           :class="it.kind === 'sent' ? 'bg-pen-wash text-pen' : it.s.status === 'rejected' ? 'bg-seal-wash text-seal' : 'bg-done-wash text-done'"
         >{{ it.s.app.name }} #{{ it.s.no }} · {{ t(`cal.${it.kind}`) }}</RouterLink>
         <div v-if="c.items.length > 3" class="mt-1 text-xs text-pencil">+{{ c.items.length - 3 }}</div>

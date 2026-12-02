@@ -52,7 +52,7 @@ async function refuse() {
     </template>
     <p v-if="error" class="w-full text-sm text-seal" role="alert">{{ error }}</p>
 
-    <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-0 text-ink">
+    <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 text-ink">
       <form class="p-5" @submit.prevent="refuse">
         <h2 class="section-title">{{ t('dec.title', { no: submission.no }) }}</h2>
         <label class="label mt-4" for="reason">{{ t('dec.reasonLabel') }}</label>

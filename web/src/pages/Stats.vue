@@ -72,14 +72,15 @@ const percent = (n) => (m.value.total ? Math.round((n / m.value.total) * 100) : 
   <div v-else class="mt-8 space-y-10">
     <section aria-labelledby="overview-title">
       <h2 id="overview-title" class="section-title">{{ t('stats.overview') }}</h2>
-      <dl class="panel mt-3 grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        <div class="p-4"><dt class="text-sm text-pencil">{{ t('stats.received') }}</dt><dd class="num mt-1 text-2xl font-semibold">{{ m.total }}</dd></div>
-        <div class="p-4"><dt class="text-sm text-pencil">{{ t('stats.avgTime') }}</dt><dd class="num mt-1 text-2xl font-semibold">{{ m.finishedCount ? formatHours(m.avgDoneHours) : t('stats.none') }}</dd><dd class="text-xs text-pencil">{{ t('stats.onFinished', { n: m.finishedCount }) }}</dd></div>
-        <div class="p-4"><dt class="text-sm text-pencil">{{ t('stats.approvedRate') }}</dt><dd class="num mt-1 text-2xl font-semibold">{{ m.approvedRate === null ? t('stats.none') : `${Math.round(m.approvedRate * 100)}%` }}</dd><dd class="text-xs text-pencil">{{ t('stats.ofDecided') }}</dd></div>
+      <dl class="mt-3 grid gap-3 sm:grid-cols-3">
+        <div class="kpi"><dt>{{ t('stats.received') }}</dt><dd>{{ m.total }}</dd></div>
+        <div class="kpi"><dt>{{ t('stats.avgTime') }}</dt><dd>{{ m.finishedCount ? formatHours(m.avgDoneHours) : t('stats.none') }}</dd><dd class="!mt-0 !text-xs !font-normal !tracking-normal text-pencil">{{ t('stats.onFinished', { n: m.finishedCount }) }}</dd></div>
+        <div class="kpi"><dt>{{ t('stats.approvedRate') }}</dt><dd>{{ m.approvedRate === null ? t('stats.none') : `${Math.round(m.approvedRate * 100)}%` }}</dd><dd class="!mt-0 !text-xs !font-normal !tracking-normal text-pencil">{{ t('stats.ofDecided') }}</dd></div>
       </dl>
 
-      <div class="mt-4 flex h-3 overflow-hidden rounded-full bg-ground" role="img" :aria-label="t('stats.statusAria', { a: m.status.approved, r: m.status.running, j: m.status.rejected })">
-        <div v-for="s in STATUS" :key="s.key" :class="s.bar" :style="{ width: `${percent(m.status[s.key])}%` }" />
+      <!-- Thanh phân loại: mỗi đoạn một trạng thái, có khe hở giữa các đoạn. -->
+      <div class="mt-5 flex h-2.5 gap-1" role="img" :aria-label="t('stats.statusAria', { a: m.status.approved, r: m.status.running, j: m.status.rejected })">
+        <div v-for="s in STATUS.filter((x) => m.status[x.key])" :key="s.key" class="rounded-full" :class="s.bar" :style="{ width: `${percent(m.status[s.key])}%` }" />
       </div>
       <ul class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <li v-for="s in STATUS" :key="s.key" class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full" :class="s.bar" /> {{ t('stats.status.' + s.key) }}: <span class="num font-medium">{{ m.status[s.key] }}</span></li>

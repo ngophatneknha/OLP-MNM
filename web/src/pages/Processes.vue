@@ -88,7 +88,7 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
 <template>
   <h1 class="page-title">{{ t('nav.processes') }}</h1>
   <p class="page-lead">{{ t('proc.hint') }}</p>
-  <p v-if="error" class="mt-4 rounded-lg bg-seal-wash p-3 text-sm text-seal" role="alert">{{ error }}</p>
+  <p v-if="error" class="mt-4 rounded-xl bg-seal-wash p-3 text-sm text-seal" role="alert">{{ error }}</p>
   <p v-if="apps === null && !error" class="mt-6 text-sm text-pencil">{{ t('common.loading') }}</p>
   <p v-else-if="apps && apps.length === 0" class="panel p-5 mt-6 text-sm text-pencil">{{ t('proc.none') }}</p>
 
@@ -97,7 +97,7 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
     <nav :aria-label="t('proc.pick')">
       <ul class="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         <li v-for="a in apps" :key="a.key" class="shrink-0">
-          <button type="button" class="w-full whitespace-nowrap rounded px-3 py-2 text-left text-sm transition-colors lg:whitespace-normal" :class="a.key === selectedKey ? 'bg-pen-wash font-medium text-pen' : 'hover:bg-surface'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
+          <button type="button" class="w-full whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-sm transition-colors lg:whitespace-normal" :class="a.key === selectedKey ? 'bg-pen font-medium text-white shadow-[0_1px_3px_rgb(0_102_204_/_0.3)]' : 'hover:bg-black/5'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
         </li>
       </ul>
     </nav>

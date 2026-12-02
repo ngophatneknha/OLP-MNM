@@ -147,9 +147,14 @@ export function whereIs(s) {
 }
 
 /** Ô thông tin đáng nhìn nhất của hồ sơ (ô bắt buộc đầu tiên), để một dòng danh sách vẫn đủ ý. */
-export function headline(s) {
+/** Ô chính của hồ sơ (ô bắt buộc đầu tiên đã điền), để số tiền hay tên thiết bị nổi bật trên thẻ duyệt. */
+export function keyField(s) {
   const field = s.version.spec.fields.find((f) => f.required && s.data[f.key] !== undefined) ?? s.version.spec.fields[0]
-  return field ? `${field.label}: ${formatValue(field, s.data[field.key])}` : ''
+  return field ? { label: field.label, value: formatValue(field, s.data[field.key]) } : null
+}
+export function headline(s) {
+  const f = keyField(s)
+  return f ? `${f.label}: ${f.value}` : ''
 }
 
 /** "Trưởng phòng, Giám đốc (chỉ khi Số tiền trên 5.000.000), Kế toán" */
