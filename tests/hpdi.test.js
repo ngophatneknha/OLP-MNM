@@ -358,8 +358,20 @@ describe('Z: Nguyên lý Zero-Trust và vận hành (đề thi mục 4, nguyên 
   test('Z-06 TLS tại biên và giám sát: thành phần tùy chọn đã có (ca chạy thật ở tests/ops.test.js)', () => assert.match(readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8'), /caddy:[\s\S]*prometheus:/))
   test('Z-07 chữ ký số PKI phần mềm cho phê duyệt: mã đã có (ca chạy thật ở tests/pki.test.js); chưa có HSM, CRL/OCSP', () => assert.ok(existsSync(join(ROOT, 'services/workflow-bridge/pki.js'))))
   test('Z-08 sao lưu tự động theo lịch: dịch vụ backup (ca chạy thật OPS-BACKUP ở tests/ops.test.js)', () => assert.match(readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8'), /backup:[\s\S]*profiles: \["backup"\]/))
-  test('Z-09 [todo] truyền thông thời gian thực bằng WebSocket và thiết bị bằng MQTT/OPC UA (hiện là SSE và HTTP: Z-03, IOT)', { todo: 'chưa làm: WebSocket, MQTT' }, () => assert.fail('chưa có'))
-  test('Z-10 [todo] GitOps thật (bộ điều khiển như ArgoCD/Flux, nhiều máy, tự hoàn tác); đã có GitOps nhẹ cho một máy: scripts/gitops.sh (OPS-GITOPS)', { todo: 'chưa làm: ArgoCD/Flux' }, () => assert.fail('chưa có'))
+  test('Z-09 truyền thông thời gian thực bằng WebSocket (kênh /ws, dự phòng SSE) và thiết bị gửi số đo bằng MQTT 3.1.1 (profile mqtt); ca chạy thật RT-01 đến RT-03 (tests/realtime.test.js); chưa có OPC UA', () => {
+    assert.match(readFileSync(join(ROOT, 'infra/apisix/apisix.yaml'), 'utf8'), /id: ws\s+uris: \["\/ws"\]\s+enable_websocket: true/)
+    assert.match(readFileSync(join(ROOT, 'web/nginx.conf.template'), 'utf8'), /location = \/ws/)
+    assert.match(readFileSync(join(ROOT, 'web/src/lib.js'), 'utf8'), /startSocket\(/)
+    assert.match(readFileSync(join(ROOT, 'services/workflow-bridge/bridge.js'), 'utf8'), /attachSocket\(server\)/)
+    assert.match(readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8'), /mqtt:[\s\S]*profiles: \["mqtt"\][\s\S]*node mqtt\.js/)
+  })
+  test('Z-10 GitOps có bộ điều khiển: kéo từ Git, kiểm sức khỏe, tự hoàn tác và chặn bản hỏng, sửa lệch, rollout nhiều máy, chạy thành dịch vụ hệ thống; ca chạy thật GITOPS-01 đến GITOPS-04 (tests/gitops.test.js). Cho Docker Compose, không phải ArgoCD/Flux', () => {
+    const g = readFileSync(join(ROOT, 'scripts/gitops.sh'), 'utf8')
+    for (const cmd of ['check)', 'apply)', 'status)', 'rollout)', 'watch)']) assert.ok(g.includes(cmd), cmd)
+    assert.match(g, /GITOPS_HEALTH/)
+    assert.match(g, /rolled-back/)
+    assert.match(readFileSync(join(ROOT, 'infra/gitops/dxlab-gitops.service'), 'utf8'), /ExecStart=.*gitops\.sh watch/)
+  })
   test('Z-11 nhật ký tập trung (Vector, VictoriaLogs), truy vết phân tán OpenTelemetry (Jaeger), nhật ký thay đổi dữ liệu có chuỗi băm, dòng đời hồ sơ và trục sự kiện NATS JetStream: ca chạy thật TRACE, STREAM (tests/trace.test.js), AUDIT, LINEAGE (tests/audit.test.js)', () => {
     const opt = readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8')
     assert.match(opt, /victorialogs:[\s\S]*profiles: \["logs"\]/)
