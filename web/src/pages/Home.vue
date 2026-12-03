@@ -55,7 +55,7 @@ const mine = computed(() => (submissions.value ?? []).filter((s) => s.submitter_
 const QUICK = { nghi_phep: CalendarDays, tam_ung: Banknote, sua_chua: Wrench, thanh_toan: CreditCard, mua_thiet_bi: ShoppingCart }
 const order = (a) => { const i = Object.keys(QUICK).indexOf(a.key); return i < 0 ? 99 : i }
 const quick = computed(() => [...apps.value].sort((a, b) => order(a) - order(b)))
-const TILE = 'flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border border-line p-3 text-center text-sm transition-colors hover:bg-hover'
+const TILE = 'panel flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border border-line p-3 text-center text-sm transition-colors hover:bg-hover'
 const quickName = (a) => (`home.quick.${a.key}` in MESSAGES.vi ? t(`home.quick.${a.key}`) : a.name)
 
 // Ba chỉ số tính trên mọi hồ sơ vai trò này được xem; hồ sơ xong tính theo tháng hiện tại.
@@ -64,17 +64,17 @@ const openCount = computed(() => (submissions.value ?? []).filter((s) => s.statu
 const approvedMonth = computed(() => (submissions.value ?? []).filter((s) => s.status === 'approved' && Date.parse(s.finished_at) >= monthStart).length)
 const lateCount = computed(() => (submissions.value ?? []).filter((s) => isOverdue(s)).length)
 const kpis = computed(() => [
-  { label: 'home.kpi.open', icon: Hourglass, value: openCount.value },
+  { label: 'home.kpi.open', icon: Hourglass, value: openCount.value, accent: true },
   { label: 'home.kpi.approved', icon: CircleCheck, value: approvedMonth.value },
   { label: 'home.kpi.late', icon: CircleAlert, value: lateCount.value, late: true },
 ])
 // Trạng thái là nhãn nền mờ: quá hạn kèm số ngày vượt ngưỡng.
-const ROSE = 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+const ROSE = 'border-rose-500/15 bg-rose-500/[0.08] text-rose-600 dark:text-rose-400'
 const status = (s) => {
-  if (s.status === 'approved') return { cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', text: t('badge.done') }
+  if (s.status === 'approved') return { cls: 'border-emerald-500/15 bg-emerald-500/[0.08] text-emerald-600 dark:text-emerald-400', text: t('badge.done') }
   if (s.status === 'rejected') return { cls: ROSE, text: t('badge.refused') }
   if (isOverdue(s)) return { cls: ROSE, text: t('home.overdueDays', { n: Math.ceil((hoursWaiting(s) - WAIT_LIMIT_HOURS) / 24) }) }
-  return { cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400', text: t('badge.wait') }
+  return { cls: 'border-amber-500/15 bg-amber-500/[0.08] text-amber-600 dark:text-amber-400', text: t('badge.wait') }
 }
 </script>
 
@@ -88,9 +88,10 @@ const status = (s) => {
   <template v-if="submissions">
     <!-- Ba thẻ chỉ số, mỗi thẻ một biểu tượng nét mảnh ở góc phải. -->
     <dl class="mt-6 grid grid-cols-3 gap-4">
-      <div v-for="k in kpis" :key="k.label" class="panel px-5 py-4">
+      <div v-for="k in kpis" :key="k.label" class="panel relative px-5 py-4">
+        <span v-if="k.accent" class="absolute inset-y-4 left-0 w-0.5 rounded-full bg-emerald-500" aria-hidden="true" />
         <dt class="flex items-center justify-between text-xs text-pencil">{{ t(k.label) }}<component :is="k.icon" :size="16" :stroke-width="1.5" class="text-zinc-400" aria-hidden="true" /></dt>
-        <dd class="mt-1 text-3xl font-semibold tracking-tight tabular-nums" :class="{ 'text-seal': k.late && k.value }">{{ k.value }}</dd>
+        <dd class="mt-1 text-3xl font-semibold tracking-tight tabular-nums" :class="{ 'text-rose-600 dark:text-rose-400': k.late && k.value }">{{ k.value }}</dd>
       </div>
     </dl>
 
@@ -117,7 +118,7 @@ const status = (s) => {
                 <span class="block truncate text-sm font-medium text-ink">{{ keyField(s)?.value }}</span>
                 <span class="block text-xs text-pencil">{{ s.status === 'running' ? formatHours(hoursWaiting(s)) : ago(s.finished_at) }}</span>
               </span>
-              <span class="justify-self-start rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap" :class="status(s).cls">{{ status(s).text }}</span>
+              <span class="justify-self-start rounded-md border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap" :class="status(s).cls">{{ status(s).text }}</span>
               <DecisionBar v-if="waitsOnMe(s)" compact class="max-md:ml-auto" :submission="s" @done="load" />
               <span v-else class="hidden md:block" aria-hidden="true" />
               <p v-if="suggestion(s)" class="w-full pl-10 text-xs text-pencil md:col-span-4">{{ t('home.suggests') }} <strong class="font-medium text-ink">{{ t(suggestion(s).decision === 'approve' ? 'act.approve' : 'act.reject') }}</strong>: {{ suggestion(s).reason }}</p>
