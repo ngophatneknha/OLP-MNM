@@ -97,7 +97,7 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
     <nav :aria-label="t('proc.pick')">
       <ul class="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         <li v-for="a in apps" :key="a.key" class="shrink-0">
-          <button type="button" class="w-full whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-sm transition-colors lg:whitespace-normal" :class="a.key === selectedKey ? 'bg-pen font-medium text-white shadow-[0_1px_3px_rgb(0_102_204_/_0.3)]' : 'hover:bg-black/5'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
+          <button type="button" class="w-full whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm transition-colors lg:whitespace-normal" :class="a.key === selectedKey ? 'bg-black/[0.06] font-semibold text-ink' : 'text-[#475569] hover:bg-black/[0.04] hover:text-ink'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
         </li>
       </ul>
     </nav>

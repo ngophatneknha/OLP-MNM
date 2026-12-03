@@ -65,16 +65,16 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <p class="text-xs font-semibold uppercase tracking-wide text-pencil">{{ today }}</p>
+  <p class="text-sm text-pencil">{{ today }}</p>
   <h1 class="page-title">{{ greeting() }}, {{ givenName(auth.name) }}</h1>
   <p class="page-lead">{{ summary }}</p>
 
-  <p v-if="ready.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-pen-wash px-4 py-3 text-sm">
+  <p v-if="ready.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-pen/20 bg-pen-wash px-4 py-3 text-sm">
     <span>{{ t('ai.ready', { n: ready.length }) }}</span>
     <RouterLink to="/tro-ly" class="font-medium text-pen hover:underline">{{ t('ai.review') }}</RouterLink>
   </p>
 
-  <p v-if="failed" class="mt-6 rounded-2xl bg-seal-wash px-4 py-3 text-sm text-seal" role="alert">
+  <p v-if="failed" class="mt-6 rounded-lg border border-seal/20 bg-seal-wash px-4 py-3 text-sm text-seal" role="alert">
     {{ t('home.failed', { err: failed }) }}
   </p>
 
@@ -87,7 +87,7 @@ const summary = computed(() => {
         </div>
         <!-- Mỗi hồ sơ chờ duyệt là một thẻ: ai gửi, ô chính (số tiền, thiết bị) to rõ, gợi ý AI, rồi nút quyết định. -->
         <ul v-else class="mt-3 space-y-3">
-          <li v-for="s in waiting" :key="s.id" class="panel p-4 sm:p-5">
+          <li v-for="s in waiting" :key="s.id" class="panel p-4">
             <div class="flex items-start gap-3">
               <span class="avatar" aria-hidden="true">{{ initials(s.submitter_name) }}</span>
               <div class="min-w-0 flex-1">
@@ -98,7 +98,7 @@ const summary = computed(() => {
             </div>
             <div v-if="keyField(s)" class="mt-3 sm:pl-11">
               <div class="text-xs font-medium text-pencil">{{ keyField(s).label }}</div>
-              <div class="num break-words text-xl font-semibold tracking-tight">{{ keyField(s).value }}</div>
+              <div class="num break-words text-lg font-semibold tracking-tight">{{ keyField(s).value }}</div>
             </div>
             <p v-if="suggestion(s)" class="sticky-note mt-3 sm:ml-11">{{ t('home.suggests') }} <strong>{{ t(suggestion(s).decision === 'approve' ? 'act.approve' : 'act.reject') }}</strong>: {{ suggestion(s).reason }}</p>
             <div class="mt-4 flex justify-end border-t border-line pt-3">

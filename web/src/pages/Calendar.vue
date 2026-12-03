@@ -51,7 +51,7 @@ const isToday = (d) => dayKey(d) === dayKey(new Date())
     <button class="btn-quiet ml-2" @click="cursor = monthStart()">{{ t('cal.today') }}</button>
   </div>
   <div class="mt-3 overflow-x-auto">
-    <div class="grid min-w-[42rem] grid-cols-7 gap-px overflow-hidden rounded-2xl border border-line bg-line">
+    <div class="grid min-w-[42rem] grid-cols-7 gap-px overflow-hidden rounded-xl border border-line bg-line">
       <div v-for="w in weekdays" :key="w" class="bg-ground px-2 py-1.5 text-xs font-medium text-pencil">{{ w }}</div>
       <div v-for="c in cells" :key="c.date.toISOString()" class="min-h-24 p-1.5" :class="c.inMonth ? 'bg-surface' : 'bg-ground/60'">
         <div class="num text-xs" :class="isToday(c.date) ? 'inline-grid h-5 w-5 place-items-center rounded-full bg-pen font-semibold text-white' : 'text-pencil'">{{ c.date.getDate() }}</div>

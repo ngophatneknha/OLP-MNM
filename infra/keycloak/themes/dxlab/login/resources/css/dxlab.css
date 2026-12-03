@@ -2,182 +2,282 @@
  * SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Cùng ngôn ngữ thiết kế với web (web/src/style.css): nền xám nhóm kiểu iOS, ô nhập bo tròn, nút viên thuốc, xanh bút bi.
- * Màn hình rộng chia đôi: bên trái là tấm giấy xanh có dòng kẻ và con dấu, nói hệ thống làm gì; bên phải là ô đăng nhập.
- * Chỉ dùng CSS (không chép đè template .ftl của Keycloak) nên nâng cấp Keycloak không vỡ; chữ bên trái đổi theo lang.
+ * Trang đăng nhập chế độ sáng (Alabaster Light): cả màn hình dùng một nền xám ngà #f4f4f5, không chia đôi. Bên phải là ảnh
+ * lụa trừu tượng img/auth-bg.svg, bị hai lớp gradient (trái sang phải, dưới lên trên) hòa tan vào nền nên không có đường
+ * cắt dọc. Bên trái là form rộng 380px đặt thẳng trên nền, nhãn nhỏ, tiêu đề "Đăng nhập hệ thống.", ô nhập tối, nút trắng.
+ * Logo DX-Lab và chọn ngôn ngữ nằm ở hai góc trên. Chỉ dùng CSS (không chép đè template .ftl của Keycloak) nên nâng cấp
+ * Keycloak không vỡ; chữ đổi theo lang.
  */
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-display: swap; src: url("../fonts/be-vietnam-pro-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-display: swap; src: url("../fonts/be-vietnam-pro-vietnamese-400-normal.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 500; font-display: swap; src: url("../fonts/be-vietnam-pro-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 500; font-display: swap; src: url("../fonts/be-vietnam-pro-vietnamese-500-normal.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 700; font-display: swap; src: url("../fonts/be-vietnam-pro-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 700; font-display: swap; src: url("../fonts/be-vietnam-pro-vietnamese-700-normal.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+
 .login-pf body {
-  --dx-pen: #0066cc;
-  --dx-pen-deep: #0052a3;
-  --dx-ink: #1c1c1e;
-  --dx-pencil: #636366;
-  --dx-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "RedHatText", system-ui, sans-serif;
-  background: #f2f2f7;
-  color: var(--dx-ink);
+  --dx-bg: #f4f4f5;
+  --dx-accent: #059669;
+  --dx-font: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  min-height: 100vh;
+  background: var(--dx-bg);
+  color: #18181b;
   font-family: var(--dx-font);
+  accent-color: #18181b;
   -webkit-font-smoothing: antialiased;
   --pf-v5-global--FontFamily--text: var(--dx-font);
   --pf-v5-global--FontFamily--heading: var(--dx-font);
-  --pf-v5-global--primary-color--100: var(--dx-pen);
-  --pf-v5-global--primary-color--200: var(--dx-pen-deep);
-  --pf-v5-global--link--Color: var(--dx-pen);
-  --pf-v5-global--link--Color--hover: var(--dx-pen-deep);
+  --pf-v5-global--link--Color: #3f3f46;
+  --pf-v5-global--link--Color--hover: #18181b;
 }
-
-/* Ô chữ "DX" giống biểu tượng ứng dụng ở góc trên trái của web. */
+.login-pf body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* Hai lớp hòa tan: trái sang phải để ảnh tan vào form, dưới lên trên để chân ảnh tan vào nền. */
+  background:
+    linear-gradient(90deg, #f4f4f5 0%, rgb(244 244 245 / 0.55) 25%, transparent 60%),
+    linear-gradient(0deg, #f4f4f5 0%, transparent 45%, rgb(244 244 245 / 0.4) 100%);
+}
+.login-pf body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url("../img/auth-bg.svg") center / cover no-repeat;
+}
+.pf-v5-c-login { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 57.5rem); justify-content: center; align-items: center; min-height: 100vh; background: transparent; padding: 3rem 1.5rem; box-sizing: border-box; }
+/* Khối kính lớn chia hai ngăn: trái là form, phải là bản sắc DX-OS. Lớp kính ở ::before và ngăn phải ở ::after vì
+   backdrop-filter trên chính khối sẽ biến nó thành gốc của các phần tử fixed (chọn ngôn ngữ). Lưới 4 hàng giữ form ở giữa theo chiều dọc. */
+.pf-v5-c-login__container {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(2.5rem, 1fr) auto auto auto auto minmax(2.5rem, 1fr);
+  width: 100%;
+  min-height: 32.5rem;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.pf-v5-c-login__container::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border: 1px solid rgb(228 228 231 / 0.9);
+  border-radius: inherit;
+  background: rgb(255 255 255 / 0.8);
+  -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(40px);
+  box-shadow: 0 24px 48px -12px rgb(15 23 42 / 0.08);
+}
+/* main và main-header "tan" vào lưới để nút ngôn ngữ nằm cùng hàng với logo, trong ngăn trái. */
+.pf-v5-c-login__main, .pf-v5-c-login__main-header { display: contents; }
+#kc-header, .pf-v5-c-login__main-header-utilities, #kc-page-title, .pf-v5-c-login__main-body, .pf-v5-c-login__main-footer { grid-area: auto; grid-column: 1; } /* PatternFly đặt #kc-header vào vùng "header" làm lưới sinh thêm cột */
+#kc-header { grid-row: 2; align-self: end; height: 1.75rem; min-height: 0; margin: 0 0 1.25rem; padding: 0 2.5rem; }
+.pf-v5-c-login__main-header-utilities { grid-row: 2; justify-self: end; align-self: end; margin: 0 2rem calc(1.25rem - 0.25rem) 0; }
+#kc-page-title { grid-row: 3; margin: 0 2.5rem 1.75rem; }
+.pf-v5-c-login__main-body { grid-row: 4; margin-inline: 2.5rem; }
+.pf-v5-c-login__main-footer { grid-row: 5; margin-inline: 2.5rem; }
 #kc-header-wrapper {
   display: flex;
+  justify-content: flex-start;
   align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  --pf-v5-global--Color--light-100: var(--dx-ink); /* keycloak.v2 tô chữ này bằng biến này kèm !important */
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  padding: 0;
+  --pf-v5-global--Color--light-100: #18181b; /* keycloak.v2 tô chữ này bằng biến này kèm !important */
+  font-size: 0; /* ẩn tên realm, dùng chữ cố định bên dưới */
+  letter-spacing: 0;
   text-transform: none;
 }
-#kc-header-wrapper::before {
-  content: "DX";
-  display: inline-grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.7rem;
-  background: linear-gradient(#2f8cff, var(--dx-pen));
-  box-shadow: 0 2px 8px rgb(0 102 204 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.25);
-  color: #fff;
-  font-family: "Noto Serif", "Times New Roman", serif;
-  font-size: 0.95rem;
-  font-weight: 700;
-}
+#kc-header-wrapper::before { content: "DX-Lab"; padding-left: 2.25rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2334d399'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='28' height='28' rx='7' fill='url(%23g)'/%3E%3Ctext x='14' y='18.5' text-anchor='middle' font-family='Be Vietnam Pro,Arial,sans-serif' font-size='12.5' font-weight='800' fill='%23052e2b'%3EDX%3C/text%3E%3C/svg%3E") 0 50% / 1.75rem 1.75rem no-repeat; color: #18181b; font-size: 0.875rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -0.01em; }
 
-/* Thẻ đăng nhập: trắng, bo tròn, bóng mềm. */
-.pf-v5-c-login__main {
-  border-radius: 1.25rem;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 16px 40px -16px rgb(0 0 0 / 0.16);
-}
-#kc-page-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
-.pf-v5-c-login__main:has(#kc-form-login) #kc-page-title::after {
-  content: "Chào mừng trở lại. Đăng nhập bằng tài khoản tổ chức cấp cho bạn.";
-  display: block;
-  margin-top: 0.375rem;
-  color: var(--dx-pencil);
-  font-size: 0.9375rem;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-html[lang="en"] .pf-v5-c-login__main:has(#kc-form-login) #kc-page-title::after { content: "Welcome back. Sign in with the account your organisation gave you."; }
+/* Form đặt thẳng trên nền tối, không khung thẻ. */
+.pf-v5-c-login__main { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.pf-v5-c-login__main-header, .pf-v5-c-login__main-body, .pf-v5-c-login__main-footer { padding: 0; }
+.pf-v5-c-login__main-footer:empty { display: none; }
+#kc-page-title { display: block; color: #18181b; font-size: 1.5rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.02em; text-align: left; }
+.pf-v5-c-form__label-text { color: #3f3f46; font-size: 0.75rem; font-weight: 500; }
+.pf-v5-c-form__group > .pf-v5-c-form__label { display: block; margin-bottom: 0.375rem; }
+/* Keycloak để lại một nhóm rỗng (chỗ của "Ghi nhớ đăng nhập" khi tắt) vẫn chiếm một khoảng lưới, bỏ đi. */
+.pf-v5-c-form__group:not(:has(*)) { display: none; }
+.login-pf .pf-v5-c-input-group .pf-v5-c-button.pf-m-control { color: #71717a; }
+.login-pf a { color: #3f3f46; }
+.login-pf a:hover { color: #18181b; }
 
-/* Ô nhập: một khung bo tròn, viền mảnh, sáng viền xanh khi đang gõ (bỏ gạch chân của PatternFly). */
+/* Ô nhập: nền trắng, viền zinc-200, bo 10px, cao 44px; khi gõ viền than và vòng 2px than 10%. */
 .login-pf .pf-v5-c-form-control::before,
 .login-pf .pf-v5-c-form-control::after,
 .login-pf .pf-v5-c-button.pf-m-control::before,
 .login-pf .pf-v5-c-button.pf-m-control::after { border: 0 !important; }
-.login-pf .pf-v5-c-form-control:not(.pf-v5-c-input-group .pf-v5-c-form-control),
+.login-pf .pf-v5-c-login__main-body .pf-v5-c-form-control,
+.login-pf .pf-v5-c-input-group .pf-v5-c-button.pf-m-control { --pf-v5-c-form-control--BackgroundColor: transparent; background: transparent; }
+.login-pf .pf-v5-c-login__main-body .pf-v5-c-form-control:not(.pf-v5-c-input-group .pf-v5-c-form-control),
 .login-pf .pf-v5-c-input-group {
-  border: 1px solid rgb(0 0 0 / 0.12);
-  border-radius: 0.75rem;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
   background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
   overflow: hidden;
-  transition: border-color 150ms, box-shadow 150ms;
 }
-.login-pf .pf-v5-c-form-control:not(.pf-v5-c-input-group .pf-v5-c-form-control):focus-within,
-.login-pf .pf-v5-c-input-group:focus-within {
-  border-color: var(--dx-pen);
-  box-shadow: 0 0 0 4px rgb(0 102 204 / 0.15);
-}
-.login-pf .pf-v5-c-form-control > input { min-height: 2.75rem; padding-inline: 0.875rem; }
-/* Viền sáng của khung bên ngoài đã cho thấy ô đang gõ, nên bỏ viền đen của trình duyệt bên trong. */
+.login-pf .pf-v5-c-login__main-body .pf-v5-c-form-control:not(.pf-v5-c-input-group .pf-v5-c-form-control):focus-within,
+.login-pf .pf-v5-c-input-group:focus-within { border-color: #18181b; box-shadow: 0 0 0 2px rgb(24 24 27 / 0.1); }
+.login-pf .pf-v5-c-form-control > input { min-height: calc(2.75rem - 2px); padding-block: 0; padding-inline: 0.875rem; color: #18181b; font-size: 0.875rem; }
+/* Viền của khung bên ngoài đã cho thấy ô đang gõ, nên bỏ viền của trình duyệt bên trong. */
 .login-pf .pf-v5-c-form-control > input:focus { outline: none; }
+.login-pf .pf-v5-c-form-control > input:-webkit-autofill { -webkit-text-fill-color: #18181b; box-shadow: 0 0 0 100px #fff inset; }
 .login-pf .pf-v5-c-form-control:has(> [aria-invalid="true"]),
-.login-pf .pf-v5-c-input-group:has([aria-invalid="true"]) { border-color: #d70015; }
-.pf-v5-c-form__label-text { font-weight: 600; }
+.login-pf .pf-v5-c-input-group:has([aria-invalid="true"]) { border-color: rgb(239 68 68 / 0.7); }
 
-/* Nút viên thuốc như web. */
+/* Nút chính đen than, cao 44px, bo 10px, rộng hết form. */
 .login-pf .pf-v5-c-button.pf-m-primary,
 .login-pf .pf-v5-c-button.pf-m-secondary {
   min-height: 2.75rem;
-  border-radius: 999px;
-  font-weight: 600;
-  --pf-v5-c-button--BorderRadius: 999px;
+  padding-block: 0;
+  border-radius: 10px;
+  font-weight: 500;
+  --pf-v5-c-button--BorderRadius: 10px;
 }
-.login-pf .pf-v5-c-button.pf-m-primary { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.15); }
-.pf-v5-c-alert { border-radius: 0.875rem; }
+.login-pf .pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: #18181b;
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: #27272a;
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: #27272a;
+  --pf-v5-c-button--m-primary--Color: #fff;
+  background-color: #18181b;
+  color: #fff;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
+}
+.login-pf .pf-v5-c-button.pf-m-primary:hover { background-color: #27272a; }
+.login-pf .pf-v5-c-button.pf-m-secondary { background: #fff; border: 1px solid #e4e4e7; color: #3f3f46; }
+.login-pf .pf-v5-c-button:focus-visible { outline: 2px solid #18181b; outline-offset: 2px; }
+.pf-v5-c-alert { border-radius: 10px; background: #fafafa; border: 1px solid #e4e4e7; --pf-v5-c-alert__title--Color: #18181b; color: #3f3f46; }
 
-/* Màn hình rộng: chia đôi. */
-@media (min-width: 64rem) {
-  .login-pf body { background: #fff; }
-  .login-pf body::before {
+/* Chọn ngôn ngữ: chữ nhỏ ở góc trên phải. */
+.pf-v5-c-login__main-header-utilities .pf-v5-c-form-control {
+  --pf-v5-c-form-control--BackgroundColor: transparent;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#login-select-toggle { min-height: 2.25rem; padding-inline: 0.5rem; background-image: none; text-align: right; text-align-last: right; color: #71717a; font-size: 0.75rem; font-weight: 400; cursor: pointer; transition: color 150ms; }
+#login-select-toggle:hover { color: #18181b; }
+#login-select-toggle:focus-visible { outline: 2px solid #18181b; outline-offset: 2px; border-radius: 6px; }
+
+/* Ngăn phải (từ 48rem), căn trái: nhãn kèm chấm emerald ở trên, đồ họa quỹ đạo cắt lệch ở bên phải, thanh chỉ mục H • P • D • I
+   và tên hệ thống gom ở dưới. Ngăn trái chiếm nửa còn lại. */
+@media (min-width: 48rem) {
+  .pf-v5-c-login__container { grid-template-columns: 1fr 1fr; }
+  .pf-v5-c-login__container::after {
     content: "";
-    position: fixed;
-    inset: 0 auto 0 0;
-    width: 46vw;
-    background:
-      radial-gradient(circle at 82% 84%, transparent 0 7.2rem, rgb(255 255 255 / 0.14) 7.25rem 7.4rem, transparent 7.45rem 7.8rem, rgb(255 255 255 / 0.09) 7.85rem 7.95rem, transparent 8rem),
-      repeating-linear-gradient(180deg, transparent 0 2.1rem, rgb(255 255 255 / 0.05) 2.1rem calc(2.1rem + 1px)),
-      linear-gradient(160deg, #06264f 0%, var(--dx-pen-deep) 55%, #1b7fe8 100%);
+    position: absolute;
+    inset: 0 0 0 50%;
+    z-index: -1;
+    border-left: 1px solid rgb(228 228 231 / 0.8);
+    background: url("../img/dx-os-core.svg") calc(100% + 4rem) 42% / 28rem auto no-repeat, rgb(250 250 250 / 0.6);
   }
-  /* Con dấu "ĐÃ DUYỆT" trong vòng tròn ở góc dưới tấm giấy. */
-  .pf-v5-c-login__container::before {
-    content: "ĐÃ DUYỆT";
-    position: fixed;
-    left: calc(46vw * 0.82 - 4.6rem);
-    top: calc(84vh - 1.1rem);
-    padding: 0.25rem 0.9rem;
-    border: 2px solid rgb(255 255 255 / 0.7);
-    outline: 1px solid rgb(255 255 255 / 0.7);
-    outline-offset: 3px;
-    border-radius: 0.45rem;
-    color: rgb(255 255 255 / 0.85);
-    font-family: "Noto Serif", "Times New Roman", serif;
-    font-size: 1.05rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    transform: rotate(-8deg);
+  #kc-header::before, #kc-header::after, #kc-header-wrapper::after { position: absolute; left: calc(50% + 2.5rem); }
+  #kc-header::before {
+    content: "DX-OS OPEN-CORE";
+    top: 2.5rem;
+    padding-left: 1.125rem;
+    background: radial-gradient(circle, #059669 2.5px, transparent 3px) 0 50% / 6px 6px no-repeat;
+    color: #059669;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
   }
-  html[lang="en"] .pf-v5-c-login__container::before { content: "APPROVED"; }
-
-  #kc-header { position: fixed; top: 2.5rem; left: 3.5rem; z-index: 1; margin: 0; padding: 0; }
-  #kc-header-wrapper { justify-content: flex-start; font-size: 1.125rem; --pf-v5-global--Color--light-100: #fff; }
-  #kc-header-wrapper::before { background: #fff; color: var(--dx-pen); box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
-
-  .pf-v5-c-login::before {
-    content: "Ký duyệt hồ sơ\A không cần giấy.";
-    position: fixed;
-    top: max(28vh, 8rem);
-    left: 3.5rem;
-    width: calc(46vw - 7rem);
-    color: #fff;
-    font-size: clamp(2.25rem, 3.4vw, 3.25rem);
-    font-weight: 700;
-    line-height: 1.12;
-    letter-spacing: -0.025em;
-    white-space: pre-line;
-  }
-  html[lang="en"] .pf-v5-c-login::before { content: "Sign off requests\A without paper."; }
-  .pf-v5-c-login::after {
-    content: "✓  Hồ sơ đi đúng người, đúng bước\A✓  Mỗi chữ ký có dấu, có giờ, có nhật ký\A✓  Dữ liệu tải về được, không lệ thuộc";
-    position: fixed;
-    top: calc(max(28vh, 8rem) + 9.5rem);
-    left: 3.5rem;
-    width: calc(46vw - 7rem);
-    color: rgb(255 255 255 / 0.85);
-    font-size: 1rem;
-    line-height: 2;
-    white-space: pre-line;
-  }
-  html[lang="en"] .pf-v5-c-login::after { content: "✓  Every request reaches the right person, step by step\A✓  Every signature is stamped, timed and logged\A✓  Your data downloads in open formats, no lock-in"; }
-
-  .pf-v5-c-login {
-    display: grid;
-    place-items: center;
-    min-height: 100vh;
-    margin-left: 46vw;
-    padding: 3rem 2rem;
+  #kc-header-wrapper::after {
+    content: "H  •  P  •  D  •  I";
+    white-space: pre;
+    bottom: 5.25rem;
+    padding: 0.375rem 0.875rem;
+    line-height: 1rem;
+    border: 1px solid rgb(228 228 231 / 0.8);
+    border-radius: 0.5rem;
     background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+    color: #3f3f46;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
   }
-  .pf-v5-c-login__container { display: block; width: min(25rem, 100%); max-width: none; margin: 0; padding: 0; }
-  .pf-v5-c-login__main { background: transparent; box-shadow: none; }
-  .pf-v5-c-login__main-header, .pf-v5-c-login__main-body, .pf-v5-c-login__main-footer { padding-inline: 0; }
+  #kc-header::after { content: "Hệ điều hành Chuyển đổi số Doanh nghiệp"; bottom: 2.5rem; color: #27272a; font-size: 1rem; font-weight: 500; letter-spacing: -0.025em; white-space: nowrap; }
+}
+/* Điện thoại: một cột, ảnh sóng mờ phía sau. */
+@media (max-width: 47.99rem) {
+  .login-pf body::after { opacity: 0.8; }
+  .pf-v5-c-login__container { min-height: 0; }
+  #kc-header { padding-inline: 1.5rem; }
+  .pf-v5-c-login__main-header-utilities { margin-right: 1rem; }
+  #kc-page-title { margin-inline: 1.5rem; }
+  .pf-v5-c-login__main-body, .pf-v5-c-login__main-footer { margin-inline: 1.5rem; }
+}
+
+/* Chữ báo lỗi và cảnh báo của PatternFly dùng đỏ và hổ phách đậm để đủ tương phản trên nền trắng. */
+.login-pf .pf-v5-c-helper-text__item.pf-m-error,
+.login-pf .pf-v5-c-form__helper-text.pf-m-error { color: #dc2626; }
+.login-pf .pf-v5-c-alert { --pf-v5-c-alert__title--Color: #18181b; }
+.login-pf .pf-v5-c-alert.pf-m-warning .pf-v5-c-alert__title { color: #b45309; }
+.login-pf .pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__title { color: #dc2626; }
+.login-pf body { --pf-v5-global--danger-color--100: #dc2626; --pf-v5-global--danger-color--200: #b91c1c; --pf-v5-global--warning-color--200: #b45309; }
+.login-pf [id^="input-error"], .login-pf .pf-m-error { color: #dc2626; }
+
+
+
+/* Mũi tên của ô chọn ngôn ngữ (đen) đè lên chữ khi bỏ chỗ chừa bên phải; giao diện chỉ dùng chữ nên ẩn đi. */
+.pf-v5-c-login__main-header-utilities .pf-v5-c-form-control__utilities { display: none; }
+
+/* Nút chuyển Sáng / Tối: 32x32, bo lg, viền mảnh, nền trong như nút ngôn ngữ; icon Mặt trời (sáng) hoặc Mặt trăng (tối). */
+.pf-v5-c-login__main-header-utilities { display: flex; align-items: center; gap: 0.25rem; }
+.dx-theme-toggle { flex: none; display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid #e4e4e7; border-radius: 0.5rem; background: transparent; color: #71717a; cursor: pointer; transition: color 150ms, border-color 150ms; }
+.dx-theme-toggle:hover { color: #18181b; border-color: #a1a1aa; }
+.dx-theme-toggle svg { transition: transform 300ms ease-out; }
+
+/* Chuyển cảnh: lớp mới mở rộng bằng clip-path (js/dxlab.js), lớp cũ đứng yên bên dưới. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 1; }
+.dx-switching, .dx-switching *, .dx-switching *::before, .dx-switching *::after { transition: none !important; } /* màu đổi một lần, không để snapshot chụp giữa chừng */
+
+/* Chế độ tối (Atmospheric Obsidian): cùng bố cục, đổi màu và hai ảnh nền. */
+.login-pf[data-theme="dark"] body { --dx-bg: #0b0d11; color: #fff; accent-color: #fff; --pf-v5-global--link--Color: #a1a1aa; --pf-v5-global--link--Color--hover: #fff; --pf-v5-global--danger-color--100: #f87171; --pf-v5-global--danger-color--200: #fca5a5; --pf-v5-global--warning-color--200: #fbbf24; color-scheme: dark; }
+.login-pf[data-theme="dark"] body::before { background: linear-gradient(90deg, #0b0d11 0%, rgb(11 13 17 / 0.55) 25%, transparent 60%), linear-gradient(0deg, #0b0d11 0%, transparent 45%, rgb(11 13 17 / 0.4) 100%); }
+.login-pf[data-theme="dark"] body::after { background-image: url("../img/auth-bg-dark.svg"); }
+.login-pf[data-theme="dark"] .pf-v5-c-login__container::before { border-color: rgb(255 255 255 / 0.1); background: rgb(18 20 26 / 0.7); box-shadow: 0 32px 64px -16px rgb(0 0 0 / 0.75); }
+.login-pf[data-theme="dark"] #kc-header-wrapper { --pf-v5-global--Color--light-100: #fff; }
+.login-pf[data-theme="dark"] #kc-header-wrapper::before, .login-pf[data-theme="dark"] #kc-page-title { color: #fff; }
+.login-pf[data-theme="dark"] .pf-v5-c-form__label-text { color: #a1a1aa; }
+.login-pf[data-theme="dark"] a { color: #a1a1aa; }
+.login-pf[data-theme="dark"] a:hover { color: #fff; }
+.login-pf[data-theme="dark"] .pf-v5-c-input-group .pf-v5-c-button.pf-m-control { color: #a1a1aa; }
+.login-pf[data-theme="dark"] .pf-v5-c-login__main-body .pf-v5-c-form-control:not(.pf-v5-c-input-group .pf-v5-c-form-control),
+.login-pf[data-theme="dark"] .pf-v5-c-input-group { border-color: rgb(255 255 255 / 0.08); background: rgb(255 255 255 / 0.04); }
+.login-pf[data-theme="dark"] .pf-v5-c-login__main-body .pf-v5-c-form-control:not(.pf-v5-c-input-group .pf-v5-c-form-control):focus-within,
+.login-pf[data-theme="dark"] .pf-v5-c-input-group:focus-within { border-color: rgb(255 255 255 / 0.25); box-shadow: 0 0 0 2px rgb(255 255 255 / 0.08); }
+.login-pf[data-theme="dark"] .pf-v5-c-form-control > input { color: #fff; }
+.login-pf[data-theme="dark"] .pf-v5-c-form-control > input:-webkit-autofill { -webkit-text-fill-color: #fff; box-shadow: 0 0 0 100px #12141a inset; }
+.login-pf[data-theme="dark"] .pf-v5-c-button.pf-m-primary { --pf-v5-c-button--m-primary--BackgroundColor: #fff; --pf-v5-c-button--m-primary--hover--BackgroundColor: #e4e4e7; --pf-v5-c-button--m-primary--focus--BackgroundColor: #e4e4e7; --pf-v5-c-button--m-primary--Color: #09090b; background-color: #fff; color: #09090b; box-shadow: 0 0 24px rgb(255 255 255 / 0.12); }
+.login-pf[data-theme="dark"] .pf-v5-c-button.pf-m-primary:hover { background-color: #e4e4e7; }
+.login-pf[data-theme="dark"] .pf-v5-c-button.pf-m-secondary { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.1); color: #e4e4e7; }
+.login-pf[data-theme="dark"] .pf-v5-c-button:focus-visible, .login-pf[data-theme="dark"] #login-select-toggle:focus-visible { outline-color: #fff; }
+.login-pf[data-theme="dark"] .pf-v5-c-alert { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.1); --pf-v5-c-alert__title--Color: #fff; color: #d4d4d8; }
+.login-pf[data-theme="dark"] .pf-v5-c-helper-text__item.pf-m-error, .login-pf[data-theme="dark"] .pf-v5-c-form__helper-text.pf-m-error, .login-pf[data-theme="dark"] [id^="input-error"], .login-pf[data-theme="dark"] .pf-m-error, .login-pf[data-theme="dark"] .pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__title { color: #f87171; }
+.login-pf[data-theme="dark"] .pf-v5-c-alert.pf-m-warning .pf-v5-c-alert__title { color: #fbbf24; }
+.login-pf[data-theme="dark"] .pf-v5-c-form-control:has(> [aria-invalid="true"]), .login-pf[data-theme="dark"] .pf-v5-c-input-group:has([aria-invalid="true"]) { border-color: rgb(248 113 113 / 0.7); }
+.login-pf[data-theme="dark"] #login-select-toggle { color: #a1a1aa; }
+.login-pf[data-theme="dark"] #login-select-toggle:hover { color: #fff; }
+.login-pf[data-theme="dark"] #login-select-toggle option { background: #12141a; color: #fff; }
+.login-pf[data-theme="dark"] .dx-theme-toggle { border-color: rgb(255 255 255 / 0.08); color: #a1a1aa; }
+.login-pf[data-theme="dark"] .dx-theme-toggle:hover { border-color: rgb(255 255 255 / 0.25); color: #fff; }
+@media (min-width: 48rem) {
+  .login-pf[data-theme="dark"] .pf-v5-c-login__container::after { border-left-color: rgb(255 255 255 / 0.08); background: url("../img/dx-os-core-dark.svg") calc(100% + 4rem) 42% / 28rem auto no-repeat, rgb(255 255 255 / 0.02); }
+  .login-pf[data-theme="dark"] #kc-header::before { color: #34d399; background-image: radial-gradient(circle, #34d399 2.5px, transparent 3px); }
+  .login-pf[data-theme="dark"] #kc-header-wrapper::after { border-color: rgb(255 255 255 / 0.1); background: rgb(255 255 255 / 0.03); box-shadow: none; color: #d4d4d8; }
+  .login-pf[data-theme="dark"] #kc-header::after { color: rgb(255 255 255 / 0.9); }
 }

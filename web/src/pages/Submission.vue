@@ -72,7 +72,7 @@ const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'p
       <span class="pill mt-1" :class="pill(submission)">{{ whereIs(submission) }}</span>
     </div>
 
-    <section v-if="waitsOnMe(submission)" class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pen/20 bg-pen-wash px-4 py-3" :aria-label="t('sub.aria.todo')">
+    <section v-if="waitsOnMe(submission)" class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pen/20 bg-pen-wash px-4 py-3" :aria-label="t('sub.aria.todo')">
       <p class="font-medium">
         {{ t('sub.needsYou', { action: t(stepOf(submission)?.type === 'task' ? 'act.do' : 'act.approve'), step: stepOf(submission)?.name }) }}
       </p>

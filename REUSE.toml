@@ -16,3 +16,10 @@ path = ["web/public/basemap-vn.json"]
 precedence = "override"
 SPDX-FileCopyrightText = ["Natural Earth (public domain)", "2026 DX-Lab Project Hub contributors"]
 SPDX-License-Identifier = "LicenseRef-NaturalEarth-PD"
+
+# Font Be Vietnam Pro (từ @fontsource/be-vietnam-pro) dùng cho trang đăng nhập Keycloak.
+[[annotations]]
+path = ["infra/keycloak/themes/dxlab/login/resources/fonts/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2021 The Be Vietnam Pro Project Authors"
+SPDX-License-Identifier = "OFL-1.1"

@@ -88,7 +88,7 @@ async function lock() {
     </li>
   </ul>
 
-  <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 text-ink">
+  <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl bg-surface p-0 text-ink">
     <form v-if="target" class="p-5" @submit.prevent="lock">
       <h2 class="section-title">{{ isSelf ? t('org.lockSelfTitle') : t('org.lockTitle', { name: target.name }) }}</h2>
       <p class="mt-3 text-sm">{{ isSelf ? t('org.lockSelfWarn') : t('org.lockWarn', { name: target.name }) }}</p>

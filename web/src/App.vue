@@ -39,12 +39,12 @@ const active = (to, path) => (to === '/' ? path === '/' || path.startsWith('/ho-
 
 <template>
   <div class="min-h-screen md:flex">
-    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-xl focus:bg-surface focus:px-3 focus:py-2">{{ t('nav.skip') }}</a>
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">{{ t('nav.skip') }}</a>
 
-    <!-- Thanh điều hướng kính mờ: thanh bên sáng như iPadOS trên màn hình rộng, thanh tab dưới đáy trên điện thoại. -->
-    <aside class="glass fixed inset-x-0 bottom-0 z-30 border-t border-black/10 pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:bottom-auto md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:overflow-y-auto md:border-r md:border-t-0 md:bg-[#f9f9fb]/80 md:pb-0">
-      <div class="hidden items-center gap-3 px-5 pb-3 pt-6 md:flex">
-        <div class="grid h-10 w-10 place-items-center rounded-[11px] bg-gradient-to-b from-[#2f8cff] to-pen font-serif text-sm font-bold text-white shadow-[0_2px_6px_rgb(0_102_204_/_0.35),inset_0_1px_0_rgb(255_255_255_/_0.25)]">DX</div>
+    <!-- Thanh bên nền xám nhạt trên màn hình rộng; thanh tab dưới đáy trên điện thoại. -->
+    <aside class="glass fixed inset-x-0 bottom-0 z-30 border-t border-line pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:bottom-auto md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:overflow-y-auto md:border-r md:border-t-0 md:bg-[#f9fafb] md:pb-0 md:backdrop-blur-none">
+      <div class="hidden items-center gap-2.5 px-5 pb-2 pt-5 md:flex">
+        <div class="grid h-8 w-8 place-items-center rounded-lg bg-ink font-serif text-xs font-bold text-white">DX</div>
         <div class="leading-tight">
           <div class="font-semibold">DX-Lab</div>
           <div class="text-xs text-pencil">Project Hub</div>
@@ -53,13 +53,13 @@ const active = (to, path) => (to === '/' ? path === '/' || path.startsWith('/ho-
 
       <nav class="flex md:flex-col md:gap-0.5 md:px-3 md:pb-3" :aria-label="t('nav.main')">
         <template v-for="(item, i) in items" :key="item.to">
-        <div v-if="!i || items[i - 1].space !== item.space" class="hidden px-3 pb-1 pt-4 text-xs font-semibold text-pencil md:block">{{ item.space }} · {{ t(`space.${item.space}`) }}</div>
+        <div v-if="!i || items[i - 1].space !== item.space" class="hidden px-2.5 pb-1 pt-4 text-xs font-medium text-pencil md:block">{{ item.space }} · {{ t(`space.${item.space}`) }}</div>
         <RouterLink
           :to="item.to"
-          class="group flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[0.6875rem] font-medium text-pencil transition-colors md:flex-none md:flex-row md:gap-3 md:rounded-[10px] md:px-3 md:py-2 md:text-sm md:font-normal md:text-ink md:hover:bg-black/5"
-          :class="[phoneClass(item.to), { '!text-pen md:!bg-pen md:font-medium md:!text-white md:shadow-[0_1px_3px_rgb(0_102_204_/_0.3)]': active(item.to, $route.path) }]"
+          class="group flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[0.6875rem] font-medium text-pencil transition-colors md:flex-none md:flex-row md:gap-2.5 md:rounded-md md:px-2.5 md:py-1.5 md:text-sm md:font-normal md:text-[#475569] md:hover:bg-black/[0.04] md:hover:text-ink"
+          :class="[phoneClass(item.to), { '!text-pen md:bg-black/[0.06] md:font-semibold md:!text-ink': active(item.to, $route.path) }]"
         >
-          <component :is="item.icon" :size="20" :class="active(item.to, $route.path) ? '' : 'md:text-pen'" aria-hidden="true" />
+          <component :is="item.icon" :size="18" :stroke-width="active(item.to, $route.path) ? 2.25 : 2" class="max-md:h-5 max-md:w-5" :class="active(item.to, $route.path) ? '' : 'md:text-pencil'" aria-hidden="true" />
           <span class="max-w-full truncate md:max-w-none md:flex-1">{{ t(item.label) }}</span>
         </RouterLink>
         </template>
@@ -74,22 +74,22 @@ const active = (to, path) => (to === '/' ? path === '/' || path.startsWith('/ho-
         </button>
       </nav>
 
-      <div v-if="more" id="more-menu" class="absolute bg-[#f9f9fb]/[0.97] inset-x-2 bottom-full mb-2 grid grid-cols-3 gap-1 rounded-2xl p-2 shadow-[0_12px_40px_rgb(0_0_0_/_0.18)] ring-1 ring-black/5 md:hidden" @keydown.esc="more = false">
+      <div v-if="more" id="more-menu" class="absolute inset-x-2 bottom-full mb-2 grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-2 shadow-[0_12px_32px_rgb(15_23_42_/_0.12)] md:hidden" @keydown.esc="more = false">
         <RouterLink
           v-for="item in moreItems" :key="item.to" :to="item.to"
-          class="flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center text-xs text-ink hover:bg-black/5"
-          :class="{ 'bg-pen-wash font-medium !text-pen': active(item.to, $route.path) }"
+          class="flex flex-col items-center gap-1 rounded-lg px-1 py-2.5 text-center text-xs text-ink hover:bg-ground"
+          :class="{ 'bg-black/[0.05] font-semibold': active(item.to, $route.path) }"
         >
-          <component :is="item.icon" :size="20" class="text-pen" aria-hidden="true" />
+          <component :is="item.icon" :size="20" class="text-pencil" aria-hidden="true" />
           {{ t(item.label) }}
         </RouterLink>
-        <button type="button" class="flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-xs text-ink hover:bg-black/5" @click="setLang(i18n.lang === 'vi' ? 'en' : 'vi')">
-          <Languages :size="20" class="text-pen" aria-hidden="true" />
+        <button type="button" class="flex flex-col items-center gap-1 rounded-lg px-1 py-2.5 text-xs text-ink hover:bg-ground" @click="setLang(i18n.lang === 'vi' ? 'en' : 'vi')">
+          <Languages :size="20" class="text-pencil" aria-hidden="true" />
           {{ t('nav.language') }}
         </button>
       </div>
 
-      <div class="mt-auto hidden items-center gap-3 border-t border-black/5 px-4 py-4 md:flex">
+      <div class="mt-auto hidden items-center gap-2.5 border-t border-line px-4 py-3 md:flex">
         <span class="avatar">{{ initials(auth.name) }}</span>
         <div class="min-w-0 flex-1 leading-tight">
           <div class="break-words text-sm font-medium">{{ auth.name }}</div>
@@ -106,9 +106,9 @@ const active = (to, path) => (to === '/' ? path === '/' || path.startsWith('/ho-
     </aside>
 
     <div class="min-w-0 flex-1 pb-24 md:pb-0">
-      <header class="glass sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-black/5 px-4 py-2.5 md:hidden">
+      <header class="glass sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 md:hidden">
         <div class="flex items-center gap-2 font-semibold">
-          <span class="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-b from-[#2f8cff] to-pen font-serif text-[0.625rem] font-bold text-white" aria-hidden="true">DX</span>
+          <span class="grid h-7 w-7 place-items-center rounded-md bg-ink font-serif text-[0.625rem] font-bold text-white" aria-hidden="true">DX</span>
           DX-Lab
         </div>
         <div class="flex items-center gap-1 text-sm">
@@ -124,8 +124,8 @@ const active = (to, path) => (to === '/' ? path === '/' || path.startsWith('/ho-
     <div class="pointer-events-none fixed inset-x-0 bottom-24 z-40 flex flex-col items-center gap-2 px-4 md:bottom-6" role="status" aria-live="polite">
       <div
         v-for="item in toasts" :key="item.id"
-        class="pointer-events-auto flex max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-[0_12px_32px_rgb(0_0_0_/_0.22)] backdrop-blur-xl"
-        :class="item.ok ? 'bg-ink/90' : 'bg-seal'"
+        class="pointer-events-auto flex max-w-md items-start gap-2 rounded-lg px-4 py-3 text-sm font-medium text-white shadow-[0_12px_32px_rgb(15_23_42_/_0.2)]"
+        :class="item.ok ? 'bg-ink' : 'bg-seal'"
       >
         <component :is="item.ok ? CircleCheck : CircleAlert" :size="18" class="mt-0.5 shrink-0" aria-hidden="true" />
         {{ item.text }}

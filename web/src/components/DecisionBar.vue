@@ -43,16 +43,16 @@ async function refuse() {
 
 <template>
   <div class="flex flex-wrap gap-2">
-    <button v-if="stepOf(submission)?.type === 'task'" class="btn-primary" :disabled="busy" @click="act('done')">
+    <button v-if="stepOf(submission)?.type === 'task'" class="btn-primary btn-sm" :disabled="busy" @click="act('done')">
       <Check :size="16" aria-hidden="true" /> {{ t('dec.done') }}
     </button>
     <template v-else>
-      <button class="btn-primary" :disabled="busy" @click="act('approve')"><Check :size="16" aria-hidden="true" /> {{ t('dec.approve') }}</button>
-      <button class="btn-danger" :disabled="busy" @click="dialog.showModal()"><X :size="16" aria-hidden="true" /> {{ t('dec.reject') }}</button>
+      <button class="btn-primary btn-sm" :disabled="busy" @click="act('approve')"><Check :size="16" aria-hidden="true" /> {{ t('dec.approve') }}</button>
+      <button class="btn-danger btn-sm" :disabled="busy" @click="dialog.showModal()"><X :size="16" aria-hidden="true" /> {{ t('dec.reject') }}</button>
     </template>
     <p v-if="error" class="w-full text-sm text-seal" role="alert">{{ error }}</p>
 
-    <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 text-ink">
+    <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl bg-surface p-0 text-ink">
       <form class="p-5" @submit.prevent="refuse">
         <h2 class="section-title">{{ t('dec.title', { no: submission.no }) }}</h2>
         <label class="label mt-4" for="reason">{{ t('dec.reasonLabel') }}</label>
