@@ -80,7 +80,7 @@ onUnmounted(() => document.removeEventListener('click', away))
           <div v-if="!closed" class="hidden items-center gap-2 px-2.5 pb-1 text-xs font-semibold text-zinc-800 md:flex dark:text-zinc-200">
             <span class="size-2 rounded-[2px]" :class="DOT[group.space]" aria-hidden="true" />{{ group.space }} · {{ t(`space.${group.space}`) }}
           </div>
-          <div class="contents md:flex md:flex-col md:space-y-0.5">
+          <div class="contents md:flex md:flex-col md:space-y-0.5" :class="closed ? '' : 'md:ml-3 md:border-l md:border-zinc-200/90 md:pl-3 dark:md:border-white/[0.08]'">
             <RouterLink
               v-for="item in group.items" :key="item.to"
               :to="item.to"

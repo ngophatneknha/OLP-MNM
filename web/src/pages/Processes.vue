@@ -96,9 +96,9 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
 
   <div v-if="app" class="mt-5">
     <nav :aria-label="t('proc.pick')">
-      <ul class="flex gap-0.5 overflow-x-auto rounded-[9px] bg-hover p-[3px] w-fit max-w-full">
+      <ul class="flex max-w-full gap-1 overflow-x-auto">
         <li v-for="a in apps" :key="a.key" class="shrink-0">
-          <button type="button" class="h-[26px] whitespace-nowrap rounded-[7px] px-3 text-[13px] transition-colors" :class="a.key === selectedKey ? 'bg-surface text-ink ring-1 ring-line' : 'text-pencil hover:text-ink'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
+          <button type="button" class="h-7 whitespace-nowrap rounded-lg px-3 text-[13px] transition-colors" :class="a.key === selectedKey ? 'border border-line bg-surface text-ink' : 'border border-transparent text-pencil hover:text-ink'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
         </li>
       </ul>
     </nav>
@@ -115,7 +115,7 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
       <div class="mt-3"><ProcessFlow :spec="app.spec" /></div>
     </section>
 
-    <div class="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.35fr_1fr]">
+    <div class="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       <section class="panel">
         <h2 class="px-5 pb-3 pt-4 text-sm font-semibold">{{ t('proc.openChanges') }} <span class="tag tag-zinc ml-1">{{ openChanges.length }}</span></h2>
         <p v-if="openChanges.length === 0" class="px-5 pb-8 pt-4 text-center text-pencil">{{ t('proc.noChanges') }}</p>

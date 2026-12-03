@@ -79,8 +79,8 @@ async function lock() {
 
   <div class="mt-5 flex flex-wrap items-center gap-2">
     <button
-v-for="c in CHIPS" :key="c.key" type="button" class="h-8 rounded-lg px-3 text-[13px] font-medium transition-colors"
-      :class="chip === c.key ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'text-pencil hover:text-ink'" @click="chip = c.key">
+v-for="c in CHIPS" :key="c.key" type="button" class="h-7 rounded-full border px-3 text-[13px] font-medium transition-colors"
+      :class="chip === c.key ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400' : 'border-line bg-surface text-pencil hover:text-ink'" @click="chip = c.key">
 {{ t(`org.chip.${c.key}`) }}{{ c.key === 'all' ? ` (${(users ?? []).length})` : '' }}
 </button>
     <label class="relative ml-auto">

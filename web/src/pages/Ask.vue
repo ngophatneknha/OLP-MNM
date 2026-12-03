@@ -48,12 +48,12 @@ async function ask() {
 <template>
   <h1 class="page-title">{{ t('ask.title') }}</h1>
 
-  <div class="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_340px]">
-    <div class="mx-auto w-full max-w-[640px] pt-24">
+  <div class="mt-5 grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[1fr_340px]">
+    <div class="mx-auto flex w-full max-w-[668px] flex-col justify-center">
       <p v-if="!enabled" class="mb-2 flex items-center justify-center gap-1.5 text-xs text-pencil" role="status"><span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />{{ t('ask.off') }}</p>
-      <form class="card relative p-3" @submit.prevent="ask">
+      <form class="card relative p-3 shadow-[0_1px_3px_rgba(0,0,0,0.05)]" @submit.prevent="ask">
         <label class="sr-only" for="q">{{ t('ask.label') }}</label>
-        <textarea id="q" v-model="question" class="block h-[72px] w-full resize-none bg-transparent px-1 text-sm outline-none" maxlength="500" :disabled="!enabled" @keydown.enter.exact.prevent="ask" />
+        <textarea id="q" v-model="question" class="block h-[92px] w-full resize-none bg-transparent px-1 text-sm outline-none" maxlength="500" :disabled="!enabled" @keydown.enter.exact.prevent="ask" />
         <button class="absolute bottom-3 right-3 grid size-8 place-items-center rounded-full bg-hover text-pencil transition-colors enabled:bg-zinc-900 enabled:text-white dark:enabled:bg-white dark:enabled:text-zinc-950" :disabled="!enabled || busy || question.trim().length < 2" :aria-label="t('ask.go')">
           <ChevronUp :size="16" aria-hidden="true" />
         </button>
@@ -63,12 +63,12 @@ async function ask() {
       </div>
     </div>
 
-    <aside class="panel p-5">
+    <aside class="panel min-h-[630px] p-5">
       <h2 class="flex items-center justify-between text-sm font-semibold">{{ t('ask.knowledge') }}<span class="text-xs font-normal text-pencil tabular-nums">{{ total }}/{{ total }}</span></h2>
       <template v-for="g in groups" :key="g.key">
         <p class="mt-4 text-xs text-pencil">{{ t(`ask.group.${g.key}`) }} <span class="ml-1 tabular-nums">{{ g.items.length }}</span></p>
-        <ul class="mt-2 space-y-2.5">
-          <li v-for="it in g.items" :key="it" class="flex items-center gap-2.5 text-[13px]"><span class="grid size-4 shrink-0 place-items-center rounded bg-emerald-600 text-white"><Check :size="12" :stroke-width="3" aria-hidden="true" /></span>{{ it }}</li>
+        <ul class="mt-3 space-y-3.5">
+          <li v-for="it in g.items" :key="it" class="flex items-center gap-2.5 text-[13px]"><span class="grid size-4 shrink-0 place-items-center rounded bg-emerald-600 text-white"><Check :size="12" :stroke-width="3" aria-hidden="true" /></span><span :class="g.key === 'files' ? 'font-mono' : ''">{{ it }}</span></li>
         </ul>
       </template>
     </aside>

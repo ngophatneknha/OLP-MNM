@@ -31,27 +31,38 @@ export function stepStates(spec, submission) {
 }
 
 /** Toạ độ sơ đồ nằm ngang: nút bắt đầu, từng bước, nút kết thúc; bước có điều kiện có đường vòng bỏ qua. */
-export function flowLayout(steps, { nodeW = 210, nodeH = 56, gap = 44, pad = 14, startW = 20, endW = 20 } = {}) {
+export function flowLayout(steps, { nodeW = 210, nodeH = 56, gap = 44, pad = 14, startW = 20, endW = 20, stagger = 0 } = {}) {
   const top = 30 // chừa chỗ cho đường vòng phía trên
   const mid = top + nodeH / 2
   let x = pad + startW / 2 // nút bắt đầu rộng startW
   const start = { cx: x, cy: mid, w: startW }
   x += startW / 2 + gap
-  const nodes = steps.map((step) => {
-    const node = { step, x, y: top, w: nodeW, h: nodeH }
+  // stagger: các bước lẻ thấp hơn một nấc, để đường nối cong hiện rõ thay vì một hàng thẳng.
+  const nodes = steps.map((step, i) => {
+    const node = { step, x, y: top + (i % 2) * stagger, w: nodeW, h: nodeH }
     x += nodeW + gap
     return node
   })
   const end = { cx: x + endW / 2, cy: mid, w: endW }
   const width = end.cx + endW / 2 + pad
-  const height = top + nodeH + pad
+  const height = top + nodeH + (nodes.length > 1 ? stagger : 0) + pad
+  const midOf = (n) => n.y + nodeH / 2
   const links = []
-  let from = start.cx + startW / 2
+  let from = { x: start.cx + startW / 2, y: mid }
   for (const node of nodes) {
-    links.push({ x1: from, x2: node.x, y: mid })
-    from = node.x + node.w
+    links.push({ x1: from.x, x2: node.x, y: from.y, y2: midOf(node) })
+    from = { x: node.x + node.w, y: midOf(node) }
   }
-  links.push({ x1: from, x2: end.cx - endW / 2, y: mid })
-  const bypasses = nodes.filter((n) => n.step.when).map((n) => ({ key: n.step.key, from: n.x - gap / 2, to: n.x + n.w + gap / 2, y: mid, top: 8 }))
+  links.push({ x1: from.x, x2: end.cx - endW / 2, y: from.y, y2: mid })
+  // Đường vòng đi từ cổng ra của phần tử đứng trước tới cổng vào của phần tử đứng sau bước có điều kiện.
+  const bypasses = nodes.map((n, i) => ({ n, i })).filter(({ n }) => n.step.when).map(({ n, i }) => {
+    const prev = i ? nodes[i - 1] : null
+    const next = nodes[i + 1]
+    return {
+      key: n.step.key, top: 8,
+      from: prev ? prev.x + prev.w : start.cx + startW / 2, y: prev ? midOf(prev) : mid,
+      to: next ? next.x : end.cx - endW / 2, y2: next ? midOf(next) : mid,
+    }
+  })
   return { start, nodes, end, links, bypasses, width, height }
 }

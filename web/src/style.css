@@ -91,8 +91,8 @@ html[data-theme="dark"] {
 
   /* Một khối nội dung: thẻ trắng viền mảnh, bóng rất nhẹ; các dòng trong thẻ ngăn bằng một đường kẻ. */
   /* Thẻ việc của Bàn làm việc: Sáng không viền, chỉ bóng rất nhẹ; Tối viền trắng 6%. */
-  .card { @apply rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
-  .panel, .kpi { @apply rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
+  .card { @apply rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
+  .panel, .kpi { @apply rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
   .panel-row { @apply relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 first:rounded-t-xl last:rounded-b-xl; }
   .panel-row + .panel-row { @apply border-t border-line; }
   a.panel-row, button.panel-row { @apply w-full text-left transition-colors hover:bg-hover; }
