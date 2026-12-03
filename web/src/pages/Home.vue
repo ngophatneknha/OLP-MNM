@@ -2,15 +2,14 @@
 SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
 SPDX-License-Identifier: Apache-2.0
 
-Bàn làm việc: việc đang chờ tôi đứng đầu, sau đó là hồ sơ tôi đã gửi và lối tắt để gửi hồ sơ mới.
+Bàn làm việc: ba chỉ số, nút tạo nhanh từng loại hồ sơ, rồi mỗi hồ sơ một hàng (việc chờ tôi đứng đầu, sau đó hồ sơ tôi đã gửi).
 -->
 <script setup>
 import { live } from '../live.js'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ChevronRight, CircleCheck } from 'lucide-vue-next'
-import { auth, gql, ago, initials, headline, keyField, whereIs, waitsOnMe, stepOf, routeText, suggestion, SUBMISSION_FIELDS } from '../lib.js'
+import { Plus } from 'lucide-vue-next'
+import { auth, gql, ago, initials, keyField, waitsOnMe, suggestion, SUBMISSION_FIELDS } from '../lib.js'
 import DecisionBar from '../components/DecisionBar.vue'
-import CategoryIcon from '../components/CategoryIcon.vue'
 import { t } from '../i18n.js'
 import { readyToPromote } from '../autonomy.js'
 import { hoursWaiting, isOverdue } from '../hints.js'
@@ -50,88 +49,65 @@ onUnmounted(() => timer?.())
 
 const waiting = computed(() => (submissions.value ?? []).filter(waitsOnMe))
 const mine = computed(() => (submissions.value ?? []).filter((s) => s.submitter_id === auth.userId))
+const rows = computed(() => [...waiting.value, ...mine.value])
+
+// Ba chỉ số tính trên mọi hồ sơ vai trò này được xem; hồ sơ xong tính theo tháng hiện tại.
+const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()
+const openCount = computed(() => (submissions.value ?? []).filter((s) => s.status === 'running').length)
+const approvedMonth = computed(() => (submissions.value ?? []).filter((s) => s.status === 'approved' && Date.parse(s.finished_at) >= monthStart).length)
+const lateCount = computed(() => (submissions.value ?? []).filter((s) => isOverdue(s)).length)
+const badge = (s) => {
+  if (s.status === 'approved') return { cls: 'badge-done', label: 'badge.done' }
+  if (s.status === 'rejected') return { cls: 'badge-late', label: 'badge.refused' }
+  return isOverdue(s) ? { cls: 'badge-late', label: 'badge.late' } : { cls: 'badge-wait', label: 'badge.wait' }
+}
 </script>
 
 <template>
   <h1 class="page-title">{{ t('nav.home') }}</h1>
 
-  <p v-if="ready.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-pen/20 bg-pen-wash px-4 py-3 text-sm">
-    <span>{{ t('ai.ready', { n: ready.length }) }}</span>
-    <RouterLink to="/tro-ly" class="font-medium text-pen hover:underline">{{ t('ai.review') }}</RouterLink>
-  </p>
-
-  <p v-if="failed" class="mt-6 rounded-lg border border-seal/20 bg-seal-wash px-4 py-3 text-sm text-seal" role="alert">
+  <p v-if="failed" class="mt-4 rounded-lg border border-seal/20 bg-seal-wash px-4 py-3 text-sm text-seal" role="alert">
     {{ t('home.failed', { err: failed }) }}
   </p>
 
-  <div v-if="submissions" class="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-    <div class="min-w-0 space-y-8">
-      <section v-if="auth.role !== 'staff'" aria-labelledby="waiting-title">
-        <h2 id="waiting-title" class="section-title">{{ waiting.length ? t('home.waitCount', { n: waiting.length }) : t('home.waitTitle') }}</h2>
-        <div v-if="waiting.length === 0" class="panel mt-3 flex items-center gap-3 px-4 py-5 text-pencil">
-          <CircleCheck :size="20" class="text-done" aria-hidden="true" /> {{ t('home.waitDone') }}
-        </div>
-        <!-- Mỗi hồ sơ chờ duyệt là một thẻ: ai gửi, ô chính (số tiền, thiết bị) to rõ, gợi ý AI, rồi nút quyết định. -->
-        <ul v-else class="mt-3 space-y-3">
-          <li v-for="s in waiting" :key="s.id" class="panel p-4">
-            <div class="flex items-start gap-3">
-              <span class="avatar" aria-hidden="true">{{ initials(s.submitter_name) }}</span>
-              <div class="min-w-0 flex-1">
-                <RouterLink :to="`/ho-so/${s.id}`" class="font-semibold hover:text-pen hover:underline">{{ t('home.item', { name: s.app.name, no: s.no }) }}</RouterLink>
-                <p class="text-sm text-pencil">{{ t('home.sentAgo', { who: s.submitter_name, when: ago(s.created_at), action: t(stepOf(s)?.type === 'task' ? 'act.do' : 'act.approve'), step: stepOf(s)?.name }) }}</p>
-              </div>
-              <span v-if="isOverdue(s)" class="pill pill-stop shrink-0">{{ t('home.overdue', { time: formatHours(hoursWaiting(s)) }) }}</span>
-            </div>
-            <div v-if="keyField(s)" class="mt-3 sm:pl-11">
-              <div class="text-xs font-medium text-pencil">{{ keyField(s).label }}</div>
-              <div class="num break-words text-lg font-semibold tracking-tight">{{ keyField(s).value }}</div>
-            </div>
-            <p v-if="suggestion(s)" class="sticky-note mt-3 sm:ml-11">{{ t('home.suggests') }} <strong>{{ t(suggestion(s).decision === 'approve' ? 'act.approve' : 'act.reject') }}</strong>: {{ suggestion(s).reason }}</p>
-            <div class="mt-4 flex justify-end border-t border-line pt-3">
-              <DecisionBar :submission="s" @done="load" />
-            </div>
-          </li>
-        </ul>
-      </section>
+  <template v-if="submissions">
+    <!-- Tầng 1: ba chỉ số. -->
+    <dl class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div class="kpi !p-4"><dt>{{ t('home.kpi.open') }}</dt><dd class="!text-2xl">{{ openCount }}</dd></div>
+      <div class="kpi !p-4"><dt>{{ t('home.kpi.approved') }}</dt><dd class="!text-2xl">{{ approvedMonth }}</dd></div>
+      <div class="kpi !p-4"><dt>{{ t('home.kpi.late') }}</dt><dd class="!text-2xl" :class="{ 'text-seal': lateCount }">{{ lateCount }}</dd></div>
+    </dl>
 
-      <section aria-labelledby="mine-title">
-        <h2 id="mine-title" class="section-title">{{ t('home.mineTitle') }}</h2>
-        <div v-if="mine.length === 0" class="panel mt-3 px-4 py-5 text-pencil">
-          {{ t('home.mineNone') }}
-        </div>
-        <div v-else class="panel mt-3">
-          <RouterLink v-for="s in mine" :key="s.id" :to="`/ho-so/${s.id}`" class="panel-row">
-            <CategoryIcon :category="s.app.category" />
-            <div class="min-w-[min(100%,12rem)] flex-1">
-              <div class="font-medium">{{ t('home.item', { name: s.app.name, no: s.no }) }}</div>
-              <div class="num text-sm text-pencil">{{ headline(s) }}</div>
-            </div>
-            <span v-if="s.status === 'approved'" class="text-xs text-pencil"><span class="stamp stamp-sm mr-2">{{ t('sig.stamp.approved') }}</span>{{ ago(s.finished_at) }}</span>
-            <span v-else class="pill" :class="s.status === 'rejected' ? 'pill-stop' : 'pill-wait'">{{ whereIs(s) }}</span>
-            <ChevronRight :size="18" class="hidden text-pencil sm:block" aria-hidden="true" />
-          </RouterLink>
-        </div>
-      </section>
+    <p v-if="ready.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-pen/20 bg-pen-wash px-4 py-3 text-sm">
+      <span>{{ t('ai.ready', { n: ready.length }) }}</span>
+      <RouterLink to="/tro-ly" class="font-medium text-pen hover:underline">{{ t('ai.review') }}</RouterLink>
+    </p>
+
+    <!-- Tầng 2: nút tạo nhanh, chỉ có tên loại hồ sơ. -->
+    <div v-if="apps.length" class="mt-6 flex flex-wrap items-center gap-2">
+      <RouterLink v-for="app in apps" :key="app.key" :to="`/gui/${app.key}`" class="btn-quiet btn-sm">
+        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />{{ app.name }}
+      </RouterLink>
     </div>
 
-    <!-- Nhân viên: gửi hồ sơ là việc chính, nên trên điện thoại khối này lên đầu trang. -->
-    <section aria-labelledby="new-title" :class="{ 'max-lg:order-first': auth.role === 'staff' }">
-      <h2 id="new-title" class="section-title">{{ t('home.newTitle') }}</h2>
-      <div v-if="apps.length === 0" class="panel mt-3 px-4 py-5 text-sm text-pencil">
-        {{ t('home.noProcess') }}
-        <template v-if="auth.role === 'manager'"><RouterLink to="/soan" class="font-medium text-pen hover:underline">{{ t('home.firstProcess') }}</RouterLink>.</template>
-        <template v-else>{{ t('home.askManager') }}</template>
-      </div>
-      <div v-else class="panel mt-3">
-        <RouterLink v-for="app in apps" :key="app.key" :to="`/gui/${app.key}`" class="panel-row">
-          <CategoryIcon :category="app.category" />
-          <div class="min-w-[min(100%,12rem)] flex-1">
-            <div class="font-medium">{{ app.name }}</div>
-            <div class="text-xs text-pencil">{{ t('home.via', { route: routeText(app.spec) }) }}</div>
-          </div>
+    <!-- Tầng 3: mỗi hồ sơ một hàng: người gửi và loại | giá trị | trạng thái | thao tác. -->
+    <ul v-if="rows.length" class="panel mt-4">
+      <li v-for="s in rows" :key="s.id" class="panel-row !flex-nowrap max-md:!flex-wrap">
+        <span class="avatar" aria-hidden="true">{{ initials(s.submitter_name) }}</span>
+        <RouterLink :to="`/ho-so/${s.id}`" class="min-w-0 flex-[2] basis-48 leading-tight hover:underline">
+          <span class="block truncate font-medium">{{ s.submitter_name }}</span>
+          <span class="block truncate text-xs text-pencil">{{ t('home.item', { name: s.app.name, no: s.no }) }}</span>
         </RouterLink>
-      </div>
-    </section>
-  </div>
+        <span class="num min-w-0 flex-1 basis-28 truncate font-medium">{{ keyField(s)?.value }}</span>
+        <span class="flex shrink-0 items-center gap-2">
+          <span class="badge" :class="badge(s).cls">{{ t(badge(s).label) }}</span>
+          <span class="num w-20 whitespace-nowrap text-xs text-pencil">{{ s.status === 'running' ? formatHours(hoursWaiting(s)) : ago(s.finished_at) }}</span>
+        </span>
+        <DecisionBar v-if="waitsOnMe(s)" class="shrink-0 justify-end !flex-nowrap md:w-52" :submission="s" @done="load" />
+        <span v-else class="hidden w-52 shrink-0 md:block" aria-hidden="true" />
+        <p v-if="suggestion(s)" class="w-full pl-11 text-xs text-pencil">{{ t('home.suggests') }} <strong class="font-medium text-ink">{{ t(suggestion(s).decision === 'approve' ? 'act.approve' : 'act.reject') }}</strong>: {{ suggestion(s).reason }}</p>
+      </li>
+    </ul>
+  </template>
   <p v-else-if="!failed" class="mt-8 text-pencil">{{ t('common.loading') }}</p>
 </template>

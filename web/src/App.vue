@@ -12,6 +12,7 @@ import { Inbox, FilePlus2, FolderOpen, ChartNoAxesColumn, Bot, Workflow, PencilR
 import { auth, logout, initials, toasts } from './lib.js'
 import { t, i18n, setLang } from './i18n.js'
 import ThemeToggle from './components/ThemeToggle.vue'
+import QuickSearch from './components/QuickSearch.vue'
 
 // Mỗi mục thuộc một trụ của khung H-P-D-I; tên trụ làm đầu nhóm trong thanh bên.
 const items = [
@@ -114,15 +115,18 @@ onUnmounted(() => document.removeEventListener('click', away))
 
     <div class="min-w-0 flex-1 pb-24 md:pb-0">
       <header class="glass sticky top-0 z-20 flex h-[52px] items-center justify-between gap-3 border-b border-line px-4 md:px-6">
-        <div class="flex min-w-0 items-center gap-2 font-semibold md:hidden">
-          <span class="grid h-6 w-6 place-items-center rounded-md bg-ink font-serif text-[0.625rem] font-bold text-on-ink" aria-hidden="true">DX</span>
-          DX-OS
+        <div class="flex min-w-0 flex-1 items-center gap-6">
+          <div class="flex min-w-0 items-center gap-2 font-semibold md:hidden">
+            <span class="grid h-6 w-6 place-items-center rounded-md bg-ink font-serif text-[0.625rem] font-bold text-on-ink" aria-hidden="true">DX</span>
+            DX-OS
+          </div>
+          <nav v-if="current" class="hidden min-w-0 items-center gap-1.5 text-sm text-pencil md:flex" aria-label="breadcrumb">
+            <span>DX-OS</span><span aria-hidden="true">/</span>
+            <span>{{ t(`space.${current.space}`) }}</span><span aria-hidden="true">/</span>
+            <span class="truncate font-medium text-ink" aria-current="page">{{ t(current.label) }}</span>
+          </nav>
+          <QuickSearch :items="items" />
         </div>
-        <nav v-if="current" class="hidden min-w-0 items-center gap-1.5 text-sm text-pencil md:flex" aria-label="breadcrumb">
-          <span>DX-OS</span><span aria-hidden="true">/</span>
-          <span>{{ t(`space.${current.space}`) }}</span><span aria-hidden="true">/</span>
-          <span class="truncate font-medium text-ink" aria-current="page">{{ t(current.label) }}</span>
-        </nav>
         <div class="flex shrink-0 items-center gap-1.5">
           <ThemeToggle />
           <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs text-pencil hover:text-ink" :aria-label="t('nav.language')" @click="setLang(i18n.lang === 'vi' ? 'en' : 'vi')">

@@ -8,6 +8,8 @@
  */
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   /* Máy Apple dùng chữ hệ thống (SF); máy khác dùng Be Vietnam Pro đã đóng gói sẵn. */
   --font-sans: -apple-system, BlinkMacSystemFont, "Be Vietnam Pro", system-ui, sans-serif;
@@ -88,7 +90,7 @@ html[data-theme="dark"] {
 
   /* Nút cao 40px, bo 8px; nút chính màu than, nút phụ trắng viền mảnh. btn-sm cho nút nằm trong thẻ. */
   .btn, .btn-primary, .btn-quiet, .btn-danger {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-primary { @apply bg-ink text-on-ink shadow-[0_1px_2px_rgb(15_23_42_/_0.12)] hover:bg-ink-soft; }
   .btn-quiet { @apply border border-line bg-surface text-ink shadow-[0_1px_2px_rgb(15_23_42_/_0.04)] hover:bg-hover; }
@@ -107,6 +109,12 @@ html[data-theme="dark"] {
   .pill-done { @apply bg-done-wash text-done; }
   .pill-stop { @apply bg-seal-wash text-seal; }
   .pill-plain { @apply bg-ground text-pencil ring-line; }
+
+  /* Nhãn trạng thái phẳng: nền nhạt, chữ đậm, viền mảnh cùng tông. */
+  .badge { @apply inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap; }
+  .badge-done { @apply border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400; }
+  .badge-wait { @apply border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400; }
+  .badge-late { @apply border-rose-200/80 bg-rose-50 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400; }
 
   .num { font-variant-numeric: tabular-nums; }
 
