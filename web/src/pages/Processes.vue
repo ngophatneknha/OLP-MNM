@@ -87,7 +87,6 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
 
 <template>
   <h1 class="page-title">{{ t('nav.processes') }}</h1>
-  <p class="page-lead">{{ t('proc.hint') }}</p>
   <p v-if="error" class="mt-4 rounded-xl bg-seal-wash p-3 text-sm text-seal" role="alert">{{ error }}</p>
   <p v-if="apps === null && !error" class="mt-6 text-sm text-pencil">{{ t('common.loading') }}</p>
   <p v-else-if="apps && apps.length === 0" class="panel p-5 mt-6 text-sm text-pencil">{{ t('proc.none') }}</p>
@@ -97,7 +96,7 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
     <nav :aria-label="t('proc.pick')">
       <ul class="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         <li v-for="a in apps" :key="a.key" class="shrink-0">
-          <button type="button" class="w-full whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm transition-colors lg:whitespace-normal" :class="a.key === selectedKey ? 'bg-black/[0.06] font-semibold text-ink' : 'text-[#475569] hover:bg-black/[0.04] hover:text-ink'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
+          <button type="button" class="w-full whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm transition-colors lg:whitespace-normal" :class="a.key === selectedKey ? 'bg-selected font-semibold text-ink' : 'text-pencil hover:bg-hover hover:text-ink'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
         </li>
       </ul>
     </nav>
@@ -165,7 +164,7 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
           </template>
 
           <div v-if="canReview(change)" class="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-            <input v-model="reviewNotes[change.id]" class="input max-w-xs" :placeholder="t('proc.note')" :aria-label="t('proc.noteLabel')" />
+            <input v-model="reviewNotes[change.id]" class="input max-w-xs" :aria-label="t('proc.noteLabel')" />
             <button class="btn-primary" :disabled="!passed(change)" @click="decide(change, 'merged')">{{ t('proc.accept') }}</button>
             <button class="btn-danger" @click="decide(change, 'rejected')">{{ t('dec.reject') }}</button>
           </div>
@@ -205,9 +204,9 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
         <form v-if="issueOpen" id="issue-form" class="panel p-5 mt-3 space-y-3" @submit.prevent="sendIssue">
           <div>
             <label class="label" for="issue-title">{{ t('proc.issueLabel') }}</label>
-            <input id="issue-title" ref="issueTitle" v-model="issue.title" class="input" :placeholder="t('proc.issuePh')" />
+            <input id="issue-title" ref="issueTitle" v-model="issue.title" class="input" />
           </div>
-          <textarea v-model="issue.body" class="input" rows="2" :placeholder="t('proc.issueMore')" :aria-label="t('proc.issueMore')" />
+          <textarea v-model="issue.body" class="input" rows="2" :aria-label="t('proc.issueMore')" />
           <div class="flex flex-wrap gap-2">
             <button class="btn-primary" :disabled="issue.title.trim().length < 5">{{ t('proc.send') }}</button>
             <button type="button" class="btn-quiet" @click="toggleIssue(false)">{{ t('proc.cancel') }}</button>

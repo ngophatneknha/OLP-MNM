@@ -62,7 +62,6 @@ async function lock() {
 
 <template>
   <h1 class="page-title">{{ t('org.title') }}</h1>
-  <p class="page-lead">{{ t('org.hint', { org: auth.orgName }) }}</p>
 
   <form class="panel mt-4 grid max-w-3xl gap-3 p-4 sm:grid-cols-2" @submit.prevent="add">
     <label class="block text-sm">{{ t('org.username') }}<input v-model="form.username" required class="input mt-1" autocomplete="off" /></label>

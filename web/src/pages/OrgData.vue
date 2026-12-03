@@ -55,7 +55,6 @@ const verify = () => act('verify', 'verify', async () => {
 
 <template>
   <h1 class="page-title">{{ t('data.title') }}</h1>
-  <p class="page-lead">{{ t('data.lead') }}</p>
 
   <div class="mt-8 space-y-10">
     <section aria-labelledby="log-title">

@@ -33,7 +33,6 @@ const TONE = { waiting: 'pill-wait', approved: 'pill-done', rejected: 'pill-stop
 
 <template>
   <h1 class="page-title">{{ t('me.title') }}</h1>
-  <p class="page-lead">{{ t('me.lead') }}</p>
   <div class="panel mt-6 flex flex-wrap items-center gap-4 px-4 py-4">
     <span class="avatar h-12 w-12 text-base">{{ initials(auth.name) }}</span>
     <div class="min-w-0 flex-1">

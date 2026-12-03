@@ -35,10 +35,9 @@ const columns = computed(() => {
 
 <template>
   <h1 class="page-title">{{ t('board.title') }}</h1>
-  <p class="page-lead">{{ t('board.lead') }}</p>
   <p v-if="!list" class="mt-8 text-pencil">{{ t('board.loading') }}</p>
   <div v-else class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-    <section v-for="col in columns" :key="col.key" :aria-label="col.title" class="min-w-0 rounded-xl border border-line bg-[#f1f5f9]/60 p-2.5">
+    <section v-for="col in columns" :key="col.key" :aria-label="col.title" class="min-w-0 rounded-xl border border-line bg-rail p-2.5">
       <h2 class="mb-3 flex items-center justify-between text-sm font-semibold">
         {{ col.title }} <span class="pill num" :class="col.tone">{{ col.items.length }}</span>
       </h2>

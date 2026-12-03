@@ -56,7 +56,7 @@ async function refuse() {
       <form class="p-5" @submit.prevent="refuse">
         <h2 class="section-title">{{ t('dec.title', { no: submission.no }) }}</h2>
         <label class="label mt-4" for="reason">{{ t('dec.reasonLabel') }}</label>
-        <textarea id="reason" v-model="reason" class="input" rows="3" required minlength="5" :placeholder="t('dec.placeholder')" />
+        <textarea id="reason" v-model="reason" class="input" rows="3" required minlength="5" />
         <p class="hint">{{ t('dec.hint', { who: submission.submitter_name }) }}</p>
         <p v-if="error" class="mt-2 text-sm text-seal" role="alert">{{ error }}</p>
         <div class="mt-5 flex justify-end gap-2">

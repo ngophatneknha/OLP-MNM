@@ -43,7 +43,6 @@ const isToday = (d) => dayKey(d) === dayKey(new Date())
 
 <template>
   <h1 class="page-title">{{ t('cal.title') }}</h1>
-  <p class="page-lead">{{ t('cal.lead') }}</p>
   <div class="mt-6 flex items-center gap-2">
     <button class="btn-icon" :aria-label="t('cal.prev')" @click="shift(-1)"><ChevronLeft :size="18" aria-hidden="true" /></button>
     <h2 class="min-w-40 text-center font-semibold capitalize">{{ title }}</h2>

@@ -8,10 +8,10 @@ Bàn làm việc: việc đang chờ tôi đứng đầu, sau đó là hồ sơ 
 import { live } from '../live.js'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ChevronRight, CircleCheck } from 'lucide-vue-next'
-import { auth, gql, ago, givenName, initials, headline, keyField, whereIs, waitsOnMe, stepOf, routeText, suggestion, SUBMISSION_FIELDS } from '../lib.js'
+import { auth, gql, ago, initials, headline, keyField, whereIs, waitsOnMe, stepOf, routeText, suggestion, SUBMISSION_FIELDS } from '../lib.js'
 import DecisionBar from '../components/DecisionBar.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
-import { t, locale } from '../i18n.js'
+import { t } from '../i18n.js'
 import { readyToPromote } from '../autonomy.js'
 import { hoursWaiting, isOverdue } from '../hints.js'
 import { formatHours } from '../metrics.js'
@@ -50,24 +50,10 @@ onUnmounted(() => timer?.())
 
 const waiting = computed(() => (submissions.value ?? []).filter(waitsOnMe))
 const mine = computed(() => (submissions.value ?? []).filter((s) => s.submitter_id === auth.userId))
-
-const hour = new Date().getHours()
-const today = computed(() => new Date().toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
-const greeting = () => t(`home.greet.${hour < 11 ? 'morning' : hour < 14 ? 'noon' : hour < 18 ? 'afternoon' : 'evening'}`)
-const summary = computed(() => {
-  if (submissions.value === null) return ''
-  const running = mine.value.filter((s) => s.status === 'running').length
-  const parts = []
-  if (waiting.value.length) parts.push(t('home.sum.waiting', { n: waiting.value.length }))
-  if (running) parts.push(t('home.sum.running', { n: running }))
-  return parts.length ? t('home.sum.has', { parts: parts.join(t('home.sum.and')) }) : t('home.sum.none')
-})
 </script>
 
 <template>
-  <p class="text-sm text-pencil">{{ today }}</p>
-  <h1 class="page-title">{{ greeting() }}, {{ givenName(auth.name) }}</h1>
-  <p class="page-lead">{{ summary }}</p>
+  <h1 class="page-title">{{ t('nav.home') }}</h1>
 
   <p v-if="ready.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-pen/20 bg-pen-wash px-4 py-3 text-sm">
     <span>{{ t('ai.ready', { n: ready.length }) }}</span>

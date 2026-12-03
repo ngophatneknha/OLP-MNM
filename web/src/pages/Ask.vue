@@ -42,7 +42,6 @@ async function ask() {
 
 <template>
   <h1 class="page-title">{{ t('ask.title') }}</h1>
-  <p class="page-lead">{{ t('ask.lead') }}</p>
 
   <div v-if="!enabled" class="panel mt-6 p-4" role="status">
     <p>{{ t('ask.off') }}</p>
@@ -50,7 +49,7 @@ async function ask() {
   </div>
   <form v-else class="mt-6 flex flex-wrap gap-2" @submit.prevent="ask">
     <label class="sr-only" for="q">{{ t('ask.label') }}</label>
-    <input id="q" v-model="question" class="input min-w-0 flex-1" :placeholder="t('ask.placeholder')" maxlength="500" autocomplete="off">
+    <input id="q" v-model="question" class="input min-w-0 flex-1" maxlength="500" autocomplete="off">
     <button class="btn-primary" :disabled="busy || question.trim().length < 2">
       <Search :size="16" aria-hidden="true" /> {{ busy ? t('ask.busy') : t('ask.go') }}
     </button>

@@ -24,7 +24,6 @@ const save = (file) => downloadFile(file).catch((err) => toast(err.message, fals
 
 <template>
   <h1 class="page-title">{{ t('doc.title') }}</h1>
-  <p class="page-lead">{{ t('doc.lead') }}</p>
 
   <p v-if="files === null" class="mt-8 text-pencil">{{ t('common.loading') }}</p>
   <div v-else-if="files.length === 0" class="panel mt-8 px-4 py-5 text-pencil">
@@ -33,7 +32,7 @@ const save = (file) => downloadFile(file).catch((err) => toast(err.message, fals
   </div>
   <template v-else>
     <label class="label mt-6" for="doc-search">{{ t('doc.find') }}</label>
-    <input id="doc-search" v-model="query" class="input max-w-sm" :placeholder="t('doc.findPh')" />
+    <input id="doc-search" v-model="query" class="input max-w-sm" />
     <ul class="panel mt-4">
       <li v-for="f in shown" :key="f.id" class="panel-row">
         <div class="min-w-[min(100%,12rem)] flex-1">

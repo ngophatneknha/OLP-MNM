@@ -191,7 +191,6 @@ async function publish() {
 
 <template>
   <h1 class="page-title">{{ t('bld.title') }}</h1>
-  <p class="page-lead">{{ t('bld.lead') }}</p>
 
   <ol class="mt-6 flex gap-2 text-sm" :aria-label="t('bld.stagesAria')">
     <li v-for="(label, i) in STAGES" :key="label" class="flex flex-1 items-center gap-2 border-b-2 pb-2" :class="i <= stage ? 'border-pen font-medium' : 'border-line text-pencil'" :aria-current="i === stage ? 'step' : undefined">
@@ -207,8 +206,7 @@ async function publish() {
       <div class="panel mt-3 p-4">
         <label class="sr-only" for="description">{{ t('bld.descLabel') }}</label>
         <textarea
-id="description" v-model="description" class="input" rows="3"
-          :placeholder="t('bld.descPh')" />
+id="description" v-model="description" class="input" rows="3" />
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <button class="btn-primary" :disabled="drafting || description.trim().length < 10" @click="draft">
             <PenLine :size="16" aria-hidden="true" /> {{ drafting ? t('bld.drafting') : t('bld.draft') }}
@@ -262,7 +260,7 @@ id="description" v-model="description" class="input" rows="3"
     <section class="panel grid gap-4 p-5 sm:grid-cols-2" :aria-label="t('bld.general')">
       <div>
         <label class="label" for="app-name">{{ t('bld.nameLabel') }}</label>
-        <input id="app-name" v-model="app.name" class="input" :placeholder="t('bld.namePh')" />
+        <input id="app-name" v-model="app.name" class="input" />
       </div>
       <div>
         <label class="label" for="app-cat">{{ t('bld.group') }}</label>
@@ -270,7 +268,7 @@ id="description" v-model="description" class="input" rows="3"
       </div>
       <div class="sm:col-span-2">
         <label class="label" for="app-desc">{{ t('bld.shortDesc') }} <span class="font-normal text-pencil">{{ t('bld.shortDescHint') }}</span></label>
-        <input id="app-desc" v-model="app.description" class="input" maxlength="300" :placeholder="t('bld.shortDescPh')" />
+        <input id="app-desc" v-model="app.description" class="input" maxlength="300" />
       </div>
     </section>
 
@@ -278,7 +276,7 @@ id="description" v-model="description" class="input" rows="3"
       <h2 id="fields-title" class="section-title">{{ t('bld.fieldsTitle') }}</h2>
       <div class="panel mt-3">
         <div v-for="(field, i) in app.spec.fields" :key="i" class="panel-row items-end">
-          <div class="min-w-40 flex-[2]"><label class="label" :for="`fl${i}`">{{ t('bld.fieldLabel') }}</label><input :id="`fl${i}`" v-model="field.label" class="input" :placeholder="t('bld.fieldLabelPh')" /></div>
+          <div class="min-w-40 flex-[2]"><label class="label" :for="`fl${i}`">{{ t('bld.fieldLabel') }}</label><input :id="`fl${i}`" v-model="field.label" class="input" /></div>
           <div class="min-w-36 flex-1">
 <label class="label" :for="`ft${i}`">{{ t('bld.fieldType') }}</label>
             <select :id="`ft${i}`" v-model="field.type" class="input"><option v-for="type in FIELD_TYPES" :key="type" :value="type">{{ t('bld.type.' + type) }}</option></select>
@@ -298,7 +296,7 @@ id="description" v-model="description" class="input" rows="3"
           <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-pen-wash text-sm font-semibold text-pen">{{ i + 1 }}</span>
           <div class="min-w-0 flex-1 space-y-3">
             <div class="flex flex-wrap items-end gap-3">
-              <div class="min-w-44 flex-[2]"><label class="label" :for="`sn${i}`">{{ t('bld.stepName') }}</label><input :id="`sn${i}`" v-model="step.name" class="input" :placeholder="t('bld.stepNamePh')" /></div>
+              <div class="min-w-44 flex-[2]"><label class="label" :for="`sn${i}`">{{ t('bld.stepName') }}</label><input :id="`sn${i}`" v-model="step.name" class="input" /></div>
               <div class="min-w-36 flex-1">
 <label class="label" :for="`sr${i}`">{{ t('bld.who') }}</label>
                 <select :id="`sr${i}`" v-model="step.role" class="input"><option v-for="(label, role) in ROLE_LABEL" :key="role" :value="role">{{ label }}</option></select>
@@ -352,7 +350,7 @@ id="description" v-model="description" class="input" rows="3"
       <section class="panel p-5">
         <p>{{ t('bld.proposeIntro', { name: app.name }) }}</p>
         <label class="label mt-4" for="change-note">{{ t('bld.why') }}</label>
-        <input id="change-note" v-model="note" class="input" :placeholder="t('bld.whyPh')" />
+        <input id="change-note" v-model="note" class="input" />
       </section>
       <div class="flex flex-wrap gap-3">
         <button class="btn-quiet" @click="stage = 1">{{ t('bld.backEdit') }}</button>

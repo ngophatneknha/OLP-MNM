@@ -62,7 +62,6 @@ const percent = (n) => (m.value.total ? Math.round((n / m.value.total) * 100) : 
 
 <template>
   <h1 class="page-title">{{ t('stats.title') }}</h1>
-  <p class="page-lead">{{ t('stats.lead') }}</p>
 
   <p v-if="!m" class="mt-8 text-pencil">{{ t('common.loading') }}</p>
   <div v-else-if="m.total === 0" class="panel mt-8 px-4 py-5 text-pencil">

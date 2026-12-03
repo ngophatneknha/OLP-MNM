@@ -59,7 +59,6 @@ const state = (p) => (p.alarm ? 'alarm' : 'ok')
 
 <template>
   <h1 class="page-title">{{ t('map.title') }}</h1>
-  <p class="page-lead">{{ t('map.hint') }}</p>
   <p v-if="entities === null" class="mt-6 text-pencil">{{ t('common.loading') }}</p>
   <p v-else-if="!points.length" class="panel mt-6 px-4 py-5 text-pencil">{{ t('map.empty') }}</p>
   <template v-else>

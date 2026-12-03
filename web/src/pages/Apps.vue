@@ -92,7 +92,6 @@ async function submit() {
 <template>
   <template v-if="!route.params.key">
     <h1 class="page-title">{{ t('apps.title') }}</h1>
-    <p class="page-lead">{{ t('apps.lead') }}</p>
 
     <p v-if="apps === null" class="mt-8 text-pencil">{{ t('common.loading') }}</p>
     <div v-else-if="apps.length === 0" class="panel mt-8 px-4 py-5 text-pencil">
@@ -120,7 +119,7 @@ async function submit() {
 
     <template v-else>
       <h1 class="page-title mt-4">{{ selected.name }}</h1>
-      <p v-if="selected.description" class="page-lead">{{ selected.description }}</p>
+      <p v-if="selected.description" class="mt-1 text-pencil">{{ selected.description }}</p>
 
       <form class="mt-6 max-w-2xl" novalidate @submit.prevent="submit">
         <div class="panel space-y-5 p-5">

@@ -57,9 +57,6 @@ const recent = computed(() => opinions.value.filter((o) => o.matched !== null).s
 
 <template>
   <h1 class="page-title">{{ t('ast.title') }}</h1>
-  <p class="page-lead">
-    {{ t('ast.lead', { n: MIN_DECISIONS, pct: MIN_RATE * 100 }) }}
-  </p>
 
   <ol class="panel mt-6 divide-y divide-line">
     <li v-for="(a, level) in AUTONOMY.slice(1)" :key="level" class="flex gap-3 px-4 py-3">
