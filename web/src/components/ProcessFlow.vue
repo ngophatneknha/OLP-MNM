@@ -11,7 +11,7 @@ nhấp nháy nhẹ; hồ sơ nhảy bước thì sơ đồ đổi theo ở lần
 import { computed } from 'vue'
 import { flowLayout, stepStates } from '../flow.js'
 import { t } from '../i18n.js'
-import { ROLE_LABEL } from '../lib.js'
+import { ROLE_LABEL, conditionText } from '../lib.js'
 
 const props = defineProps({
   spec: { type: Object, required: true },
@@ -19,7 +19,9 @@ const props = defineProps({
 })
 
 const states = computed(() => stepStates(props.spec, props.submission))
-const layout = computed(() => flowLayout(states.value))
+const layout = computed(() => flowLayout(states.value, { nodeW: 236, nodeH: 74, gap: 52, startW: 118, endW: 66 }))
+const BAR = { manager: 'fill-sky-500', director: 'fill-emerald-500', accountant: 'fill-amber-500' }
+const cond = (step) => (step.when ? t('chain.cond', { c: conditionText(props.spec, step) }) : t('chain.cond', { c: t('flow.always') }))
 const GLYPH = { signed: '✓', refused: '✕', waiting: '…', skipped: '–' }
 const clip = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text)
 </script>
@@ -36,16 +38,21 @@ const clip = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text
       <path v-for="b in layout.bypasses" :key="'by-' + b.key" :d="`M ${b.from} ${b.y} C ${b.from} ${b.top}, ${b.to} ${b.top}, ${b.to} ${b.y}`" fill="none" class="stroke-pencil" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#flow-arrow)" />
       <line v-for="(l, i) in layout.links" :key="'ln-' + i" :x1="l.x1" :y1="l.y" :x2="l.x2" :y2="l.y" class="stroke-pencil" stroke-width="1.5" marker-end="url(#flow-arrow)" />
 
-      <circle :cx="layout.start.cx" :cy="layout.start.cy" r="10" class="fill-pen" />
       <g>
-        <circle :cx="layout.end.cx" :cy="layout.end.cy" r="10" class="fill-surface stroke-pen" stroke-width="2" />
-        <circle :cx="layout.end.cx" :cy="layout.end.cy" r="5" class="fill-pen" />
+        <rect :x="layout.start.cx - layout.start.w / 2" :y="layout.start.cy - 15" :width="layout.start.w" height="30" rx="15" class="fill-surface stroke-line" />
+        <circle :cx="layout.start.cx - layout.start.w / 2 + 14" :cy="layout.start.cy" r="5" class="fill-emerald-600" />
+        <text :x="layout.start.cx - layout.start.w / 2 + 26" :y="layout.start.cy + 4" class="fill-ink text-[12.5px]">{{ t('chain.start') }}</text>
+      </g>
+      <g>
+        <rect :x="layout.end.cx - layout.end.w / 2" :y="layout.end.cy - 15" :width="layout.end.w" height="30" rx="15" class="fill-surface stroke-line" />
+        <circle :cx="layout.end.cx - layout.end.w / 2 + 14" :cy="layout.end.cy" r="5" class="fill-surface stroke-emerald-600" stroke-width="1.5" />
+        <text :x="layout.end.cx - layout.end.w / 2 + 26" :y="layout.end.cy + 4" class="fill-ink text-[12.5px]">{{ t('flow.end') }}</text>
       </g>
 
       <g v-for="n in layout.nodes" :key="n.step.key">
         <title>{{ n.step.name }} ({{ ROLE_LABEL[n.step.role] ?? n.step.role }}): {{ t('flow.' + n.step.state) }}</title>
         <rect
-          :x="n.x" :y="n.y" :width="n.w" :height="n.h" rx="8" stroke-width="2"
+          :x="n.x" :y="n.y" :width="n.w" :height="n.h" rx="8" stroke-width="1.5"
           :class="[
             n.step.state === 'waiting' ? 'fill-pen-wash stroke-pen motion-safe:animate-pulse'
               : n.step.state === 'signed' ? 'fill-done-wash stroke-done'
@@ -54,9 +61,12 @@ const clip = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text
           ]"
           :stroke-dasharray="n.step.state === 'skipped' ? '5 4' : null"
         />
-        <text :x="n.x + 10" :y="n.y + 22" class="fill-ink text-[13.5px] font-semibold" :class="{ 'fill-pencil': n.step.state === 'skipped' }">{{ clip(n.step.name, 26) }}</text>
-        <text :x="n.x + 10" :y="n.y + 42" class="fill-pencil text-[11.5px]">{{ clip(ROLE_LABEL[n.step.role] ?? n.step.role, 26) }}</text>
-        <text v-if="GLYPH[n.step.state]" :x="n.x + n.w - 12" :y="n.y + 22" text-anchor="end" class="text-[14px] font-bold" :class="n.step.state === 'signed' ? 'fill-done' : n.step.state === 'refused' ? 'fill-seal' : 'fill-pen'">{{ GLYPH[n.step.state] }}</text>
+        <rect :x="n.x" :y="n.y + 6" width="3" :height="n.h - 12" rx="1.5" :class="BAR[n.step.role] ?? 'fill-zinc-400'" />
+        <text :x="n.x + 14" :y="n.y + 24" class="fill-ink text-[13.5px] font-semibold" :class="{ 'fill-pencil': n.step.state === 'skipped' }">{{ clip(n.step.name, 24) }}</text>
+        <text :x="n.x + 14" :y="n.y + 41" class="fill-pencil text-[11.5px]">{{ clip(ROLE_LABEL[n.step.role] ?? n.step.role, 26) }}</text>
+        <line :x1="n.x" :x2="n.x + n.w" :y1="n.y + n.h - 22" :y2="n.y + n.h - 22" class="stroke-line" />
+        <text :x="n.x + 14" :y="n.y + n.h - 7" class="fill-pencil text-[11px]">{{ clip(cond(n.step), 40) }}</text>
+        <text v-if="GLYPH[n.step.state]" :x="n.x + n.w - 12" :y="n.y + 24" text-anchor="end" class="text-[14px] font-bold" :class="n.step.state === 'signed' ? 'fill-done' : n.step.state === 'refused' ? 'fill-seal' : 'fill-pen'">{{ GLYPH[n.step.state] }}</text>
       </g>
     </svg>
   </div>

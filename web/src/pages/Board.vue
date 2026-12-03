@@ -7,68 +7,108 @@ Bảng công việc [H]: hồ sơ xếp cột theo tình trạng (Kanban), dữ 
 <script setup>
 import { live } from '../live.js'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ListFilter, Plus, Search } from 'lucide-vue-next'
-import { auth, gql, headline, whereIs, waitsOnMe } from '../lib.js'
-import Menu from '../components/Menu.vue'
+import { Plus, Search } from 'lucide-vue-next'
+import { auth, gql, initials, keyField, stepOf, waitsOnMe, SUBMISSION_FIELDS } from '../lib.js'
+import DecisionBar from '../components/DecisionBar.vue'
+import { hoursWaiting, isOverdue } from '../hints.js'
+import { WAIT_LIMIT_HOURS } from '../maturity.js'
+import { TAG, shortName } from '../appTag.js'
 import { t } from '../i18n.js'
 
 const LIMIT = 15 // cột dài thì chỉ hiện việc mới nhất để bảng còn đọc được
 const list = ref(null)
 let timer
 async function load() {
-  list.value = (await gql(`{ submission(order_by: {created_at: desc}, limit: 200) {
-    id no data status current_step waiting_role submitter_id submitter_name created_at finished_at
-    app { key name category } version { spec } events { action note actor_name }
-  } }`)).submission
+  list.value = (await gql(`{ submission(order_by: {created_at: desc}, limit: 200) { ${SUBMISSION_FIELDS} } }`)).submission
 }
 onMounted(() => { load().catch(() => {}); timer = live(load) })
 onUnmounted(() => timer?.())
 
 const query = ref('')
-const type = ref('all')
-const typeItems = computed(() => {
-  const apps = new Map((list.value ?? []).map((s) => [s.app.key, s.app.name]))
-  return [{ key: 'all', label: t('home.filter.all') }, ...[...apps].map(([key, label]) => ({ key, label }))]
-})
+const chip = ref('all')
+const CHIPS = ['all', 'late', 'mine']
 const columns = computed(() => {
   const q = query.value.trim().toLowerCase()
-  const all = (list.value ?? []).filter((s) => (type.value === 'all' || s.app.key === type.value) && (!q || `${s.app.name} ${s.no} ${s.submitter_name} ${headline(s)}`.toLowerCase().includes(q)))
+  const keep = (s) => (chip.value === 'late' ? isOverdue(s) : chip.value === 'mine' ? s.submitter_id === auth.userId : true)
+  const all = (list.value ?? []).filter((s) => keep(s) && (!q || `${s.app.name} ${s.no} ${s.submitter_name} ${keyField(s)?.value ?? ''}`.toLowerCase().includes(q)))
   return [
-    { key: 'mine', title: t('board.mine'), tone: 'pill-wait', items: all.filter(waitsOnMe) },
-    { key: 'others', title: t('board.others'), tone: 'pill-plain', items: all.filter((s) => s.status === 'running' && !waitsOnMe(s)) },
-    { key: 'approved', title: t('status.approved'), tone: 'pill-done', items: all.filter((s) => s.status === 'approved') },
-    { key: 'rejected', title: t('status.rejected'), tone: 'pill-stop', items: all.filter((s) => s.status === 'rejected') },
+    { key: 'mine', title: t('board.mine'), dot: 'bg-amber-500', bar: 'border-amber-500', items: all.filter(waitsOnMe) },
+    { key: 'others', title: t('board.others'), dot: 'bg-sky-500', bar: 'border-sky-500', items: all.filter((s) => s.status === 'running' && !waitsOnMe(s)) },
+    { key: 'approved', title: t('board.done'), dot: 'bg-emerald-500', bar: 'border-emerald-500', items: all.filter((s) => s.status === 'approved') },
+    { key: 'rejected', title: t('board.refused'), dot: 'bg-rose-500', bar: 'border-rose-500', items: all.filter((s) => s.status === 'rejected') },
   ]
 })
+// Dòng tiến độ: các bước đã qua là chấm xanh, bước hiện tại chấm vàng; hồ sơ xong thì mọi chấm xanh, bị từ chối thì chấm cuối đỏ.
+const track = (s) => {
+  const steps = s.version.spec.steps
+  const at = Math.max(0, steps.findIndex((x) => x.key === s.current_step))
+  if (s.status === 'approved') return { dots: steps.map(() => 'bg-emerald-500'), label: t('board.done') }
+  const refused = s.status === 'rejected'
+  const last = s.events.findLast((e) => e.action === 'reject')
+  const rejectAt = refused ? Math.max(0, steps.findIndex((x) => x.key === last?.step_key)) : at
+  return { dots: steps.slice(0, rejectAt + 1).map((_, i) => (i < rejectAt ? 'bg-emerald-500' : refused ? 'bg-rose-500' : 'bg-amber-500')), label: refused ? t('board.refused') : stepOf(s)?.name }
+}
+const lateDays = (s) => Math.ceil((hoursWaiting(s) - WAIT_LIMIT_HOURS) / 24)
 </script>
 
 <template>
-  <div class="page-head">
-    <h1 class="page-title">{{ t('board.title') }}</h1>
-    <RouterLink to="/gui" class="btn-cta"><Plus :size="14" :stroke-width="2" aria-hidden="true" />{{ t('home.create') }}</RouterLink>
-  </div>
+  <h1 class="page-title">{{ t('board.title') }}</h1>
   <p v-if="!list" class="mt-8 text-pencil">{{ t('board.loading') }}</p>
   <template v-else>
-    <div class="toolbar justify-end">
-      <label class="relative">
-        <Search :size="14" :stroke-width="1.75" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-pencil" aria-hidden="true" />
-        <input v-model="query" type="search" class="search" :placeholder="t('home.search')" :aria-label="t('home.search')">
-      </label>
-      <Menu :items="typeItems" :selected="type" trigger-class="btn-outline" @select="type = $event"><ListFilter :size="14" :stroke-width="1.75" aria-hidden="true" />{{ t('home.filter') }}</Menu>
+    <div class="mt-5 flex flex-wrap items-center gap-2.5">
+      <div class="flex gap-0.5 rounded-[9px] bg-hover p-[3px]">
+        <span class="inline-flex h-[26px] items-center rounded-[7px] bg-surface px-3 text-[13px] text-ink ring-1 ring-line">{{ t('board.kanban') }}</span>
+        <RouterLink to="/" class="inline-flex h-[26px] items-center rounded-[7px] px-3 text-[13px] text-pencil hover:text-ink">{{ t('board.list') }}</RouterLink>
+      </div>
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <label class="relative">
+          <Search :size="14" :stroke-width="1.75" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-pencil" aria-hidden="true" />
+          <input v-model="query" type="search" class="search" :placeholder="t('board.search')" :aria-label="t('board.search')">
+        </label>
+        <div class="flex gap-1">
+          <button
+v-for="c in CHIPS" :key="c" type="button" class="h-8 rounded-lg px-2.5 text-xs font-medium transition-colors"
+            :class="chip === c ? 'bg-hover text-ink' : 'text-pencil hover:text-ink'" @click="chip = c">
+{{ t(`board.chip.${c}`) }}
+</button>
+        </div>
+        <RouterLink to="/gui" class="btn-cta h-8"><Plus :size="14" :stroke-width="2" aria-hidden="true" />{{ t('home.create') }}</RouterLink>
+      </div>
     </div>
-    <div class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+
+    <div class="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div v-for="col in columns" :key="col.key" class="card flex h-[50px] items-center justify-between border-b-2 px-4" :class="col.bar">
+        <span class="mt-1.5 text-pencil">{{ col.title }}</span><b class="text-xl font-semibold tabular-nums">{{ col.items.length }}</b>
+      </div>
+    </div>
+
+    <div class="mt-5 grid grid-cols-2 items-start gap-4 xl:grid-cols-4">
       <section v-for="col in columns" :key="col.key" :aria-label="col.title" class="min-w-0">
-        <h2 class="mb-3 flex items-center justify-between px-1 text-sm font-semibold">
-          {{ col.title }} <span class="pill num" :class="col.tone">{{ col.items.length }}</span>
+        <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">
+          <span class="size-1.5 rounded-full" :class="col.dot" aria-hidden="true" />{{ col.title }}
+          <span class="inline-grid h-5 place-items-center rounded-full bg-hover px-2 text-xs font-normal text-pencil tabular-nums">{{ col.items.length }}</span>
         </h2>
-        <p v-if="!col.items.length" class="px-1 py-3 text-sm text-pencil">{{ t('board.empty') }}</p>
-        <ul class="flex flex-col gap-2.5">
-          <li v-for="s in col.items.slice(0, LIMIT)" :key="s.id">
-            <RouterLink :to="`/ho-so/${s.id}`" class="card block p-3 text-sm transition-colors hover:border-edge">
-              <div class="font-medium tracking-[-0.01em]">{{ s.app.name }} #{{ s.no }}</div>
-              <div class="num mt-0.5 truncate text-pencil">{{ headline(s) }}</div>
-              <div class="mt-1 text-xs text-pencil">{{ s.submitter_id === auth.userId || !s.submitter_name ? '' : s.submitter_name + ' · ' }}{{ whereIs(s) }}</div>
-            </RouterLink>
+        <ul class="flex flex-col gap-3">
+          <li v-for="s in col.items.slice(0, LIMIT)" :key="s.id" class="card px-4 pb-3 pt-3.5">
+            <div class="flex items-center gap-2">
+              <span class="tag" :class="TAG[s.app.key] ?? 'tag-zinc'">{{ shortName(s.app) }}</span>
+              <span class="text-pencil">#{{ s.no }}</span>
+              <span v-if="isOverdue(s)" class="late ml-auto">{{ t('board.late', { n: lateDays(s) }) }}</span>
+            </div>
+            <RouterLink :to="`/ho-so/${s.id}`" class="mt-2.5 block font-medium hover:underline">{{ s.app.name }}</RouterLink>
+            <p class="mt-1 truncate font-semibold">{{ keyField(s)?.value }}</p>
+            <div class="mt-2.5 flex items-center gap-1.5 text-[12.5px] text-pencil">
+              <template v-for="(d, i) in track(s).dots" :key="i">
+                <span v-if="i" class="h-px w-2.5 bg-edge" aria-hidden="true" />
+                <span class="size-1.5 rounded-full" :class="d" aria-hidden="true" />
+              </template>
+              <span class="ml-0.5">{{ track(s).label }}</span>
+            </div>
+            <div class="mt-3 flex items-center gap-2 border-t border-line pt-2.5">
+              <span class="inline-grid size-[22px] place-items-center rounded-full bg-hover text-[9.5px] font-semibold text-pencil" aria-hidden="true">{{ initials(s.submitter_name || t('board.auto')) }}</span>
+              <span class="text-pencil">{{ s.submitter_name || t('board.auto') }}</span>
+              <DecisionBar v-if="waitsOnMe(s)" compact icons class="ml-auto" :submission="s" @done="load" />
+            </div>
           </li>
         </ul>
         <p v-if="col.items.length > LIMIT" class="mt-2 px-1 text-xs text-pencil">+{{ col.items.length - LIMIT }} {{ t('board.more') }}</p>

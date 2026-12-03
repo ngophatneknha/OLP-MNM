@@ -118,6 +118,13 @@ html[data-theme="dark"] {
   .pill-done { @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400; }
   .pill-info { @apply bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400; }
   .pill-stop { @apply bg-rose-500/[0.08] text-rose-600/90 dark:text-rose-400/90; }
+  .tag { @apply inline-flex h-[22px] items-center rounded-md border px-2 text-xs whitespace-nowrap; }
+  .tag-sky { @apply border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-400; }
+  .tag-emerald { @apply border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400; }
+  .tag-amber { @apply border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400; }
+  .tag-teal { @apply border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/20 dark:bg-teal-500/10 dark:text-teal-400; }
+  .tag-zinc { @apply border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400; }
+  .late { @apply inline-flex h-[22px] items-center rounded-md bg-rose-500/[0.08] px-2 text-xs whitespace-nowrap text-rose-600/90 dark:text-rose-400/90; }
   .pill-plain { @apply bg-hover text-pencil; }
 
   /* Nhãn trạng thái phẳng: nền nhạt, chữ đậm, viền mảnh cùng tông. */

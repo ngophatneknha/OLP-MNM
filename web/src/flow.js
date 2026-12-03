@@ -31,27 +31,27 @@ export function stepStates(spec, submission) {
 }
 
 /** Toạ độ sơ đồ nằm ngang: nút bắt đầu, từng bước, nút kết thúc; bước có điều kiện có đường vòng bỏ qua. */
-export function flowLayout(steps, { nodeW = 210, nodeH = 56, gap = 44, pad = 14 } = {}) {
+export function flowLayout(steps, { nodeW = 210, nodeH = 56, gap = 44, pad = 14, startW = 20, endW = 20 } = {}) {
   const top = 30 // chừa chỗ cho đường vòng phía trên
   const mid = top + nodeH / 2
-  let x = pad + 10 // nút bắt đầu rộng 20
-  const start = { cx: x, cy: mid }
-  x += 10 + gap
+  let x = pad + startW / 2 // nút bắt đầu rộng startW
+  const start = { cx: x, cy: mid, w: startW }
+  x += startW / 2 + gap
   const nodes = steps.map((step) => {
     const node = { step, x, y: top, w: nodeW, h: nodeH }
     x += nodeW + gap
     return node
   })
-  const end = { cx: x + 10, cy: mid }
-  const width = end.cx + 10 + pad
+  const end = { cx: x + endW / 2, cy: mid, w: endW }
+  const width = end.cx + endW / 2 + pad
   const height = top + nodeH + pad
   const links = []
-  let from = start.cx + 10
+  let from = start.cx + startW / 2
   for (const node of nodes) {
     links.push({ x1: from, x2: node.x, y: mid })
     from = node.x + node.w
   }
-  links.push({ x1: from, x2: end.cx - 10, y: mid })
+  links.push({ x1: from, x2: end.cx - endW / 2, y: mid })
   const bypasses = nodes.filter((n) => n.step.when).map((n) => ({ key: n.step.key, from: n.x - gap / 2, to: n.x + n.w + gap / 2, y: mid, top: 8 }))
   return { start, nodes, end, links, bypasses, width, height }
 }

@@ -86,38 +86,40 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
 </script>
 
 <template>
-  <h1 class="page-title">{{ t('nav.processes') }}</h1>
+  <div class="page-head">
+    <h1 class="page-title">{{ t('nav.processes') }}</h1>
+    <button v-if="app" ref="feedbackBtn" type="button" class="btn-outline h-9 text-[13px]" :aria-expanded="issueOpen" aria-controls="issue-form" @click="toggleIssue(!issueOpen)">{{ t('proc.feedbackShort') }}</button>
+  </div>
   <p v-if="error" class="mt-4 rounded-xl bg-seal-wash p-3 text-sm text-seal" role="alert">{{ error }}</p>
   <p v-if="apps === null && !error" class="mt-6 text-sm text-pencil">{{ t('common.loading') }}</p>
-  <p v-else-if="apps && apps.length === 0" class="panel p-5 mt-6 text-sm text-pencil">{{ t('proc.none') }}</p>
+  <p v-else-if="apps && apps.length === 0" class="panel mt-6 p-5 text-sm text-pencil">{{ t('proc.none') }}</p>
 
-  <div v-if="app" class="mt-5 grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-    <nav :aria-label="t('proc.pick')" class="xl:col-span-2">
-      <ul class="flex gap-1 overflow-x-auto pb-1">
+  <div v-if="app" class="mt-5">
+    <nav :aria-label="t('proc.pick')">
+      <ul class="flex gap-0.5 overflow-x-auto rounded-[9px] bg-hover p-[3px] w-fit max-w-full">
         <li v-for="a in apps" :key="a.key" class="shrink-0">
-          <button type="button" class="h-8 whitespace-nowrap rounded-lg px-3 text-sm transition-colors" :class="a.key === selectedKey ? 'bg-zinc-900 font-medium text-white dark:bg-white dark:text-zinc-950' : 'text-pencil hover:bg-hover hover:text-ink'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
+          <button type="button" class="h-[26px] whitespace-nowrap rounded-[7px] px-3 text-[13px] transition-colors" :class="a.key === selectedKey ? 'bg-surface text-ink ring-1 ring-line' : 'text-pencil hover:text-ink'" :aria-current="a.key === selectedKey ? 'true' : undefined" @click="selectedKey = a.key">{{ a.name }}</button>
         </li>
       </ul>
     </nav>
-    <div class="min-w-0">
-      <section class="panel p-5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold">{{ app.name }}</h2>
-          <span class="pill pill-plain">{{ t('proc.version', { v: app.versions[0]?.version ?? 1 }) }}</span>
-        </div>
-        <div class="mt-3"><ProcessFlow :spec="app.spec" /></div>
-        <div v-if="app.status === 'published'" class="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-          <button type="button" class="btn-quiet" @click="getBpmn">{{ t('proc.getBpmn') }}</button>
-          <button type="button" class="btn-quiet" @click="getJson">{{ t('proc.getJson') }}</button>
-        </div>
-      </section>
 
-      <section class="mt-8">
-        <h2 class="section-title">{{ t('proc.openChanges') }} <span class="pill ml-1 pill-wait">{{ openChanges.length }}</span></h2>
-        <p v-if="openChanges.length === 0" class="panel p-5 mt-3 text-sm text-pencil">
-          {{ t('proc.noChanges') }}
-        </p>
-        <article v-for="change in openChanges" :key="change.id" class="panel p-5 mt-3">
+    <section class="panel mt-4 p-5">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="font-semibold">{{ app.name }}</h2>
+        <span class="tag tag-zinc">{{ t('proc.version', { v: app.versions[0]?.version ?? 1 }) }}</span>
+        <div v-if="app.status === 'published'" class="ml-auto flex gap-2">
+          <button type="button" class="btn-outline h-8" @click="getBpmn">{{ t('proc.bpmnShort') }}</button>
+          <button type="button" class="btn-outline h-8" @click="getJson">{{ t('proc.jsonShort') }}</button>
+        </div>
+      </div>
+      <div class="mt-3"><ProcessFlow :spec="app.spec" /></div>
+    </section>
+
+    <div class="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.35fr_1fr]">
+      <section class="panel">
+        <h2 class="px-5 pb-3 pt-4 text-sm font-semibold">{{ t('proc.openChanges') }} <span class="tag tag-zinc ml-1">{{ openChanges.length }}</span></h2>
+        <p v-if="openChanges.length === 0" class="px-5 pb-8 pt-4 text-center text-pencil">{{ t('proc.noChanges') }}</p>
+        <article v-for="change in openChanges" :key="change.id" class="mx-5 mb-4 rounded-xl border border-line p-4">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h3 class="font-semibold">#{{ change.id }} · {{ change.note }}</h3>
             <span class="text-xs text-pencil">{{ change.author_name }} · {{ formatTime(change.created_at) }}</span>
@@ -171,11 +173,27 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
         </article>
       </section>
 
-      <section class="mt-8">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="section-title">{{ t('proc.issues') }}</h2>
-          <button ref="feedbackBtn" type="button" class="btn-quiet" :aria-expanded="issueOpen" aria-controls="issue-form" @click="toggleIssue(!issueOpen)">{{ t('proc.feedback') }}</button>
-        </div>
+      <section class="panel">
+        <h2 class="px-5 pb-2 pt-4 text-sm font-semibold">{{ t('proc.history') }}</h2>
+        <ol class="px-5 pb-4">
+          <li v-for="(v, i) in app.versions" :key="v.version" class="py-2.5" :class="i ? 'border-t border-line' : ''">
+            <div class="flex items-center gap-2 font-medium"><span class="size-1.5 rounded-full" :class="i ? 'bg-zinc-300 dark:bg-zinc-600' : 'bg-emerald-500'" aria-hidden="true" />v{{ v.version }} · {{ v.note }}</div>
+            <p class="ml-3.5 mt-0.5 text-xs text-pencil">{{ v.author_name }}<template v-if="v.reviewer_name"> · {{ t('proc.reviewedBy', { who: v.reviewer_name }) }}</template> • {{ formatTime(v.created_at) }}</p>
+            <ul v-if="app.versions[i + 1]" class="ml-3.5 mt-2 space-y-0.5 font-mono text-sm">
+              <li v-for="(line, j) in diffSpec(app.versions[i + 1].spec, v.spec)" :key="j" :class="KIND_STYLE[line.kind]">{{ KIND_MARK[line.kind] }} {{ line.text }}</li>
+            </ul>
+          </li>
+        </ol>
+        <ul v-if="decidedChanges.some((c) => c.status === 'rejected')" class="space-y-1 border-t border-line px-5 py-3 text-sm text-pencil">
+          <li v-for="c in decidedChanges.filter((x) => x.status === 'rejected')" :key="c.id">
+            {{ t('proc.rejectedLine', { id: c.id, note: c.note, who: c.reviewer_name }) }}<template v-if="c.review_note">: {{ c.review_note }}</template>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <section v-if="issueOpen || app.issues.length" class="mt-6">
+      <h2 class="section-title">{{ t('proc.issues') }}</h2>
         <form v-if="issueOpen" id="issue-form" class="panel p-5 mt-3 space-y-3" @submit.prevent="sendIssue">
           <div>
             <label class="label" for="issue-title">{{ t('proc.issueLabel') }}</label>
@@ -198,34 +216,6 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
             <button v-if="item.status === 'open' && ['manager', 'director'].includes(auth.role)" class="text-pen hover:underline" @click="closeIssue(item)">{{ t('proc.markClosed') }}</button>
           </div>
         </article>
-      </section>
-    </div>
-    <aside class="flex min-w-0 flex-col gap-6">
-      <section class="panel p-5">
-        <h2 class="text-sm font-semibold">{{ t('apps.signers') }}</h2>
-        <div class="mt-3"><SignatureRow :spec="app.spec" /></div>
-      </section>
-      <section>
-        <h2 class="text-sm font-semibold">{{ t('proc.history') }}</h2>
-        <ol class="mt-3 space-y-3">
-          <li v-for="(v, i) in app.versions" :key="v.version" class="panel p-5">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 class="font-semibold">v{{ v.version }} · {{ v.note }}</h3>
-              <span class="text-xs text-pencil">
-                {{ v.author_name }}<template v-if="v.reviewer_name"> · {{ t('proc.reviewedBy', { who: v.reviewer_name }) }}</template> · {{ formatTime(v.created_at) }}
-              </span>
-            </div>
-            <ul v-if="app.versions[i + 1]" class="mt-2 space-y-0.5 font-mono text-sm">
-              <li v-for="(line, j) in diffSpec(app.versions[i + 1].spec, v.spec)" :key="j" :class="KIND_STYLE[line.kind]">{{ KIND_MARK[line.kind] }} {{ line.text }}</li>
-            </ul>
-          </li>
-        </ol>
-        <ul v-if="decidedChanges.some((c) => c.status === 'rejected')" class="mt-3 space-y-1 text-sm text-pencil">
-          <li v-for="c in decidedChanges.filter((x) => x.status === 'rejected')" :key="c.id">
-            {{ t('proc.rejectedLine', { id: c.id, note: c.note, who: c.reviewer_name }) }}<template v-if="c.review_note">: {{ c.review_note }}</template>
-          </li>
-        </ul>
-      </section>
-</aside>
+    </section>
   </div>
 </template>

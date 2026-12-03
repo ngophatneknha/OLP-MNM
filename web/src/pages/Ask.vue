@@ -6,9 +6,9 @@ Hỏi đáp tài liệu [I]: trợ lý chỉ trả lời từ hồ sơ và tệp
 Nội dung trích dẫn dựng bằng văn bản thuần (không v-html) vì tệp do người dùng tải lên.
 -->
 <script setup>
-import { onMounted, ref } from 'vue'
-import { Search, FileText, ClipboardList } from 'lucide-vue-next'
-import { auth, getJson, postJson } from '../lib.js'
+import { computed, onMounted, ref } from 'vue'
+import { Check, ChevronUp, FileText, ClipboardList } from 'lucide-vue-next'
+import { getJson, gql, postJson } from '../lib.js'
 import { snippetParts } from '../snippet.js'
 import { t } from '../i18n.js'
 
@@ -17,6 +17,17 @@ const busy = ref(false)
 const result = ref(null)
 const failed = ref('')
 const enabled = ref(true) // hỏi máy chủ trước, để không bắt người dùng gõ câu hỏi rồi mới biết tính năng đang tắt
+const files = ref([])
+const procs = ref([])
+const groups = computed(() => [{ key: 'files', items: files.value }, { key: 'procs', items: procs.value }])
+const total = computed(() => files.value.length + procs.value.length)
+onMounted(async () => {
+  try {
+    const d = await gql('{ attachment(order_by: {created_at: desc}, limit: 50) { name } app(where: {status: {_eq: "published"}}, order_by: {name: asc}) { name } }')
+    files.value = d.attachment.map((x) => x.name)
+    procs.value = d.app.map((x) => x.name)
+  } catch { /* danh sách nguồn chỉ để xem; lỗi thì để trống */ }
+})
 onMounted(async () => { try { enabled.value = (await getJson('/ask')).enabled } catch { /* không hỏi được thì cứ để ô hỏi, lỗi sẽ hiện khi gửi */ } })
 
 async function ask() {
@@ -37,17 +48,31 @@ async function ask() {
 <template>
   <h1 class="page-title">{{ t('ask.title') }}</h1>
 
-  <div v-if="!enabled" class="panel mt-6 p-4" role="status">
-    <p>{{ t('ask.off') }}</p>
-    <p v-if="auth.role === 'director'" class="mt-2 text-sm text-pencil">{{ t('ask.offAdmin') }}</p>
+  <div class="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_340px]">
+    <div class="mx-auto w-full max-w-[640px] pt-24">
+      <p v-if="!enabled" class="mb-2 flex items-center justify-center gap-1.5 text-xs text-pencil" role="status"><span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />{{ t('ask.off') }}</p>
+      <form class="card relative p-3" @submit.prevent="ask">
+        <label class="sr-only" for="q">{{ t('ask.label') }}</label>
+        <textarea id="q" v-model="question" class="block h-[72px] w-full resize-none bg-transparent px-1 text-sm outline-none" maxlength="500" :disabled="!enabled" @keydown.enter.exact.prevent="ask" />
+        <button class="absolute bottom-3 right-3 grid size-8 place-items-center rounded-full bg-hover text-pencil transition-colors enabled:bg-zinc-900 enabled:text-white dark:enabled:bg-white dark:enabled:text-zinc-950" :disabled="!enabled || busy || question.trim().length < 2" :aria-label="t('ask.go')">
+          <ChevronUp :size="16" aria-hidden="true" />
+        </button>
+      </form>
+      <div class="mt-3 flex flex-wrap justify-center gap-2">
+        <button v-for="n in 3" :key="n" type="button" class="rounded-full border border-line bg-surface px-3 py-1 text-xs text-pencil transition-colors enabled:hover:text-ink" :disabled="!enabled" @click="question = t(`ask.ex${n}`)">{{ t(`ask.ex${n}`) }}</button>
+      </div>
+    </div>
+
+    <aside class="panel p-5">
+      <h2 class="flex items-center justify-between text-sm font-semibold">{{ t('ask.knowledge') }}<span class="text-xs font-normal text-pencil tabular-nums">{{ total }}/{{ total }}</span></h2>
+      <template v-for="g in groups" :key="g.key">
+        <p class="mt-4 text-xs text-pencil">{{ t(`ask.group.${g.key}`) }} <span class="ml-1 tabular-nums">{{ g.items.length }}</span></p>
+        <ul class="mt-2 space-y-2.5">
+          <li v-for="it in g.items" :key="it" class="flex items-center gap-2.5 text-[13px]"><span class="grid size-4 shrink-0 place-items-center rounded bg-emerald-600 text-white"><Check :size="12" :stroke-width="3" aria-hidden="true" /></span>{{ it }}</li>
+        </ul>
+      </template>
+    </aside>
   </div>
-  <form v-else class="card mt-5 flex flex-wrap gap-2 p-3" @submit.prevent="ask">
-    <label class="sr-only" for="q">{{ t('ask.label') }}</label>
-    <input id="q" v-model="question" class="input min-w-0 flex-1" maxlength="500" autocomplete="off">
-    <button class="btn-primary" :disabled="busy || question.trim().length < 2">
-      <Search :size="16" aria-hidden="true" /> {{ busy ? t('ask.busy') : t('ask.go') }}
-    </button>
-  </form>
 
   <p v-if="failed" class="mt-4 rounded-xl bg-rose-500/[0.08] px-4 py-3 text-sm text-rose-600/90 dark:text-rose-400/90" role="alert">{{ failed }}</p>
 

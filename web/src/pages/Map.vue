@@ -8,10 +8,11 @@ Không dùng nền bản đồ từ bên ngoài (chính sách CSP chỉ cho ản
 -->
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ArrowUpRight, TriangleAlert, CircleCheck } from 'lucide-vue-next'
+import { Download } from 'lucide-vue-next'
+import { download } from '../exporter.js'
 import { getJson } from '../lib.js'
 import { live } from '../live.js'
-import { toPoints, projectEqual, shapePaths, regionAt } from '../geo.js'
+import { toPoints, projectEqual, shapePaths } from '../geo.js'
 import { t } from '../i18n.js'
 
 const W = 720
@@ -34,11 +35,6 @@ const all = computed(() => toPoints(entities.value ?? []))
 const view = computed(() => projectEqual(all.value, W, H))
 const points = computed(() => view.value.points)
 const shapes = computed(() => shapePaths(basemap.value, view.value.toXY, W, H))
-const region = computed(() => {
-  if (!points.value.length) return ''
-  const mean = (k) => points.value.reduce((sum, p) => sum + p[k], 0) / points.value.length
-  return regionAt(basemap.value, mean('lon'), mean('lat'))
-})
 const missing = computed(() => (entities.value?.length ?? 0) - points.value.length)
 const alarms = computed(() => points.value.filter((p) => p.alarm).length)
 
@@ -50,70 +46,56 @@ const stepKm = computed(() => {
   return [1, 2, 5, 10].map((m) => m * mag).find((v) => v >= raw) ?? 10 * mag
 })
 const stepPx = computed(() => (view.value.kmPerPx ? stepKm.value / view.value.kmPerPx : 90))
-const vLines = computed(() => Array.from({ length: Math.floor(W / stepPx.value) + 1 }, (_, i) => (W / 2) % stepPx.value + i * stepPx.value))
-const hLines = computed(() => Array.from({ length: Math.floor(H / stepPx.value) + 1 }, (_, i) => (H / 2) % stepPx.value + i * stepPx.value))
 const kmLabel = computed(() => (stepKm.value < 1 ? `${Math.round(stepKm.value * 1000)} m` : `${stepKm.value} km`))
-const tri = (p) => `${p.x},${p.y - 12} ${p.x + 11},${p.y + 8} ${p.x - 11},${p.y + 8}`
-const state = (p) => (p.alarm ? 'alarm' : 'ok')
+const csv = () => ['name,lat,lon,value,unit,alarm', ...points.value.map((p) => [`"${p.name}"`, p.lat, p.lon, p.value ?? '', p.unit, p.alarm].join(','))].join('\n')
 </script>
 
 <template>
-  <h1 class="page-title">{{ t('map.title') }}</h1>
+  <div class="page-head">
+    <h1 class="page-title">{{ t('map.title') }}</h1>
+    <div v-if="points.length" class="flex gap-2">
+      <button type="button" class="btn-outline h-8" @click="download('cam-bien.csv', csv(), 'text/csv;charset=utf-8')"><Download :size="14" :stroke-width="1.75" aria-hidden="true" />{{ t('log.csv') }}</button>
+      <button type="button" class="btn-outline h-8" @click="download('cam-bien.json', JSON.stringify(points.map(({ id, name, lat, lon, value, unit, alarm }) => ({ id, name, lat, lon, value, unit, alarm })), null, 2), 'application/json')"><Download :size="14" :stroke-width="1.75" aria-hidden="true" />{{ t('log.json') }}</button>
+    </div>
+  </div>
   <p v-if="entities === null" class="mt-6 text-pencil">{{ t('common.loading') }}</p>
   <p v-else-if="!points.length" class="panel mt-6 px-4 py-5 text-pencil">{{ t('map.empty') }}</p>
   <template v-else>
-    <dl class="mt-5 grid grid-cols-3 gap-3.5 lg:max-w-2xl">
-      <div class="panel p-4"><dt class="flex items-center justify-between text-xs text-pencil">{{ t('map.sensors') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd class="num mt-2 text-2xl font-semibold">{{ points.length }}</dd></div>
-      <div class="panel p-4"><dt class="flex items-center justify-between text-xs text-pencil">{{ t('map.ok') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd class="num mt-2 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{{ points.length - alarms }}</dd></div>
-      <div class="panel p-4"><dt class="flex items-center justify-between text-xs text-pencil">{{ t('map.alarm') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd class="num mt-2 text-2xl font-semibold" :class="alarms ? 'text-rose-600/90 dark:text-rose-400/90' : ''">{{ alarms }}</dd></div>
+    <dl class="mt-5 grid grid-cols-3 gap-4">
+      <div class="panel p-4"><dt class="text-xs text-pencil">{{ t('map.sensors') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight">{{ points.length }}</dd></div>
+      <div class="panel p-4"><dt class="text-xs text-pencil">{{ t('map.ok') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight text-emerald-600 dark:text-emerald-400">{{ points.length - alarms }}</dd></div>
+      <div class="panel p-4"><dt class="text-xs text-pencil">{{ t('map.alarm') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight" :class="alarms ? 'text-rose-600 dark:text-rose-400' : ''">{{ alarms }}</dd></div>
     </dl>
 
-    <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <svg :viewBox="`0 0 ${W} ${H}`" class="h-auto w-full panel bg-surface" role="img" :aria-label="t('map.aria', { n: points.length, a: alarms })">
-        <g fill="var(--color-ground)" stroke="var(--color-pencil)" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="round">
+    <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <svg :viewBox="`0 0 ${W} ${H}`" class="panel h-auto w-full bg-surface" role="img" :aria-label="t('map.aria', { n: points.length, a: alarms })">
+        <g fill="var(--color-ground)" stroke="var(--color-pencil)" stroke-width="1" stroke-opacity="0.45" stroke-linejoin="round">
           <path v-for="s in shapes" :key="s.code" :d="s.d"><title>{{ s.name }}</title></path>
         </g>
-        <g stroke="var(--color-line)" stroke-width="1" stroke-opacity="0.6">
-          <line v-for="x in vLines" :key="'v' + x" :x1="x" :x2="x" y1="0" :y2="H" />
-          <line v-for="y in hLines" :key="'h' + y" x1="0" :x2="W" :y1="y" :y2="y" />
-        </g>
         <g v-for="p in points" :key="p.id" class="cursor-pointer" @mouseenter="hovered = p.id" @mouseleave="hovered = ''">
-          <circle :cx="p.x" :cy="p.y" :r="hovered === p.id ? 30 : 22" :fill="p.alarm ? 'var(--color-seal)' : '#10b981'" fill-opacity="0.14" :class="p.alarm ? 'halo' : ''" />
-          <polygon v-if="p.alarm" :points="tri(p)" fill="var(--color-seal)" stroke="var(--color-surface)" stroke-width="2.5" stroke-linejoin="round" />
-          <circle v-else :cx="p.x" :cy="p.y" r="8" fill="#10b981" stroke="var(--color-surface)" stroke-width="2.5" />
-          <text :x="p.x + 18" :y="p.y + 5" font-size="14" font-weight="600" fill="var(--color-ink)" stroke="var(--color-surface)" stroke-width="4" paint-order="stroke">{{ p.name }}</text>
+          <circle :cx="p.x" :cy="p.y" :r="hovered === p.id ? 24 : 18" :fill="p.alarm ? 'var(--color-seal)' : '#10b981'" fill-opacity="0.14" :class="p.alarm ? 'halo' : ''" />
+          <circle :cx="p.x" :cy="p.y" r="6" :fill="p.alarm ? 'var(--color-seal)' : '#10b981'" stroke="var(--color-surface)" stroke-width="2.5" />
+          <text :x="p.x + 14" :y="p.y + 4" font-size="12.5" font-weight="500" :fill="p.alarm ? 'var(--color-seal)' : 'var(--color-ink)'" stroke="var(--color-surface)" stroke-width="4" paint-order="stroke">{{ p.name }} • {{ p.value ?? '—' }}{{ p.unit }}</text>
         </g>
         <g transform="translate(24 428)" font-size="12" fill="var(--color-ink)">
           <path :d="`M0 0 V-6 H${stepPx} V0`" fill="none" stroke="var(--color-ink)" stroke-width="2" />
           <text :x="stepPx + 8" y="0" class="num">{{ kmLabel }}</text>
         </g>
-        <text v-if="region" :x="W - 16" :y="H - 16" text-anchor="end" font-size="13" fill="var(--color-pencil)" stroke="var(--color-surface)" stroke-width="4" paint-order="stroke">{{ t('map.region', { name: region }) }}</text>
-        <g transform="translate(682 40)" fill="none" stroke="var(--color-ink)" stroke-width="2" stroke-linejoin="round">
-          <path d="M0 -18 L8 10 L0 4 L-8 10 Z" fill="var(--color-ink)" />
-          <text x="0" y="28" text-anchor="middle" stroke="none" fill="var(--color-ink)" font-size="13" font-weight="700">{{ t('map.north') }}</text>
-        </g>
       </svg>
 
-      <ul class="panel self-start divide-y divide-line overflow-hidden">
+      <ul class="flex flex-col gap-3">
         <li v-for="p in points" :key="p.id">
-          <button type="button" class="panel-row w-full text-left transition-colors" :class="hovered === p.id ? 'bg-hover' : ''" @mouseenter="hovered = p.id" @mouseleave="hovered = ''" @focus="hovered = p.id" @blur="hovered = ''">
-            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full" :class="p.alarm ? 'bg-rose-500/[0.08] text-rose-600/90 dark:text-rose-400/90' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'">
-              <component :is="p.alarm ? TriangleAlert : CircleCheck" :size="18" aria-hidden="true" />
+          <button type="button" class="card block w-full px-4 py-3.5 text-left transition-colors" :class="[p.alarm ? '!border-rose-500/50' : '', hovered === p.id ? 'bg-hover' : '']" @mouseenter="hovered = p.id" @mouseleave="hovered = ''" @focus="hovered = p.id" @blur="hovered = ''">
+            <span class="flex items-start justify-between gap-3">
+              <span class="min-w-0"><span class="block truncate font-medium">{{ p.name }}</span><span class="num block text-xs text-pencil">{{ p.lat.toFixed(4) }}, {{ p.lon.toFixed(4) }}</span></span>
+              <span class="tag shrink-0" :class="p.alarm ? 'border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400' : 'tag-emerald'">{{ p.alarm ? t('map.over') : t('map.normal') }}</span>
             </span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium">{{ p.name }}</span>
-              <span class="num block text-xs text-pencil">{{ p.lat.toFixed(4) }}, {{ p.lon.toFixed(4) }}</span>
-            </span>
-            <span class="text-right">
-              <span class="num block text-lg font-semibold" :class="p.alarm ? 'text-rose-600/90 dark:text-rose-400/90' : ''">{{ p.value ?? '—' }} <span class="text-xs font-normal text-pencil">{{ p.unit }}</span></span>
-              <span class="pill" :class="p.alarm ? 'pill-stop' : 'pill-done'">{{ state(p) === 'alarm' ? t('map.alarm') : t('map.ok') }}</span>
-            </span>
+            <span class="num mt-6 block text-[32px] font-semibold leading-none" :class="p.alarm ? 'text-rose-600 dark:text-rose-400' : ''">{{ p.value ?? '—' }}<span class="ml-0.5 text-xs font-normal text-pencil">{{ p.unit }}</span></span>
           </button>
         </li>
       </ul>
     </div>
     <p v-if="missing > 0" class="mt-3 text-sm text-pencil">{{ t('map.missing', { n: missing }) }}</p>
-    <p v-if="shapes.length" class="mt-1 text-sm text-pencil">{{ t('map.source') }}</p>
   </template>
 </template>
 

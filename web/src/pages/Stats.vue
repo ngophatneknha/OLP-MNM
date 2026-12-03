@@ -8,7 +8,7 @@ Mọi con số tính từ hồ sơ và nhật ký bằng mã (metrics.js), mỗi
 <script setup>
 import { live } from '../live.js'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ArrowUpRight } from 'lucide-vue-next'
+import { Download } from 'lucide-vue-next'
 import { auth, gql, ROLE_LABEL } from '../lib.js'
 import { computeMetrics, formatHours } from '../metrics.js'
 import { computeMaturity, incompleteLogs, maturityLevel, nextStep, weeklyTrend } from '../maturity.js'
@@ -53,16 +53,23 @@ const stamp = () => new Date().toISOString().slice(0, 10)
 const trend = computed(() => (submissions.value && extra.value ? weeklyTrend({ submissions: submissions.value, apps: extra.value.apps }) : []))
 const SPACES = ['H', 'P', 'D', 'I']
 const maxHours = computed(() => Math.max(...(m.value?.steps.map((s) => s.avgHours) ?? [0]), 0.0001))
-const STATUS = [
-  { key: 'approved', bar: 'bg-emerald-500' },
-  { key: 'running', bar: 'bg-amber-500' },
-  { key: 'rejected', bar: 'bg-rose-500/80' },
-]
-const percent = (n) => (m.value.total ? Math.round((n / m.value.total) * 100) : 0)
+const SPACE_BAR = ['bg-emerald-500', 'bg-sky-500', 'bg-amber-500', 'bg-violet-500']
+const ROLE_BAR = { manager: 'bg-sky-500', director: 'bg-emerald-500', accountant: 'bg-amber-500' }
+// Nhanh nhất và chậm nhất trong các hồ sơ đã xong.
+const spread = computed(() => {
+  const hours = (submissions.value ?? []).filter((x) => x.finished_at).map((x) => (Date.parse(x.finished_at) - Date.parse(x.created_at)) / 36e5)
+  return hours.length ? { max: Math.max(...hours), min: Math.min(...hours) } : null
+})
 </script>
 
 <template>
-  <h1 class="page-title">{{ t('stats.title') }}</h1>
+  <div class="page-head">
+    <h1 class="page-title">{{ t('stats.title') }}</h1>
+    <div v-if="submissions" class="flex gap-2">
+      <button type="button" class="btn-outline h-8" @click="download(`dxlab-nhat-ky-${stamp()}.csv`, toCsv(submissions), 'text/csv;charset=utf-8')"><Download :size="14" :stroke-width="1.75" aria-hidden="true" />{{ t('log.csv') }}</button>
+      <button type="button" class="btn-outline h-8" @click="download(`dxlab-nhat-ky-${stamp()}.json`, toJson(submissions), 'application/json')"><Download :size="14" :stroke-width="1.75" aria-hidden="true" />{{ t('log.json') }}</button>
+    </div>
+  </div>
 
   <p v-if="!m" class="mt-8 text-pencil">{{ t('common.loading') }}</p>
   <div v-else-if="m.total === 0" class="panel mt-8 px-4 py-5 text-pencil">
@@ -72,19 +79,67 @@ const percent = (n) => (m.value.total ? Math.round((n / m.value.total) * 100) : 
   <div v-else class="mt-6 space-y-8">
     <section aria-labelledby="overview-title">
       <h2 id="overview-title" class="sr-only">{{ t('stats.overview') }}</h2>
-      <dl class="mt-3 grid gap-3 sm:grid-cols-3">
-        <div class="kpi"><dt class="flex items-center justify-between">{{ t('stats.received') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd>{{ m.total }}</dd></div>
-        <div class="kpi"><dt class="flex items-center justify-between">{{ t('stats.avgTime') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd>{{ m.finishedCount ? formatHours(m.avgDoneHours) : t('stats.none') }}</dd><dd class="!mt-0 !text-xs !font-normal !tracking-normal text-pencil">{{ t('stats.onFinished', { n: m.finishedCount }) }}</dd></div>
-        <div class="kpi"><dt class="flex items-center justify-between">{{ t('stats.approvedRate') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd>{{ m.approvedRate === null ? t('stats.none') : `${Math.round(m.approvedRate * 100)}%` }}</dd><dd class="!mt-0 !text-xs !font-normal !tracking-normal text-pencil">{{ t('stats.ofDecided') }}</dd></div>
+      <dl class="grid gap-4 sm:grid-cols-3">
+        <div class="kpi p-4">
+          <dt class="text-xs text-pencil">{{ t('stats.received') }}</dt><dd class="mt-1 text-[28px] font-semibold leading-tight tabular-nums">{{ m.total }}</dd>
+          <dd class="mt-2"><span class="tag tag-zinc">{{ t('stats.chipStatus', { a: m.status.approved, r: m.status.running, j: m.status.rejected }) }}</span></dd>
+        </div>
+        <div class="kpi p-4">
+          <dt class="text-xs text-pencil">{{ t('stats.avgTime') }}</dt><dd class="mt-1 text-[28px] font-semibold leading-tight tabular-nums">{{ m.finishedCount ? formatHours(m.avgDoneHours) : t('stats.none') }}</dd>
+          <dd v-if="spread" class="mt-2"><span class="tag tag-zinc">{{ t('stats.chipTime', { max: formatHours(spread.max), min: formatHours(spread.min) }) }}</span></dd>
+        </div>
+        <div class="kpi p-4">
+          <dt class="text-xs text-pencil">{{ t('stats.approvedRate') }}</dt><dd class="mt-1 text-[28px] font-semibold leading-tight tabular-nums">{{ m.approvedRate === null ? t('stats.none') : `${Math.round(m.approvedRate * 100)}%` }}</dd>
+          <dd class="mt-2"><span class="tag tag-zinc">{{ t('stats.chipDecided', { a: m.status.approved, j: m.status.rejected }) }}</span></dd>
+        </div>
       </dl>
 
-      <!-- Thanh phân loại: mỗi đoạn một trạng thái, có khe hở giữa các đoạn. -->
-      <div class="mt-5 flex h-2.5 gap-1" role="img" :aria-label="t('stats.statusAria', { a: m.status.approved, r: m.status.running, j: m.status.rejected })">
-        <div v-for="s in STATUS.filter((x) => m.status[x.key])" :key="s.key" class="rounded-full" :class="s.bar" :style="{ width: `${percent(m.status[s.key])}%` }" />
+      <div class="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div class="panel p-5">
+          <h2 class="text-sm font-semibold">{{ t('mat.short') }}</h2>
+          <p v-if="!maturity" class="mt-4 text-pencil">{{ t('stats.none') }}</p>
+          <p v-else-if="!maturity.enough" class="mt-4 text-pencil">{{ t('mat.need') }} {{ maturity.need }} {{ t('mat.have') }} {{ maturity.have }}.</p>
+          <div v-else class="mt-3 grid grid-cols-[1fr_auto] items-center gap-4">
+            <div>
+              <p class="num flex items-baseline gap-1.5"><span class="text-[40px] font-semibold leading-none tracking-tight">{{ maturity.overall ?? '–' }}</span><span class="text-xs text-pencil">/ 100</span></p>
+              <p class="mt-2"><span class="tag tag-amber">{{ t('mat.level.' + maturityLevel(maturity.overall)) }}</span></p>
+              <ul class="mt-4 space-y-2">
+                <li v-for="(space, i) in SPACES" :key="space" class="grid grid-cols-[14px_1fr_28px] items-center gap-2 text-[13px]">
+                  <span class="font-medium">{{ space }}</span>
+                  <span class="h-1.5 overflow-hidden rounded-full bg-hover"><span class="block h-full rounded-full" :class="SPACE_BAR[i]" :style="{ width: `${maturity.spaces[space].score ?? 0}%` }" /></span>
+                  <span class="num text-right">{{ maturity.spaces[space].score ?? 0 }}</span>
+                </li>
+              </ul>
+            </div>
+            <RadarChart compact class="!w-44" :scores="{ H: maturity.spaces.H.score, P: maturity.spaces.P.score, D: maturity.spaces.D.score, I: maturity.spaces.I.score }" />
+          </div>
+        </div>
+
+        <div class="panel p-5">
+          <h2 class="text-sm font-semibold">{{ t('stats.slowTitle') }}</h2>
+          <ul class="mt-3 space-y-3.5">
+            <li v-for="s in m.steps.slice(0, 5)" :key="s.process + s.step">
+              <div class="flex items-baseline justify-between gap-3"><span class="font-medium">{{ s.step }}</span><span class="num text-[13px]">{{ formatHours(s.avgHours) }}</span></div>
+              <p class="text-xs text-pencil">{{ s.process }}</p>
+              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-hover"><div class="h-full rounded-full" :class="ROLE_BAR[s.role] ?? 'bg-sky-500'" :style="{ width: `${(s.avgHours / maxHours) * 100}%` }" /></div>
+            </li>
+          </ul>
+        </div>
       </div>
-      <ul class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <li v-for="s in STATUS" :key="s.key" class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full" :class="s.bar" /> {{ t('stats.status.' + s.key) }}: <span class="num font-medium">{{ m.status[s.key] }}</span></li>
-      </ul>
+
+      <div class="panel mt-4">
+        <h2 class="px-5 pb-1 pt-4 text-sm font-semibold">{{ t('stats.byApp') }}</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-[12.5px] text-pencil"><tr><th class="px-5 py-2.5 font-normal">{{ t('stats.th.process') }}</th><th class="px-5 py-2.5 font-normal">{{ t('stats.th.total') }}</th><th class="px-5 py-2.5 font-normal">{{ t('stats.th.done') }}</th><th class="px-5 py-2.5 font-normal">{{ t('stats.th.running') }}</th><th class="px-5 py-2.5 font-normal">{{ t('stats.th.rejected') }}</th></tr></thead>
+          <tbody>
+            <tr v-for="a in m.apps" :key="a.name" class="h-11 border-t border-line">
+              <th scope="row" class="px-5 font-normal">{{ a.name }}</th>
+              <td class="num px-5 font-semibold">{{ a.total }}</td>
+              <td v-for="k in ['approved', 'running', 'rejected']" :key="k" class="num px-5" :class="a[k] ? '' : 'text-zinc-300 dark:text-zinc-600'">{{ a[k] }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section v-if="m.longestWaiting.length" aria-labelledby="stuck-title">
@@ -168,40 +223,5 @@ const percent = (n) => (m.value.total ? Math.round((n / m.value.total) * 100) : 
         <button type="button" class="btn-quiet" @click="download(`dxlab-nhat-ky-${stamp()}.json`, toJson(submissions), 'application/json')">{{ t('log.json') }}</button>
       </div>
     </section>
-
-    <section v-if="m.steps.length" aria-labelledby="slow-title">
-      <h2 id="slow-title" class="text-sm font-semibold">{{ t('stats.slowTitle') }}</h2>
-      <p v-if="m.bottleneck" class="mt-1 max-w-[65ch] text-pencil">
-        {{ t('stats.slowest', { step: m.bottleneck.step, process: m.bottleneck.process, time: formatHours(m.bottleneck.avgHours), role: ROLE_LABEL[m.bottleneck.role] }) }}
-      </p>
-      <ul class="panel mt-3">
-        <li v-for="s in m.steps" :key="s.process + s.step" class="panel-row">
-          <div class="min-w-[min(100%,14rem)] flex-1">
-            <div class="font-medium">{{ s.step }}</div>
-            <div class="text-xs text-pencil">{{ t('stats.turns', { process: s.process, role: ROLE_LABEL[s.role], n: s.count }) }}</div>
-          </div>
-          <div class="flex w-full items-center gap-3 sm:w-1/2">
-            <div class="h-2 flex-1 overflow-hidden rounded-full bg-hover"><div class="h-full rounded-full bg-sky-500" :style="{ width: `${(s.avgHours / maxHours) * 100}%` }" /></div>
-            <span class="num w-20 text-right text-sm">{{ formatHours(s.avgHours) }}</span>
-          </div>
-        </li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="apps-title">
-      <h2 id="apps-title" class="text-sm font-semibold">{{ t('stats.byApp') }}</h2>
-      <div class="panel mt-3 overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="text-pencil"><tr><th class="px-4 py-2 font-medium">{{ t('stats.th.process') }}</th><th class="px-4 py-2 text-right font-medium">{{ t('stats.th.total') }}</th><th class="px-4 py-2 text-right font-medium">{{ t('stats.th.done') }}</th><th class="px-4 py-2 text-right font-medium">{{ t('stats.th.running') }}</th><th class="px-4 py-2 text-right font-medium">{{ t('stats.th.rejected') }}</th></tr></thead>
-          <tbody>
-            <tr v-for="a in m.apps" :key="a.name" class="border-t border-line">
-              <th scope="row" class="px-4 py-2 font-medium">{{ a.name }}</th>
-              <td class="num px-4 py-2 text-right">{{ a.total }}</td><td class="num px-4 py-2 text-right">{{ a.approved }}</td>
-              <td class="num px-4 py-2 text-right">{{ a.running }}</td><td class="num px-4 py-2 text-right">{{ a.rejected }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </div>
+</div>
 </template>

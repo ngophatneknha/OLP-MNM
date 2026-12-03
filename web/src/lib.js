@@ -22,7 +22,7 @@ export const AUTONOMY = [
 /** Giá trị nhóm lưu trong cơ sở dữ liệu (dữ liệu, không phải chữ giao diện); tên hiển thị lấy qua t('cat.<giá trị>'). */
 export const CATEGORIES = ['Tài chính', 'Nhân sự', 'Mua sắm', 'Hành chính', 'Khác'] // i18n-ok: giá trị lưu trong cơ sở dữ liệu
 
-export const auth = reactive({ name: '', userId: '', role: 'staff', roles: [], orgName: '' })
+export const auth = reactive({ name: '', username: '', userId: '', role: 'staff', roles: [], orgName: '' })
 let keycloak
 let apiUrl
 
@@ -41,6 +41,7 @@ export async function login() {
   await keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256', checkLoginIframe: false })
   const token = keycloak.tokenParsed
   auth.name = token.name || token.preferred_username
+  auth.username = token.preferred_username
   auth.userId = token.sub
   auth.roles = Object.keys(ROLE_LABEL).filter((r) => token.realm_access?.roles.includes(r))
   // Mỗi tài khoản làm việc dưới vai trò chuyên trách của mình; ai cũng có thể gửi hồ sơ.
@@ -93,9 +94,10 @@ export function slug(text) {
   return /^[a-z]/.test(s) ? s : `x_${s}`.slice(0, 31)
 }
 
+const MONEY = ['đồng', ' đ'] // i18n-ok: đơn vị tiền suy ra từ nhãn ô
 export const formatValue = (field, value) =>
   value === undefined || value === null || value === '' ? '—'
-    : field.type === 'number' ? Number(value).toLocaleString(locale()) : field.type === 'date' ? formatDate(value) : String(value)
+    : field.type === 'number' ? Number(value).toLocaleString(locale()) + (field.label.includes(MONEY[0]) ? MONEY[1] : '') : field.type === 'date' ? formatDate(value) : String(value)
 
 export const formatTime = (iso) => formatDate(iso, true)
 

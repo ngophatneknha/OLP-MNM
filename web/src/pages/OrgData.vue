@@ -7,11 +7,13 @@ kiểm chứng kho lạnh và nhật ký kiểm toán bằng một nút, và xem
 -->
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
-import { Download, ShieldCheck } from 'lucide-vue-next'
+import { ChevronRight, Download, ShieldCheck } from 'lucide-vue-next'
+import CategoryIcon from '../components/CategoryIcon.vue'
 import { gql, getJson, downloadPath } from '../lib.js'
 import { appJson, download, toCsv, toJson } from '../exporter.js'
 import { t } from '../i18n.js'
 
+const CATEGORY = { 'Nhân sự': 'bg-emerald-500/15 text-emerald-600', 'Tài chính': 'bg-sky-500/15 text-sky-700', 'Mua sắm': 'bg-amber-500/15 text-amber-600' } // i18n-ok: khóa dữ liệu nhóm hồ sơ
 const apps = ref(null)
 const edges = ref([])
 const errors = reactive({ log: '', apps: '', verify: '', lineage: '' })
@@ -54,66 +56,60 @@ const verify = () => act('verify', 'verify', async () => {
 </script>
 
 <template>
-  <h1 class="page-title">{{ t('data.title') }}</h1>
+  <div class="page-head">
+    <h1 class="page-title">{{ t('data.title') }}</h1>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn-outline h-8" :disabled="!!busy" @click="exportLog('csv')"><Download :size="14" :stroke-width="1.75" aria-hidden="true" />{{ busy === 'csv' ? t('data.preparing') : t('log.csv') }}</button>
+      <button type="button" class="btn-outline h-8" :disabled="!!busy" @click="exportLog('json')"><Download :size="14" :stroke-width="1.75" aria-hidden="true" />{{ busy === 'json' ? t('data.preparing') : t('log.json') }}</button>
+      <button type="button" class="btn-outline h-8" :disabled="!!busy" @click="verify"><ShieldCheck :size="14" :stroke-width="1.75" aria-hidden="true" />{{ busy === 'verify' ? t('data.verifying') : t('data.verify') }}</button>
+    </div>
+  </div>
+  <p v-if="errors.log" class="mt-2 text-sm text-seal" role="alert">{{ errors.log }}</p>
+  <p v-if="errors.verify" class="mt-2 text-sm text-seal" role="alert">{{ errors.verify }}</p>
+  <div role="status" aria-live="polite">
+    <p v-if="check && !check.problems.length" class="mt-3 text-emerald-600 dark:text-emerald-400">✓ {{ t('data.verifyOk', { archives: check.archives, rows: check.rows }) }}</p>
+    <template v-else-if="check">
+      <p class="mt-3 text-rose-600/90 dark:text-rose-400/90">{{ t('data.verifyBad', { n: check.problems.length }) }}</p>
+      <ul class="mt-1 list-disc pl-5 text-sm text-rose-600/90 dark:text-rose-400/90">
+        <li v-for="p in check.problems" :key="p">{{ p }}</li>
+      </ul>
+    </template>
+  </div>
 
-  <div class="mt-6 space-y-8">
-    <section aria-labelledby="log-title">
-      <h2 id="log-title" class="text-sm font-semibold">{{ t('data.logTitle') }}</h2>
-      <div class="panel mt-3 flex flex-wrap gap-2 p-4">
-        <button type="button" class="btn-quiet" :disabled="!!busy" @click="exportLog('csv')"><Download :size="16" aria-hidden="true" /> {{ busy === 'csv' ? t('data.preparing') : t('log.csv') }}</button>
-        <button type="button" class="btn-quiet" :disabled="!!busy" @click="exportLog('json')"><Download :size="16" aria-hidden="true" /> {{ busy === 'json' ? t('data.preparing') : t('log.json') }}</button>
-      </div>
-      <p v-if="errors.log" class="mt-2 text-sm text-seal" role="alert">{{ errors.log }}</p>
-    </section>
-
-    <section aria-labelledby="apps-title">
-      <h2 id="apps-title" class="text-sm font-semibold">{{ t('data.appsTitle') }}</h2>
+  <div class="mt-5 grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_1.45fr]">
+    <section class="panel p-5">
+      <h2 class="text-sm font-semibold">{{ t('data.appsTitle') }}</h2>
       <p v-if="apps === null && !errors.apps" class="mt-3 text-sm text-pencil">{{ t('common.loading') }}</p>
-      <p v-else-if="apps?.length === 0" class="panel mt-3 px-4 py-5 text-sm text-pencil">{{ t('data.noApps') }}</p>
-      <ul v-else-if="apps" class="panel mt-3">
-        <li v-for="app in apps" :key="app.key" class="panel-row">
-          <div class="min-w-[min(100%,12rem)] flex-1">
-            <div class="font-medium">{{ app.name }}</div>
-            <div class="text-xs text-pencil">{{ t('proc.version', { v: app.versions[0]?.version ?? 1 }) }}</div>
+      <p v-else-if="apps?.length === 0" class="mt-3 text-sm text-pencil">{{ t('data.noApps') }}</p>
+      <ul v-else-if="apps" class="mt-2">
+        <li v-for="(app, i) in apps" :key="app.key" class="flex items-center gap-3 py-2" :class="i ? 'border-t border-line' : ''">
+          <span class="grid size-8 shrink-0 place-items-center rounded-lg" :class="CATEGORY[app.category] ?? 'bg-zinc-500/15 text-zinc-500'"><CategoryIcon :category="app.category" class="!text-current" /></span>
+          <div class="min-w-0 flex-1 leading-tight">
+            <div class="truncate font-medium">{{ app.name }}</div>
+            <div class="text-xs text-pencil">{{ t('proc.versionLong', { v: app.versions[0]?.version ?? 1 }) }}</div>
           </div>
-          <button type="button" class="btn-quiet" :disabled="!!busy" :aria-label="t('data.getAs', { name: app.name, format: 'BPMN 2.0' })" @click="exportBpmn(app)">BPMN 2.0</button>
-          <button type="button" class="btn-quiet" :aria-label="t('data.getAs', { name: app.name, format: 'JSON' })" @click="exportApp(app)">JSON</button>
+          <button type="button" class="btn-outline h-7" :disabled="!!busy" :aria-label="t('data.getAs', { name: app.name, format: 'BPMN 2.0' })" @click="exportBpmn(app)">BPMN 2.0</button>
+          <button type="button" class="btn-outline h-7" :aria-label="t('data.getAs', { name: app.name, format: 'JSON' })" @click="exportApp(app)">JSON</button>
         </li>
       </ul>
       <p v-if="errors.apps" class="mt-2 text-sm text-seal" role="alert">{{ errors.apps }}</p>
     </section>
 
-    <section aria-labelledby="verify-title">
-      <h2 id="verify-title" class="text-sm font-semibold">{{ t('data.verifyTitle') }}</h2>
-      <button type="button" class="btn-primary mt-3" :disabled="!!busy" @click="verify"><ShieldCheck :size="16" aria-hidden="true" /> {{ busy === 'verify' ? t('data.verifying') : t('data.verify') }}</button>
-      <div role="status" aria-live="polite">
-        <p v-if="check && !check.problems.length" class="mt-3 text-emerald-600 dark:text-emerald-400">✓ {{ t('data.verifyOk', { archives: check.archives, rows: check.rows }) }}</p>
-        <template v-else-if="check">
-          <p class="mt-3 text-rose-600/90 dark:text-rose-400/90">{{ t('data.verifyBad', { n: check.problems.length }) }}</p>
-          <ul class="mt-1 list-disc pl-5 text-sm text-rose-600/90 dark:text-rose-400/90">
-            <li v-for="p in check.problems" :key="p">{{ p }}</li>
-          </ul>
-        </template>
-      </div>
-      <p v-if="errors.verify" class="mt-2 text-sm text-seal" role="alert">{{ errors.verify }}</p>
-    </section>
-
-    <section aria-labelledby="lineage-title">
-      <h2 id="lineage-title" class="text-sm font-semibold">{{ t('data.lineageTitle') }}</h2>
-      <div v-if="edges.length" class="panel mt-3 overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="text-xs text-pencil">
-            <tr><th class="px-4 py-2.5 font-medium">{{ t('data.from') }}</th><th class="px-4 py-2.5 font-medium">{{ t('data.to') }}</th><th class="px-4 py-2.5 font-medium">{{ t('data.via') }}</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="e in edges" :key="`${e.from}>${e.to}`" class="border-t border-line">
-              <td class="px-4 py-2 font-mono">{{ e.from }}</td>
-              <td class="px-4 py-2 font-mono">{{ e.to }}</td>
-              <td class="px-4 py-2 text-pencil">{{ e.via }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <section class="panel p-5">
+      <h2 class="text-sm font-semibold">{{ t('data.lineageTitle') }}</h2>
+      <table v-if="edges.length" class="mt-2 w-full text-left text-sm">
+        <thead class="text-[12.5px] text-pencil">
+          <tr><th class="py-2 font-normal">{{ t('data.from') }}</th><th class="w-6" /><th class="py-2 font-normal">{{ t('data.to') }}</th><th class="py-2 text-right font-normal">{{ t('data.via') }}</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="e in edges" :key="`${e.from}>${e.to}`" class="h-11 border-t border-line">
+            <td class="pr-2 font-medium">{{ e.from }}</td>
+            <td class="text-pencil"><ChevronRight :size="14" aria-hidden="true" /></td>
+            <td class="pr-2 text-pencil">{{ e.to }}</td>
+            <td class="text-right"><span class="tag tag-emerald">{{ e.via }}</span></td>
+          </tr>
+        </tbody>
+      </table>
       <p v-if="errors.lineage" class="mt-2 text-sm text-seal" role="alert">{{ errors.lineage }}</p>
     </section>
   </div>

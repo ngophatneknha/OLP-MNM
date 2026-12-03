@@ -19,7 +19,13 @@ const ROLES = ['staff', 'manager', 'accountant', 'director']
 const dialog = ref(null)
 const addDialog = ref(null)
 const query = ref('')
-const shown = computed(() => (users.value ?? []).filter((u) => `${u.name} ${u.username}`.toLowerCase().includes(query.value.trim().toLowerCase())))
+const chip = ref('all')
+const CHIPS = [{ key: 'all' }, { key: 'manage', roles: ['manager', 'director'] }, { key: 'accountant', roles: ['accountant'] }, { key: 'staff', roles: ['staff'] }]
+const ROLE_TAG = { staff: 'tag-zinc', manager: 'tag-sky', accountant: 'tag-amber', director: 'tag-emerald' }
+const shown = computed(() => (users.value ?? []).filter((u) => {
+  const roles = CHIPS.find((c) => c.key === chip.value).roles
+  return (!roles || roles.includes(u.role)) && `${u.name} ${u.username}`.toLowerCase().includes(query.value.trim().toLowerCase())
+}))
 const target = ref(null)
 const typed = ref('')
 const lockError = ref('')
@@ -71,24 +77,50 @@ async function lock() {
     <button type="button" class="btn-cta" @click="addDialog.showModal()"><Plus :size="14" :stroke-width="2" aria-hidden="true" />{{ t('org.add') }}</button>
   </div>
 
-  <div class="toolbar justify-end">
-    <label class="relative">
+  <div class="mt-5 flex flex-wrap items-center gap-2">
+    <button
+v-for="c in CHIPS" :key="c.key" type="button" class="h-8 rounded-lg px-3 text-[13px] font-medium transition-colors"
+      :class="chip === c.key ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'text-pencil hover:text-ink'" @click="chip = c.key">
+{{ t(`org.chip.${c.key}`) }}{{ c.key === 'all' ? ` (${(users ?? []).length})` : '' }}
+</button>
+    <label class="relative ml-auto">
       <Search :size="14" :stroke-width="1.75" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-pencil" aria-hidden="true" />
-      <input v-model="query" type="search" class="search" :placeholder="t('home.search')" :aria-label="t('home.search')">
+      <input v-model="query" type="search" class="search" :placeholder="t('board.search')" :aria-label="t('board.search')">
     </label>
   </div>
 
   <p v-if="users === null" class="mt-6 text-pencil">{{ t('common.loading') }}</p>
-  <ul v-else class="mt-4 flex flex-col gap-2.5">
-    <li v-for="u in shown" :key="u.id" class="card flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3">
-      <span class="avatar" aria-hidden="true">{{ initials(u.name) }}</span>
-      <span class="min-w-0 flex-1 leading-tight"><span class="block truncate text-sm font-medium">{{ u.name }}</span><span class="num block truncate text-xs text-pencil">{{ u.username }}</span></span>
-      <span class="w-28 text-sm text-pencil">{{ ROLE_LABEL[u.role] }}</span>
-      <span v-if="u.id === auth.userId" class="text-xs text-pencil">{{ t('org.you') }}</span>
-      <button v-if="u.enabled" class="btn-outline" @click="askLock(u)">{{ t('org.disable') }}</button>
-      <button v-else class="btn-outline" @click="enable(u)">{{ t('org.enable') }}</button>
-    </li>
-  </ul>
+  <div v-else class="panel mt-4 overflow-x-auto">
+    <table class="w-full border-collapse text-sm">
+      <thead>
+        <tr class="text-left text-[12.5px] text-pencil">
+          <th class="px-5 py-2.5 font-normal">{{ t('org.col.member') }}</th>
+          <th class="px-4 py-2.5 font-normal">{{ t('org.col.role') }}</th>
+          <th class="px-4 py-2.5 font-normal">{{ t('org.col.scope') }}</th>
+          <th class="px-4 py-2.5 font-normal">{{ t('org.col.status') }}</th>
+          <th class="px-5 py-2.5 text-right font-normal">{{ t('org.col.action') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="u in shown" :key="u.id" class="h-14 border-t border-line">
+          <td class="px-5">
+            <span class="flex items-center gap-2.5">
+              <span class="avatar" aria-hidden="true">{{ initials(u.name) }}</span>
+              <span class="leading-tight"><span class="block font-medium">{{ u.name }}</span><span class="num block text-xs text-pencil">@{{ u.username }}</span></span>
+            </span>
+          </td>
+          <td class="px-4"><span class="tag" :class="ROLE_TAG[u.role]">{{ ROLE_LABEL[u.role] }}</span></td>
+          <td class="px-4 text-pencil">{{ t(`org.scope.${u.role}`) }}</td>
+          <td class="px-4 whitespace-nowrap"><span class="inline-flex items-center gap-1.5 font-medium" :class="u.enabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600/90 dark:text-rose-400/90'"><span class="size-1.5 rounded-full bg-current" aria-hidden="true" />{{ t(u.enabled ? 'org.on' : 'org.off') }}</span></td>
+          <td class="px-5 text-right whitespace-nowrap">
+            <span v-if="u.id === auth.userId" class="mr-2 text-pencil">{{ t('org.you') }}</span>
+            <button v-if="u.enabled" class="btn-outline" @click="askLock(u)">{{ t('org.disable') }}</button>
+            <button v-else class="btn-outline" @click="enable(u)">{{ t('org.enable') }}</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
   <dialog ref="addDialog" class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl bg-surface p-0 text-ink">
     <form class="grid gap-3 p-5 sm:grid-cols-2" @submit.prevent="add">

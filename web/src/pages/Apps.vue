@@ -5,13 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 Gửi hồ sơ: chọn loại hồ sơ, điền form (dựng hoàn toàn từ quy trình), thấy trước ai sẽ ký.
 -->
 <script setup>
-import { t } from '../i18n.js'
+import { t, i18n } from '../i18n.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ChevronRight, Paperclip, PenLine, Send, X } from 'lucide-vue-next'
-import { auth, gql, routeText, toast, uploadFile, formatSize, fillFromFile } from '../lib.js'
-import SignatureRow from '../components/SignatureRow.vue'
-import ProcessFlow from '../components/ProcessFlow.vue'
+import { ArrowLeft, ChevronRight, Paperclip, PenLine, Search, Send, X } from 'lucide-vue-next'
+import { auth, gql, toast, uploadFile, formatSize, fillFromFile } from '../lib.js'
+import ChainList from '../components/ChainList.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
 
 const route = useRoute()
@@ -41,9 +40,25 @@ async function readWithAi(file) {
 const pick = (event) => { files.value.push(...event.target.files); event.target.value = '' }
 
 onMounted(async () => {
-  apps.value = (await gql('{ app(where: {status: {_eq: "published"}}, order_by: {name: asc}) { key name description category spec } }')).app
+  const data = await gql('{ app(where: {status: {_eq: "published"}}, order_by: {name: asc}) { key name description category spec } submission(where: {finished_at: {_is_null: false}}, limit: 500) { app_key created_at finished_at } }')
+  done.value = data.submission
+  apps.value = data.app
 })
 
+const query = ref('')
+const listed = computed(() => (apps.value ?? []).filter((a) => a.name.toLowerCase().includes(query.value.trim().toLowerCase())))
+const CATEGORY = {
+  'Nhân sự': { tag: 'tag-emerald', tile: 'bg-emerald-500/15 text-emerald-600' }, // i18n-ok: khóa dữ liệu nhóm hồ sơ
+  'Tài chính': { tag: 'tag-sky', tile: 'bg-sky-500/15 text-sky-700' }, // i18n-ok: khóa dữ liệu nhóm hồ sơ
+  'Mua sắm': { tag: 'tag-amber', tile: 'bg-amber-500/15 text-amber-600' }, // i18n-ok: khóa dữ liệu nhóm hồ sơ
+}
+const dot = (st, i) => (st.when ? 'bg-emerald-200' : st.type === 'task' ? 'bg-amber-500' : ['bg-sky-500', 'bg-emerald-500'][i % 2])
+// Thời gian xử lý trung bình của từng quy trình, tính từ các hồ sơ đã xong.
+const done = ref([])
+const avg = (key) => {
+  const hours = done.value.filter((x) => x.app_key === key).map((x) => (Date.parse(x.finished_at) - Date.parse(x.created_at)) / 36e5)
+  return hours.length ? (hours.reduce((a, b) => a + b, 0) / hours.length).toLocaleString(i18n.lang === 'en' ? 'en-GB' : 'vi-VN', { maximumFractionDigits: 1 }) : '—'
+}
 const peekKey = ref('')
 const peek = computed(() => (apps.value ?? []).find((a) => a.key === peekKey.value) ?? apps.value?.[0])
 const selected = computed(() => apps.value?.find((a) => a.key === route.params.key))
@@ -94,7 +109,13 @@ async function submit() {
 
 <template>
   <template v-if="!route.params.key">
-    <h1 class="page-title">{{ t('apps.title') }}</h1>
+    <div class="page-head">
+      <h1 class="page-title">{{ t('apps.title') }}</h1>
+      <label class="relative">
+        <Search :size="14" :stroke-width="1.75" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-pencil" aria-hidden="true" />
+        <input v-model="query" type="search" class="search" :placeholder="t('board.search')" :aria-label="t('board.search')">
+      </label>
+    </div>
 
     <p v-if="apps === null" class="mt-8 text-pencil">{{ t('common.loading') }}</p>
     <div v-else-if="apps.length === 0" class="panel mt-8 px-4 py-5 text-pencil">
@@ -102,24 +123,31 @@ async function submit() {
       <template v-if="auth.role === 'manager'"><RouterLink to="/soan" class="font-medium text-pen hover:underline">{{ t('home.firstProcess') }}</RouterLink>.</template>
       <template v-else>{{ t('home.askManager') }}</template>
     </div>
-    <div v-else class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1fr_340px]">
-      <ul class="flex flex-col gap-2.5">
-        <li v-for="app in apps" :key="app.key">
-          <RouterLink :to="`/gui/${app.key}`" class="card flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 transition-colors hover:border-edge" :class="peek?.key === app.key ? 'border-edge' : ''" @mouseenter="peekKey = app.key" @focus="peekKey = app.key">
-            <CategoryIcon :category="app.category" />
-            <div class="min-w-[min(100%,12rem)] flex-1 leading-tight">
-              <div class="text-sm font-medium tracking-[-0.01em]">{{ app.name }}</div>
-              <div class="text-xs text-pencil">{{ app.description || t('apps.routeDefault', { route: routeText(app.spec) }) }}</div>
+    <div v-else class="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_340px]">
+      <ul class="grid grid-cols-1 content-start gap-4 md:grid-cols-2">
+        <li v-for="app in listed" :key="app.key">
+          <RouterLink
+:to="`/gui/${app.key}`" class="card block px-4 pb-3.5 pt-4 transition-colors hover:border-edge" :class="peek?.key === app.key ? '!border-emerald-500/60' : ''"
+            @mouseenter="peekKey = app.key" @focus="peekKey = app.key">
+            <div class="flex items-center gap-3">
+              <span class="grid size-[34px] shrink-0 place-items-center rounded-[9px]" :class="CATEGORY[app.category]?.tile ?? 'bg-zinc-500/15 text-zinc-500'"><CategoryIcon :category="app.category" class="!text-current" /></span>
+              <b class="font-medium">{{ app.name }}</b>
+              <ChevronRight :size="16" class="ml-auto text-pencil" aria-hidden="true" />
             </div>
-            <span v-if="app.category" class="pill pill-plain">{{ app.category }}</span>
-            <ChevronRight :size="16" class="hidden text-pencil sm:block" aria-hidden="true" />
+            <div class="mt-3.5 flex items-center gap-2 text-xs text-pencil">
+              <span v-if="app.category" class="tag !h-5" :class="CATEGORY[app.category]?.tag ?? 'tag-zinc'">{{ app.category }}</span>
+              <span>• {{ avg(app.key) === '—' ? t('apps.avgNone') : t('apps.avg', { h: avg(app.key) }) }} • {{ t('apps.stepsN', { n: app.spec.steps.length }) }}</span>
+              <span class="ml-auto flex items-center gap-[3px]">
+                <template v-for="(st, i) in app.spec.steps" :key="st.key"><span v-if="i" class="h-px w-2 bg-edge" aria-hidden="true" /><span class="size-1.5 rounded-full" :class="dot(st, i)" aria-hidden="true" /></template>
+              </span>
+            </div>
           </RouterLink>
         </li>
       </ul>
-      <aside v-if="peek" class="panel hidden self-start p-5 xl:block">
-        <h2 class="text-sm font-semibold">{{ peek.name }}</h2>
-        <div class="mt-3"><ProcessFlow :spec="peek.spec" /></div>
-        <div class="mt-3"><SignatureRow :spec="peek.spec" /></div>
+      <aside v-if="peek" class="panel p-5 xl:sticky xl:top-20">
+        <h2 class="text-sm font-semibold">{{ t('apps.preview') }}</h2>
+        <p class="mt-3 flex items-center gap-2"><span class="font-medium">{{ peek.name }}</span><span v-if="peek.category" class="tag" :class="CATEGORY[peek.category]?.tag ?? 'tag-zinc'">{{ peek.category }}</span></p>
+        <div class="mt-4"><ChainList :spec="peek.spec" numbered /></div>
       </aside>
     </div>
   </template>
@@ -158,9 +186,8 @@ async function submit() {
             <p v-if="aiFilled[field.key]" class="mt-1 inline-flex items-center gap-1 text-xs text-pen"><PenLine :size="12" aria-hidden="true" /> {{ t('apps.aiCheck') }}</p>
             <p v-if="errors[field.key]" :id="`e-${field.key}`" class="mt-1 text-sm text-seal">{{ errors[field.key] }}</p>
           </div>
-        </div>
 
-        <div class="panel mt-4 p-5">
+          <div>
           <div class="label">{{ t('apps.files') }} </div>
           <ul v-if="files.length" class="mb-3 space-y-1 text-sm">
             <li v-for="(file, i) in files" :key="i" class="flex items-center gap-2">
@@ -170,16 +197,19 @@ async function submit() {
               <button type="button" class="btn-icon !h-7 !w-7" :aria-label="t('apps.removeFile', { name: file.name })" @click="files.splice(i, 1)"><X :size="14" aria-hidden="true" /></button>
             </li>
           </ul>
-          <label class="btn-quiet cursor-pointer"><Paperclip :size="16" aria-hidden="true" /> {{ t('apps.chooseFile') }}<input type="file" multiple class="sr-only" @change="pick" /></label>
-        </div>
+          <label class="input flex cursor-pointer items-center gap-2 text-pencil"><Paperclip :size="16" aria-hidden="true" /> {{ t('apps.chooseFile') }}<input type="file" multiple class="sr-only" @change="pick" /></label>
+          </div>
 
-        <button class="btn-primary mt-6" :disabled="sending"><Send :size="16" aria-hidden="true" /> {{ sending ? t('apps.sending') : t('apps.send') }}</button>
-        <p v-if="sendError" class="mt-2 text-sm text-rose-600/90 dark:text-rose-400/90" role="alert">{{ sendError }}</p>
+          <div>
+          <button class="btn-cta" :disabled="sending"><Send :size="14" aria-hidden="true" /> {{ sending ? t('apps.sending') : t('apps.send') }}</button>
+          <p v-if="sendError" class="mt-2 text-sm text-rose-600/90 dark:text-rose-400/90" role="alert">{{ sendError }}</p>
+          </div>
+        </div>
         </div>
 
         <aside class="panel p-5 xl:sticky xl:top-20">
-          <h2 class="text-sm font-semibold">{{ t('apps.signers') }}</h2>
-          <div class="mt-3"><SignatureRow :spec="selected.spec" /></div>
+          <h2 class="text-sm font-semibold">{{ t('chain.title') }}</h2>
+          <div class="mt-3"><ChainList :spec="selected.spec" start /></div>
         </aside>
       </form>
     </template>
