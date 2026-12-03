@@ -35,6 +35,8 @@ const items = [
 const PHONE = ['/', '/gui', '/bang', '/ca-nhan']
 const ORDER = ['max-md:order-1', 'max-md:order-2', 'max-md:order-3', 'max-md:order-4'] // viết đủ tên lớp để Tailwind sinh ra
 const phoneClass = (to) => (PHONE.includes(to) ? ORDER[PHONE.indexOf(to)] : 'max-md:hidden')
+const groups = ['H', 'P', 'D', 'I'].map((space) => ({ space, items: items.filter((item) => item.space === space) })).filter((g) => g.items.length)
+const DOT = { H: 'bg-emerald-500', P: 'bg-sky-500', D: 'bg-amber-500', I: 'bg-violet-500' } // viết đủ tên lớp để Tailwind sinh ra
 const moreItems = items.filter((item) => !PHONE.includes(item.to))
 const more = ref(false)
 const menu = ref(false)
@@ -72,20 +74,25 @@ onUnmounted(() => document.removeEventListener('click', away))
         <span v-if="!closed" class="font-semibold tracking-tight">DX-OS</span>
       </div>
 
-      <nav class="flex md:flex-col md:gap-0.5 md:px-2 md:pb-3" :aria-label="t('nav.main')">
-        <template v-for="(item, i) in items" :key="item.to">
-          <div v-if="(!i || items[i - 1].space !== item.space) && !closed" class="hidden px-2.5 pb-1 pt-4 text-xs font-medium text-pencil md:block">{{ item.space }} · {{ t(`space.${item.space}`) }}</div>
-          <div v-else-if="!i || items[i - 1].space !== item.space" class="mx-2 mt-3 hidden border-t border-line pb-1 md:block" aria-hidden="true" />
-          <RouterLink
-            :to="item.to"
-            class="group relative flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[0.6875rem] font-medium text-pencil transition-colors md:h-[34px] md:flex-none md:flex-row md:gap-2.5 md:rounded-lg md:px-2.5 md:py-0 md:text-sm md:font-normal md:hover:bg-hover md:hover:text-ink"
-            :class="[phoneClass(item.to), closed ? 'md:justify-center' : '', { '!text-pen md:bg-selected md:font-medium md:!text-ink': active(item.to, $route.path) }]"
-          >
-            <span v-if="active(item.to, $route.path)" class="absolute left-0 top-2 bottom-2 hidden w-[3px] rounded-full bg-zinc-900 md:block dark:bg-white" aria-hidden="true" />
-            <component :is="item.icon" :size="16" :stroke-width="1.75" class="shrink-0 max-md:h-5 max-md:w-5" aria-hidden="true" />
-            <span class="max-w-full truncate md:max-w-none md:flex-1" :class="{ 'md:sr-only': closed }">{{ t(item.label) }}</span>
-          </RouterLink>
-        </template>
+      <nav class="flex md:flex-col md:px-2 md:pb-3" :aria-label="t('nav.main')">
+        <!-- Cây H-P-D-I luôn mở: tiêu đề trụ có chấm màu, các trang con nối nhau bằng một đường kẻ dọc. Điện thoại: `contents` để các mục vẫn nằm trong một hàng. -->
+        <div v-for="group in groups" :key="group.space" class="contents md:block" :class="closed ? 'md:mt-3 md:border-t md:border-line md:pt-2 md:first:mt-0 md:first:border-0 md:first:pt-0' : 'md:pt-3'">
+          <div v-if="!closed" class="hidden items-center gap-2 px-2.5 pb-1 text-xs font-semibold text-zinc-800 md:flex dark:text-zinc-200">
+            <span class="size-2 rounded-[2px]" :class="DOT[group.space]" aria-hidden="true" />{{ group.space }} · {{ t(`space.${group.space}`) }}
+          </div>
+          <div class="contents md:flex md:flex-col md:space-y-0.5" :class="closed ? '' : 'md:ml-3 md:border-l md:border-zinc-200/90 md:pl-3 dark:md:border-white/[0.08]'">
+            <RouterLink
+              v-for="item in group.items" :key="item.to"
+              :to="item.to"
+              class="group relative flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[0.6875rem] font-medium text-pencil transition-colors md:flex-none md:flex-row md:gap-2.5 md:rounded-md md:px-2.5 md:py-1.5 md:text-[13px] md:font-normal md:hover:bg-hover md:hover:text-ink"
+              :class="[phoneClass(item.to), closed ? 'md:justify-center' : '', { '!text-pen md:bg-emerald-500/[0.10] md:font-medium md:!text-zinc-950 md:dark:bg-white/[0.09] md:dark:!text-white': active(item.to, $route.path) }]"
+            >
+              <span v-if="active(item.to, $route.path)" class="absolute left-0 top-1 bottom-1 hidden w-[3px] rounded-r-full bg-emerald-600 md:block dark:bg-emerald-400" aria-hidden="true" />
+              <component :is="item.icon" :size="16" :stroke-width="1.75" class="shrink-0 max-md:h-5 max-md:w-5" aria-hidden="true" />
+              <span class="max-w-full truncate md:max-w-none md:flex-1" :class="{ 'md:sr-only': closed }">{{ t(item.label) }}</span>
+            </RouterLink>
+          </div>
+        </div>
         <button
           type="button"
           class="flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[0.6875rem] font-medium text-pencil max-md:order-5 md:hidden"
