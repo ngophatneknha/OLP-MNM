@@ -81,7 +81,7 @@ onUnmounted(() => document.removeEventListener('click', away))
             class="group relative flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[0.6875rem] font-medium text-pencil transition-colors md:h-[34px] md:flex-none md:flex-row md:gap-2.5 md:rounded-lg md:px-2.5 md:py-0 md:text-sm md:font-normal md:hover:bg-hover md:hover:text-ink"
             :class="[phoneClass(item.to), closed ? 'md:justify-center' : '', { '!text-pen md:bg-selected md:font-medium md:!text-ink': active(item.to, $route.path) }]"
           >
-            <span v-if="active(item.to, $route.path)" class="absolute left-0 top-2 bottom-2 hidden w-0.5 rounded-full bg-emerald-500 md:block" aria-hidden="true" />
+            <span v-if="active(item.to, $route.path)" class="absolute left-0 top-2 bottom-2 hidden w-[3px] rounded-full bg-zinc-900 md:block dark:bg-white" aria-hidden="true" />
             <component :is="item.icon" :size="16" :stroke-width="1.75" class="shrink-0 max-md:h-5 max-md:w-5" aria-hidden="true" />
             <span class="max-w-full truncate md:max-w-none md:flex-1" :class="{ 'md:sr-only': closed }">{{ t(item.label) }}</span>
           </RouterLink>
