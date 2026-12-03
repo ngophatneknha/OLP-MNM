@@ -8,7 +8,7 @@ Không dùng nền bản đồ từ bên ngoài (chính sách CSP chỉ cho ản
 -->
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { TriangleAlert, CircleCheck } from 'lucide-vue-next'
+import { ArrowUpRight, TriangleAlert, CircleCheck } from 'lucide-vue-next'
 import { getJson } from '../lib.js'
 import { live } from '../live.js'
 import { toPoints, projectEqual, shapePaths, regionAt } from '../geo.js'
@@ -62,15 +62,15 @@ const state = (p) => (p.alarm ? 'alarm' : 'ok')
   <p v-if="entities === null" class="mt-6 text-pencil">{{ t('common.loading') }}</p>
   <p v-else-if="!points.length" class="panel mt-6 px-4 py-5 text-pencil">{{ t('map.empty') }}</p>
   <template v-else>
-    <dl class="mt-6 grid grid-cols-3 gap-3 sm:max-w-md">
-      <div class="panel px-4 py-3"><dt class="text-xs text-pencil">{{ t('map.sensors') }}</dt><dd class="num text-2xl font-semibold">{{ points.length }}</dd></div>
-      <div class="panel px-4 py-3"><dt class="text-xs text-pencil">{{ t('map.ok') }}</dt><dd class="num text-2xl font-semibold text-done">{{ points.length - alarms }}</dd></div>
-      <div class="panel px-4 py-3"><dt class="text-xs text-pencil">{{ t('map.alarm') }}</dt><dd class="num text-2xl font-semibold" :class="alarms ? 'text-seal' : ''">{{ alarms }}</dd></div>
+    <dl class="mt-5 grid grid-cols-3 gap-3.5 lg:max-w-2xl">
+      <div class="panel p-4"><dt class="flex items-center justify-between text-xs text-pencil">{{ t('map.sensors') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd class="num mt-2 text-2xl font-semibold">{{ points.length }}</dd></div>
+      <div class="panel p-4"><dt class="flex items-center justify-between text-xs text-pencil">{{ t('map.ok') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd class="num mt-2 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{{ points.length - alarms }}</dd></div>
+      <div class="panel p-4"><dt class="flex items-center justify-between text-xs text-pencil">{{ t('map.alarm') }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></dt><dd class="num mt-2 text-2xl font-semibold" :class="alarms ? 'text-rose-600/90 dark:text-rose-400/90' : ''">{{ alarms }}</dd></div>
     </dl>
 
     <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <svg :viewBox="`0 0 ${W} ${H}`" class="h-auto w-full rounded-xl border border-line bg-pen-wash/60" role="img" :aria-label="t('map.aria', { n: points.length, a: alarms })">
-        <g fill="var(--color-surface)" stroke="var(--color-pencil)" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="round">
+      <svg :viewBox="`0 0 ${W} ${H}`" class="h-auto w-full panel bg-surface" role="img" :aria-label="t('map.aria', { n: points.length, a: alarms })">
+        <g fill="var(--color-ground)" stroke="var(--color-pencil)" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="round">
           <path v-for="s in shapes" :key="s.code" :d="s.d"><title>{{ s.name }}</title></path>
         </g>
         <g stroke="var(--color-line)" stroke-width="1" stroke-opacity="0.6">
@@ -78,9 +78,9 @@ const state = (p) => (p.alarm ? 'alarm' : 'ok')
           <line v-for="y in hLines" :key="'h' + y" x1="0" :x2="W" :y1="y" :y2="y" />
         </g>
         <g v-for="p in points" :key="p.id" class="cursor-pointer" @mouseenter="hovered = p.id" @mouseleave="hovered = ''">
-          <circle :cx="p.x" :cy="p.y" :r="hovered === p.id ? 30 : 22" :fill="p.alarm ? 'var(--color-seal)' : 'var(--color-pen)'" fill-opacity="0.14" :class="p.alarm ? 'halo' : ''" />
+          <circle :cx="p.x" :cy="p.y" :r="hovered === p.id ? 30 : 22" :fill="p.alarm ? 'var(--color-seal)' : '#10b981'" fill-opacity="0.14" :class="p.alarm ? 'halo' : ''" />
           <polygon v-if="p.alarm" :points="tri(p)" fill="var(--color-seal)" stroke="var(--color-surface)" stroke-width="2.5" stroke-linejoin="round" />
-          <circle v-else :cx="p.x" :cy="p.y" r="8" fill="var(--color-pen)" stroke="var(--color-surface)" stroke-width="2.5" />
+          <circle v-else :cx="p.x" :cy="p.y" r="8" fill="#10b981" stroke="var(--color-surface)" stroke-width="2.5" />
           <text :x="p.x + 18" :y="p.y + 5" font-size="14" font-weight="600" fill="var(--color-ink)" stroke="var(--color-surface)" stroke-width="4" paint-order="stroke">{{ p.name }}</text>
         </g>
         <g transform="translate(24 428)" font-size="12" fill="var(--color-ink)">
@@ -94,10 +94,10 @@ const state = (p) => (p.alarm ? 'alarm' : 'ok')
         </g>
       </svg>
 
-      <ul class="panel self-start">
+      <ul class="panel self-start divide-y divide-line overflow-hidden">
         <li v-for="p in points" :key="p.id">
-          <button type="button" class="panel-row w-full text-left transition-colors" :class="hovered === p.id ? 'bg-pen-wash/70' : ''" @mouseenter="hovered = p.id" @mouseleave="hovered = ''" @focus="hovered = p.id" @blur="hovered = ''">
-            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full" :class="p.alarm ? 'bg-seal-wash text-seal' : 'bg-done-wash text-done'">
+          <button type="button" class="panel-row w-full text-left transition-colors" :class="hovered === p.id ? 'bg-hover' : ''" @mouseenter="hovered = p.id" @mouseleave="hovered = ''" @focus="hovered = p.id" @blur="hovered = ''">
+            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full" :class="p.alarm ? 'bg-rose-500/[0.08] text-rose-600/90 dark:text-rose-400/90' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'">
               <component :is="p.alarm ? TriangleAlert : CircleCheck" :size="18" aria-hidden="true" />
             </span>
             <span class="min-w-0 flex-1">
@@ -105,15 +105,15 @@ const state = (p) => (p.alarm ? 'alarm' : 'ok')
               <span class="num block text-xs text-pencil">{{ p.lat.toFixed(4) }}, {{ p.lon.toFixed(4) }}</span>
             </span>
             <span class="text-right">
-              <span class="num block text-lg font-semibold" :class="p.alarm ? 'text-seal' : ''">{{ p.value ?? '—' }} <span class="text-xs font-normal text-pencil">{{ p.unit }}</span></span>
+              <span class="num block text-lg font-semibold" :class="p.alarm ? 'text-rose-600/90 dark:text-rose-400/90' : ''">{{ p.value ?? '—' }} <span class="text-xs font-normal text-pencil">{{ p.unit }}</span></span>
               <span class="pill" :class="p.alarm ? 'pill-stop' : 'pill-done'">{{ state(p) === 'alarm' ? t('map.alarm') : t('map.ok') }}</span>
             </span>
           </button>
         </li>
       </ul>
     </div>
-    <p v-if="missing > 0" class="hint">{{ t('map.missing', { n: missing }) }}</p>
-    <p v-if="shapes.length" class="hint">{{ t('map.source') }}</p>
+    <p v-if="missing > 0" class="mt-3 text-sm text-pencil">{{ t('map.missing', { n: missing }) }}</p>
+    <p v-if="shapes.length" class="mt-1 text-sm text-pencil">{{ t('map.source') }}</p>
   </template>
 </template>
 

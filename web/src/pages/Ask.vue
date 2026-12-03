@@ -19,12 +19,6 @@ const failed = ref('')
 const enabled = ref(true) // hỏi máy chủ trước, để không bắt người dùng gõ câu hỏi rồi mới biết tính năng đang tắt
 onMounted(async () => { try { enabled.value = (await getJson('/ask')).enabled } catch { /* không hỏi được thì cứ để ô hỏi, lỗi sẽ hiện khi gửi */ } })
 
-const EXAMPLES = ['ask.ex1', 'ask.ex2', 'ask.ex3'] // câu hỏi khớp dữ liệu mẫu, để người mới thấy ngay trợ lý làm được gì
-function tryExample(key) {
-  question.value = t(key)
-  ask()
-}
-
 async function ask() {
   if (question.value.trim().length < 2) return
   busy.value = true
@@ -45,9 +39,9 @@ async function ask() {
 
   <div v-if="!enabled" class="panel mt-6 p-4" role="status">
     <p>{{ t('ask.off') }}</p>
-    <p v-if="auth.role === 'director'" class="hint mt-2">{{ t('ask.offAdmin') }}</p>
+    <p v-if="auth.role === 'director'" class="mt-2 text-sm text-pencil">{{ t('ask.offAdmin') }}</p>
   </div>
-  <form v-else class="mt-6 flex flex-wrap gap-2" @submit.prevent="ask">
+  <form v-else class="card mt-5 flex flex-wrap gap-2 p-3" @submit.prevent="ask">
     <label class="sr-only" for="q">{{ t('ask.label') }}</label>
     <input id="q" v-model="question" class="input min-w-0 flex-1" maxlength="500" autocomplete="off">
     <button class="btn-primary" :disabled="busy || question.trim().length < 2">
@@ -55,22 +49,17 @@ async function ask() {
     </button>
   </form>
 
-  <div v-if="enabled && !result && !busy" class="mt-4 flex flex-wrap items-center gap-2 text-sm">
-    <span class="text-pencil">{{ t('ask.try') }}</span>
-    <button v-for="key in EXAMPLES" :key="key" type="button" class="btn-quiet text-sm" @click="tryExample(key)">{{ t(key) }}</button>
-  </div>
-
-  <p v-if="failed" class="mt-4 rounded-xl bg-seal-wash px-4 py-3 text-sm text-seal" role="alert">{{ failed }}</p>
+  <p v-if="failed" class="mt-4 rounded-xl bg-rose-500/[0.08] px-4 py-3 text-sm text-rose-600/90 dark:text-rose-400/90" role="alert">{{ failed }}</p>
 
   <div v-if="result" class="mt-6 space-y-6" aria-live="polite">
     <section v-if="result.answer || result.answerError">
-      <h2 class="section-title">{{ t('ask.answer') }}</h2>
+      <h2 class="text-sm font-semibold">{{ t('ask.answer') }}</h2>
       <p v-if="result.answer" class="sticky-note mt-2 whitespace-pre-line">{{ result.answer }}</p>
       <p v-else class="mt-2 text-sm text-pencil">{{ result.answerError }}</p>
     </section>
     <section v-if="result.sources.length">
-      <h2 class="section-title">{{ t('ask.sources') }}</h2>
-      <ol class="panel mt-2">
+      <h2 class="text-sm font-semibold">{{ t('ask.sources') }}</h2>
+      <ol class="panel mt-2 divide-y divide-line">
         <li v-for="(s, i) in result.sources" :key="s.id" class="panel-row items-start">
           <span class="avatar mt-0.5" aria-hidden="true">{{ i + 1 }}</span>
           <div class="min-w-0 flex-1">

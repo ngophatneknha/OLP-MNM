@@ -11,6 +11,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ChevronRight, Paperclip, PenLine, Send, X } from 'lucide-vue-next'
 import { auth, gql, routeText, toast, uploadFile, formatSize, fillFromFile } from '../lib.js'
 import SignatureRow from '../components/SignatureRow.vue'
+import ProcessFlow from '../components/ProcessFlow.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
 
 const route = useRoute()
@@ -43,6 +44,8 @@ onMounted(async () => {
   apps.value = (await gql('{ app(where: {status: {_eq: "published"}}, order_by: {name: asc}) { key name description category spec } }')).app
 })
 
+const peekKey = ref('')
+const peek = computed(() => (apps.value ?? []).find((a) => a.key === peekKey.value) ?? apps.value?.[0])
 const selected = computed(() => apps.value?.find((a) => a.key === route.params.key))
 watch(selected, () => {
   for (const key of Object.keys(form)) delete form[key]
@@ -99,16 +102,25 @@ async function submit() {
       <template v-if="auth.role === 'manager'"><RouterLink to="/soan" class="font-medium text-pen hover:underline">{{ t('home.firstProcess') }}</RouterLink>.</template>
       <template v-else>{{ t('home.askManager') }}</template>
     </div>
-    <div v-else class="panel mt-8">
-      <RouterLink v-for="app in apps" :key="app.key" :to="`/gui/${app.key}`" class="panel-row">
-        <CategoryIcon :category="app.category" />
-        <div class="min-w-[min(100%,12rem)] flex-1">
-          <div class="font-medium">{{ app.name }}</div>
-          <div class="text-sm text-pencil">{{ app.description || t('apps.routeDefault', { route: routeText(app.spec) }) }}</div>
-        </div>
-        <span v-if="app.category" class="pill pill-plain">{{ app.category }}</span>
-        <ChevronRight :size="18" class="hidden text-pencil sm:block" aria-hidden="true" />
-      </RouterLink>
+    <div v-else class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1fr_340px]">
+      <ul class="flex flex-col gap-2.5">
+        <li v-for="app in apps" :key="app.key">
+          <RouterLink :to="`/gui/${app.key}`" class="card flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 transition-colors hover:border-edge" :class="peek?.key === app.key ? 'border-edge' : ''" @mouseenter="peekKey = app.key" @focus="peekKey = app.key">
+            <CategoryIcon :category="app.category" />
+            <div class="min-w-[min(100%,12rem)] flex-1 leading-tight">
+              <div class="text-sm font-medium tracking-[-0.01em]">{{ app.name }}</div>
+              <div class="text-xs text-pencil">{{ app.description || t('apps.routeDefault', { route: routeText(app.spec) }) }}</div>
+            </div>
+            <span v-if="app.category" class="pill pill-plain">{{ app.category }}</span>
+            <ChevronRight :size="16" class="hidden text-pencil sm:block" aria-hidden="true" />
+          </RouterLink>
+        </li>
+      </ul>
+      <aside v-if="peek" class="panel hidden self-start p-5 xl:block">
+        <h2 class="text-sm font-semibold">{{ peek.name }}</h2>
+        <div class="mt-3"><ProcessFlow :spec="peek.spec" /></div>
+        <div class="mt-3"><SignatureRow :spec="peek.spec" /></div>
+      </aside>
     </div>
   </template>
 
@@ -119,9 +131,9 @@ async function submit() {
 
     <template v-else>
       <h1 class="page-title mt-4">{{ selected.name }}</h1>
-      <p v-if="selected.description" class="mt-1 text-pencil">{{ selected.description }}</p>
-
-      <form class="mt-6 max-w-2xl" novalidate @submit.prevent="submit">
+      
+      <form class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[1fr_340px]" novalidate @submit.prevent="submit">
+        <div class="min-w-0">
         <div class="panel space-y-5 p-5">
           <div v-for="field in selected.spec.fields" :key="field.key">
             <label class="label" :for="`f-${field.key}`">
@@ -149,7 +161,7 @@ async function submit() {
         </div>
 
         <div class="panel mt-4 p-5">
-          <div class="label">{{ t('apps.files') }} <span class="font-normal text-pencil">{{ t('apps.filesHint') }}</span></div>
+          <div class="label">{{ t('apps.files') }} </div>
           <ul v-if="files.length" class="mb-3 space-y-1 text-sm">
             <li v-for="(file, i) in files" :key="i" class="flex items-center gap-2">
               <Paperclip :size="14" class="text-pencil" aria-hidden="true" /> <span class="min-w-0 flex-1 truncate">{{ file.name }}</span>
@@ -161,11 +173,14 @@ async function submit() {
           <label class="btn-quiet cursor-pointer"><Paperclip :size="16" aria-hidden="true" /> {{ t('apps.chooseFile') }}<input type="file" multiple class="sr-only" @change="pick" /></label>
         </div>
 
-        <h2 class="section-title mt-8">{{ t('apps.signers') }}</h2>
-        <div class="mt-3"><SignatureRow :spec="selected.spec" /></div>
-
         <button class="btn-primary mt-6" :disabled="sending"><Send :size="16" aria-hidden="true" /> {{ sending ? t('apps.sending') : t('apps.send') }}</button>
-        <p v-if="sendError" class="mt-2 text-sm text-seal" role="alert">{{ sendError }}</p>
+        <p v-if="sendError" class="mt-2 text-sm text-rose-600/90 dark:text-rose-400/90" role="alert">{{ sendError }}</p>
+        </div>
+
+        <aside class="panel p-5 xl:sticky xl:top-20">
+          <h2 class="text-sm font-semibold">{{ t('apps.signers') }}</h2>
+          <div class="mt-3"><SignatureRow :spec="selected.spec" /></div>
+        </aside>
       </form>
     </template>
   </template>

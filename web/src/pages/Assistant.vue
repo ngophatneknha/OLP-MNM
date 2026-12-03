@@ -58,17 +58,16 @@ const recent = computed(() => opinions.value.filter((o) => o.matched !== null).s
 <template>
   <h1 class="page-title">{{ t('ast.title') }}</h1>
 
-  <ol class="panel mt-6 divide-y divide-line">
+  <ol class="panel mt-5 divide-y divide-line">
     <li v-for="(a, level) in AUTONOMY.slice(1)" :key="level" class="flex gap-3 px-4 py-3">
-      <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-pen-wash text-sm font-semibold text-pen">{{ level + 1 }}</span>
+      <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sky-50 text-sm font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-400">{{ level + 1 }}</span>
       <div><div class="font-medium">{{ a.name }}</div><div class="text-sm text-pencil">{{ a.help }}</div></div>
     </li>
   </ol>
 
   <p v-if="apps === null" class="mt-8 text-pencil">{{ t('common.loading') }}</p>
   <p v-else-if="!sections.length" class="panel mt-8 px-4 py-5 text-pencil">{{ t('ast.none') }}</p>
-  <p v-if="!isDirector && apps" class="hint mt-4">{{ t('ast.evidenceHint') }}</p>
-
+  
   <!-- Một bảng cho mọi bước duyệt: so được các bước với nhau thay vì đọc từng khối giống hệt. -->
   <div v-if="sections.length" class="panel mt-8 overflow-x-auto">
     <table class="w-full text-left text-sm">
@@ -95,7 +94,7 @@ const recent = computed(() => opinions.value.filter((o) => o.matched !== null).s
             <template v-if="item.level >= 4">{{ t('ast.top') }}</template>
             <template v-else-if="item.level >= 2">
               <div class="num">{{ t('ast.matchedOf', { hits: item.ev.hits, total: item.ev.total }) }}<template v-if="item.ev.total">, {{ t('ast.matchPct', { pct: Math.round(item.ev.hits / item.ev.total * 100) }) }}</template></div>
-              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-ground"><div class="h-full rounded-full" :class="canRaise(item.ev, item.level) ? 'bg-done' : 'bg-pen'" :style="{ width: `${Math.min(100, item.ev.total / MIN_DECISIONS * 100)}%` }" /></div>
+              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-hover"><div class="h-full rounded-full" :class="canRaise(item.ev, item.level) ? 'bg-emerald-500' : 'bg-sky-500'" :style="{ width: `${Math.min(100, item.ev.total / MIN_DECISIONS * 100)}%` }" /></div>
               <div class="mt-1 text-xs text-pencil">{{ canRaise(item.ev, item.level) ? t('ast.enough') : t('ast.need', { n: MIN_DECISIONS, pct: MIN_RATE * 100 }) }}</div>
             </template>
             <span v-else class="text-pencil">{{ t('ast.offHint') }}</span>
@@ -112,10 +111,10 @@ const recent = computed(() => opinions.value.filter((o) => o.matched !== null).s
   </div>
 
   <section v-if="recent.length" class="mt-10" aria-labelledby="recent-title">
-    <h2 id="recent-title" class="section-title">{{ t('ast.recent') }}</h2>
+    <h2 id="recent-title" class="text-sm font-semibold">{{ t('ast.recent') }}</h2>
     <ul class="panel mt-3">
       <li v-for="(o, i) in recent" :key="i" class="panel-row">
-        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full" :class="o.matched ? 'bg-done-wash text-done' : 'bg-seal-wash text-seal'">
+        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full" :class="o.matched ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-rose-500/[0.08] text-rose-600/90 dark:text-rose-400/90'">
           <Check v-if="o.matched" :size="16" :aria-label="t('ast.matched')" /><X v-else :size="16" :aria-label="t('ast.noMatch')" />
         </span>
         <div class="min-w-[min(100%,14rem)] flex-1">

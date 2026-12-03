@@ -8,7 +8,8 @@ Giám đốc tự khóa được mình, sau cảnh báo rõ hơn (nhất là khi
 -->
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { auth, getJson, postJson, toast, logout, ROLE_LABEL } from '../lib.js'
+import { Plus, Search } from 'lucide-vue-next'
+import { auth, getJson, postJson, toast, logout, initials, ROLE_LABEL } from '../lib.js'
 import { t } from '../i18n.js'
 
 const users = ref(null)
@@ -16,6 +17,9 @@ const form = reactive({ username: '', name: '', role: 'staff', password: '' })
 const busy = ref(false)
 const ROLES = ['staff', 'manager', 'accountant', 'director']
 const dialog = ref(null)
+const addDialog = ref(null)
+const query = ref('')
+const shown = computed(() => (users.value ?? []).filter((u) => `${u.name} ${u.username}`.toLowerCase().includes(query.value.trim().toLowerCase())))
 const target = ref(null)
 const typed = ref('')
 const lockError = ref('')
@@ -35,6 +39,7 @@ async function add() {
     await postJson('/orgs/users', { ...form })
     toast(t('org.added', { name: form.username }))
     Object.assign(form, { username: '', name: '', role: 'staff', password: '' })
+    addDialog.value.close()
     await load()
   } catch (err) { addError.value = err.message } finally { busy.value = false }
 }
@@ -61,31 +66,45 @@ async function lock() {
 </script>
 
 <template>
-  <h1 class="page-title">{{ t('org.title') }}</h1>
+  <div class="page-head">
+    <h1 class="page-title">{{ t('org.title') }}</h1>
+    <button type="button" class="btn-cta" @click="addDialog.showModal()"><Plus :size="14" :stroke-width="2" aria-hidden="true" />{{ t('org.add') }}</button>
+  </div>
 
-  <form class="panel mt-4 grid max-w-3xl gap-3 p-4 sm:grid-cols-2" @submit.prevent="add">
-    <label class="block text-sm">{{ t('org.username') }}<input v-model="form.username" required class="input mt-1" autocomplete="off" /></label>
-    <label class="block text-sm">{{ t('org.name') }}<input v-model="form.name" required class="input mt-1" /></label>
-    <label class="block text-sm">{{ t('org.role') }}
-      <select v-model="form.role" class="input mt-1"><option v-for="r in ROLES" :key="r" :value="r">{{ ROLE_LABEL[r] }}</option></select>
+  <div class="toolbar justify-end">
+    <label class="relative">
+      <Search :size="14" :stroke-width="1.75" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-pencil" aria-hidden="true" />
+      <input v-model="query" type="search" class="search" :placeholder="t('home.search')" :aria-label="t('home.search')">
     </label>
-    <label class="block text-sm">{{ t('org.password') }}<input v-model="form.password" type="password" minlength="8" required class="input mt-1" autocomplete="new-password" /></label>
-    <div class="sm:col-span-2">
-      <button class="btn-primary" :disabled="busy">{{ t('org.add') }}</button> <span class="hint">{{ t('org.tempHint') }}</span>
-      <p v-if="addError" class="mt-2 text-sm text-seal" role="alert">{{ addError }}</p>
-    </div>
-  </form>
+  </div>
 
   <p v-if="users === null" class="mt-6 text-pencil">{{ t('common.loading') }}</p>
-  <ul v-else class="panel mt-6 max-w-3xl">
-    <li v-for="u in users" :key="u.id" class="panel-row items-baseline">
-      <span class="min-w-0 flex-1">{{ u.name }} <span class="num text-sm text-pencil">{{ u.username }}</span></span>
-      <span class="text-sm text-pencil">{{ ROLE_LABEL[u.role] }}</span>
-      <span v-if="u.id === auth.userId" class="text-sm text-pencil">{{ t('org.you') }}</span>
-      <button v-if="u.enabled" class="btn-quiet text-sm" @click="askLock(u)">{{ t('org.disable') }}</button>
-      <button v-else class="btn-quiet text-sm text-red-700" @click="enable(u)">{{ t('org.enable') }}</button>
+  <ul v-else class="mt-4 flex flex-col gap-2.5">
+    <li v-for="u in shown" :key="u.id" class="card flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3">
+      <span class="avatar" aria-hidden="true">{{ initials(u.name) }}</span>
+      <span class="min-w-0 flex-1 leading-tight"><span class="block truncate text-sm font-medium">{{ u.name }}</span><span class="num block truncate text-xs text-pencil">{{ u.username }}</span></span>
+      <span class="w-28 text-sm text-pencil">{{ ROLE_LABEL[u.role] }}</span>
+      <span v-if="u.id === auth.userId" class="text-xs text-pencil">{{ t('org.you') }}</span>
+      <button v-if="u.enabled" class="btn-outline" @click="askLock(u)">{{ t('org.disable') }}</button>
+      <button v-else class="btn-outline" @click="enable(u)">{{ t('org.enable') }}</button>
     </li>
   </ul>
+
+  <dialog ref="addDialog" class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl bg-surface p-0 text-ink">
+    <form class="grid gap-3 p-5 sm:grid-cols-2" @submit.prevent="add">
+      <label class="block text-sm">{{ t('org.username') }}<input v-model="form.username" required class="input mt-1" autocomplete="off" /></label>
+      <label class="block text-sm">{{ t('org.name') }}<input v-model="form.name" required class="input mt-1" /></label>
+      <label class="block text-sm">{{ t('org.role') }}
+        <select v-model="form.role" class="input mt-1"><option v-for="r in ROLES" :key="r" :value="r">{{ ROLE_LABEL[r] }}</option></select>
+      </label>
+      <label class="block text-sm">{{ t('org.password') }}<input v-model="form.password" type="password" minlength="8" required class="input mt-1" autocomplete="new-password" /></label>
+      <div class="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">
+        <p v-if="addError" class="mr-auto text-sm text-rose-600/90 dark:text-rose-400/90" role="alert">{{ addError }}</p>
+        <button type="button" class="btn-quiet" @click="addDialog.close()">{{ t('org.cancel') }}</button>
+        <button class="btn-primary" :disabled="busy">{{ t('org.add') }}</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl bg-surface p-0 text-ink">
     <form v-if="target" class="p-5" @submit.prevent="lock">

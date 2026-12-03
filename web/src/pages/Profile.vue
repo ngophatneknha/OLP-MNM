@@ -33,25 +33,26 @@ const TONE = { waiting: 'pill-wait', approved: 'pill-done', rejected: 'pill-stop
 
 <template>
   <h1 class="page-title">{{ t('me.title') }}</h1>
-  <div class="panel mt-6 flex flex-wrap items-center gap-4 px-4 py-4">
+  <div class="card mt-5 flex flex-wrap items-center gap-4 px-5 py-4">
     <span class="avatar h-12 w-12 text-base">{{ initials(auth.name) }}</span>
     <div class="min-w-0 flex-1">
-      <div class="text-lg font-semibold">{{ auth.name }}</div>
+      <div class="text-lg font-semibold tracking-[-0.02em]">{{ auth.name }}</div>
       <div class="text-sm text-pencil">{{ t('me.role') }}: {{ t(`role.${auth.role}`) }}</div>
     </div>
-    <dl class="flex gap-6 text-sm">
-      <div><dt class="text-pencil">{{ t('me.sent') }}</dt><dd class="num text-lg font-semibold">{{ mine.length }}</dd></div>
-      <div><dt class="text-pencil">{{ t('me.waiting') }}</dt><dd class="num text-lg font-semibold">{{ waiting.length }}</dd></div>
+    <dl class="flex gap-8 text-sm">
+      <div><dt class="text-pencil">{{ t('me.sent') }}</dt><dd class="num text-xl font-semibold">{{ mine.length }}</dd></div>
+      <div><dt class="text-pencil">{{ t('me.waiting') }}</dt><dd class="num text-xl font-semibold">{{ waiting.length }}</dd></div>
     </dl>
   </div>
-  <h2 class="section-title mt-8 flex items-center gap-2"><Bell :size="18" aria-hidden="true" /> {{ t('me.notices') }}</h2>
-  <p class="hint">{{ t('me.live') }}</p>
-  <div class="panel mt-3">
-    <p v-if="list && !notices.length" class="px-4 py-5 text-pencil">{{ t('me.none') }}</p>
-    <RouterLink v-for="n in notices" :key="n.kind + n.s.id" :to="`/ho-so/${n.s.id}`" class="panel-row">
-      <span class="pill" :class="TONE[n.kind]">{{ t(n.kind === 'waiting' ? 'status.running' : `status.${n.kind}`) }}</span>
-      <span class="min-w-0 flex-1">{{ n.s.app.name }} #{{ n.s.no }} {{ t(`notice.${n.kind}`) }}</span>
-      <span class="text-xs text-pencil">{{ ago(n.at) }}</span>
-    </RouterLink>
-  </div>
+  <h2 class="mt-8 flex items-center gap-2 text-sm font-semibold"><Bell :size="16" aria-hidden="true" /> {{ t('me.notices') }}</h2>
+  <p v-if="list && !notices.length" class="card mt-3 px-4 py-4 text-pencil">{{ t('me.none') }}</p>
+  <ul class="mt-3 flex flex-col gap-2.5">
+    <li v-for="n in notices" :key="n.kind + n.s.id">
+      <RouterLink :to="`/ho-so/${n.s.id}`" class="card flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 transition-colors hover:border-edge">
+        <span class="pill" :class="TONE[n.kind]">{{ t(n.kind === 'waiting' ? 'status.running' : `status.${n.kind}`) }}</span>
+        <span class="min-w-0 flex-1 text-sm">{{ n.s.app.name }} #{{ n.s.no }} {{ t(`notice.${n.kind}`) }}</span>
+        <span class="text-xs text-pencil">{{ ago(n.at) }}</span>
+      </RouterLink>
+    </li>
+  </ul>
 </template>

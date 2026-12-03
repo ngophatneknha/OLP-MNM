@@ -56,11 +56,10 @@ const verify = () => act('verify', 'verify', async () => {
 <template>
   <h1 class="page-title">{{ t('data.title') }}</h1>
 
-  <div class="mt-8 space-y-10">
+  <div class="mt-6 space-y-8">
     <section aria-labelledby="log-title">
-      <h2 id="log-title" class="section-title">{{ t('data.logTitle') }}</h2>
-      <p class="mt-1 max-w-[65ch] text-pencil">{{ t('data.logLead') }}</p>
-      <div class="mt-3 flex flex-wrap gap-2">
+      <h2 id="log-title" class="text-sm font-semibold">{{ t('data.logTitle') }}</h2>
+      <div class="panel mt-3 flex flex-wrap gap-2 p-4">
         <button type="button" class="btn-quiet" :disabled="!!busy" @click="exportLog('csv')"><Download :size="16" aria-hidden="true" /> {{ busy === 'csv' ? t('data.preparing') : t('log.csv') }}</button>
         <button type="button" class="btn-quiet" :disabled="!!busy" @click="exportLog('json')"><Download :size="16" aria-hidden="true" /> {{ busy === 'json' ? t('data.preparing') : t('log.json') }}</button>
       </div>
@@ -68,8 +67,7 @@ const verify = () => act('verify', 'verify', async () => {
     </section>
 
     <section aria-labelledby="apps-title">
-      <h2 id="apps-title" class="section-title">{{ t('data.appsTitle') }}</h2>
-      <p class="mt-1 max-w-[65ch] text-pencil">{{ t('data.appsLead') }}</p>
+      <h2 id="apps-title" class="text-sm font-semibold">{{ t('data.appsTitle') }}</h2>
       <p v-if="apps === null && !errors.apps" class="mt-3 text-sm text-pencil">{{ t('common.loading') }}</p>
       <p v-else-if="apps?.length === 0" class="panel mt-3 px-4 py-5 text-sm text-pencil">{{ t('data.noApps') }}</p>
       <ul v-else-if="apps" class="panel mt-3">
@@ -86,14 +84,13 @@ const verify = () => act('verify', 'verify', async () => {
     </section>
 
     <section aria-labelledby="verify-title">
-      <h2 id="verify-title" class="section-title">{{ t('data.verifyTitle') }}</h2>
-      <p class="mt-1 max-w-[65ch] text-pencil">{{ t('data.verifyLead') }}</p>
+      <h2 id="verify-title" class="text-sm font-semibold">{{ t('data.verifyTitle') }}</h2>
       <button type="button" class="btn-primary mt-3" :disabled="!!busy" @click="verify"><ShieldCheck :size="16" aria-hidden="true" /> {{ busy === 'verify' ? t('data.verifying') : t('data.verify') }}</button>
       <div role="status" aria-live="polite">
-        <p v-if="check && !check.problems.length" class="mt-3 text-done">✓ {{ t('data.verifyOk', { archives: check.archives, rows: check.rows }) }}</p>
+        <p v-if="check && !check.problems.length" class="mt-3 text-emerald-600 dark:text-emerald-400">✓ {{ t('data.verifyOk', { archives: check.archives, rows: check.rows }) }}</p>
         <template v-else-if="check">
-          <p class="mt-3 text-seal">{{ t('data.verifyBad', { n: check.problems.length }) }}</p>
-          <ul class="mt-1 list-disc pl-5 text-sm text-seal">
+          <p class="mt-3 text-rose-600/90 dark:text-rose-400/90">{{ t('data.verifyBad', { n: check.problems.length }) }}</p>
+          <ul class="mt-1 list-disc pl-5 text-sm text-rose-600/90 dark:text-rose-400/90">
             <li v-for="p in check.problems" :key="p">{{ p }}</li>
           </ul>
         </template>
@@ -102,12 +99,11 @@ const verify = () => act('verify', 'verify', async () => {
     </section>
 
     <section aria-labelledby="lineage-title">
-      <h2 id="lineage-title" class="section-title">{{ t('data.lineageTitle') }}</h2>
-      <p class="mt-1 max-w-[65ch] text-pencil">{{ t('data.lineageLead') }}</p>
+      <h2 id="lineage-title" class="text-sm font-semibold">{{ t('data.lineageTitle') }}</h2>
       <div v-if="edges.length" class="panel mt-3 overflow-x-auto">
         <table class="w-full text-left text-sm">
           <thead class="text-xs text-pencil">
-            <tr><th class="px-4 py-2 font-medium">{{ t('data.from') }}</th><th class="px-4 py-2 font-medium">{{ t('data.to') }}</th><th class="px-4 py-2 font-medium">{{ t('data.via') }}</th></tr>
+            <tr><th class="px-4 py-2.5 font-medium">{{ t('data.from') }}</th><th class="px-4 py-2.5 font-medium">{{ t('data.to') }}</th><th class="px-4 py-2.5 font-medium">{{ t('data.via') }}</th></tr>
           </thead>
           <tbody>
             <tr v-for="e in edges" :key="`${e.from}>${e.to}`" class="border-t border-line">
