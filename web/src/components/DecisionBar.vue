@@ -12,7 +12,7 @@ import { sendAction, stepOf } from '../lib.js'
 import { t } from '../i18n.js'
 
 const props = defineProps({ submission: { type: Object, required: true }, compact: Boolean }) // compact: Duyệt viền mảnh, Từ chối gom vào nút ×
-const THIN = 'inline-flex h-7 items-center rounded-md border border-emerald-600 bg-emerald-600 px-3 text-xs font-medium whitespace-nowrap text-white transition-colors hover:bg-emerald-700 disabled:opacity-40 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25'
+const THIN = 'inline-flex h-7 items-center rounded-md border border-line bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-ink transition-colors hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-40 dark:hover:text-emerald-400'
 const emit = defineEmits(['done'])
 
 const busy = ref(false)
