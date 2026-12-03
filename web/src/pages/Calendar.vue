@@ -99,9 +99,9 @@ v-for="k in ['week', 'month']" :key="k" type="button" role="tab" :aria-selected=
       </div>
       <div class="mt-2.5 grid grid-cols-7 gap-x-1">
         <button
-v-for="c in shown" :key="c.date.toISOString()" type="button" class="min-h-[120px] rounded-xl p-1 text-left align-top"
+v-for="c in shown" :key="c.date.toISOString()" type="button" class="min-h-[120px] flex flex-col items-stretch justify-start rounded-xl p-1 text-left"
           :class="isSelected(c.date) ? 'bg-emerald-500/10' : ''" @click="selected = c.date">
-          <span class="pl-1 text-base font-light" :class="isToday(c.date) ? 'inline-grid size-[26px] place-items-center rounded-full bg-zinc-900 pl-0 text-sm font-semibold text-white dark:bg-white dark:text-zinc-950' : c.inMonth ? 'text-ink' : 'text-zinc-300 dark:text-zinc-600'">{{ c.date.getDate() }}</span>
+          <span class="self-start pl-1 text-base font-light" :class="isToday(c.date) ? 'inline-grid size-[26px] place-items-center rounded-full bg-zinc-900 pl-0 text-sm font-semibold text-white dark:bg-white dark:text-zinc-950' : c.inMonth ? 'text-ink' : 'text-zinc-300 dark:text-zinc-600'">{{ c.date.getDate() }}</span>
           <RouterLink
 v-for="(it, i) in c.items.slice(0, 3)" :key="i" :to="`/ho-so/${it.s.id}`" class="tag mt-[3px] block !h-auto min-h-8 whitespace-normal !rounded px-1.5 py-[3px] text-[11.5px] leading-tight !border-0"
             :class="it.kind === 'finished' && it.s.status === 'rejected' ? 'late' : TAG[it.s.app.key] ?? 'tag-zinc'" @click.stop>{{ shortName(it.s.app) }} #{{ it.s.no }} • {{ label(it) }}</RouterLink>
