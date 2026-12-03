@@ -11,7 +11,8 @@ import { Check, X } from 'lucide-vue-next'
 import { sendAction, stepOf } from '../lib.js'
 import { t } from '../i18n.js'
 
-const props = defineProps({ submission: { type: Object, required: true } })
+const props = defineProps({ submission: { type: Object, required: true }, compact: Boolean }) // compact: Duyệt viền mảnh, Từ chối gom vào nút ×
+const THIN = 'inline-flex items-center rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium whitespace-nowrap text-ink transition-colors hover:bg-hover disabled:opacity-40'
 const emit = defineEmits(['done'])
 
 const busy = ref(false)
@@ -42,14 +43,17 @@ async function refuse() {
 </script>
 
 <template>
-  <div class="flex flex-wrap gap-2">
-    <button v-if="stepOf(submission)?.type === 'task'" class="btn-primary btn-sm" :disabled="busy" @click="act('done')">
-      <Check :size="16" aria-hidden="true" /> {{ t('dec.done') }}
-    </button>
-    <template v-else>
-      <button class="btn-primary btn-sm" :disabled="busy" @click="act('approve')"><Check :size="16" aria-hidden="true" /> {{ t('dec.approve') }}</button>
-      <button class="btn-danger btn-sm" :disabled="busy" @click="dialog.showModal()"><X :size="16" aria-hidden="true" /> {{ t('dec.reject') }}</button>
-    </template>
+  <div class="flex flex-wrap gap-2" :class="{ 'justify-end': compact }">
+    <div class="flex items-center" :class="compact ? 'gap-1' : 'gap-2'">
+      <button v-if="stepOf(submission)?.type === 'task'" :class="compact ? THIN : 'btn-primary btn-sm'" :disabled="busy" @click="act('done')">
+        <Check v-if="!compact" :size="16" aria-hidden="true" /> {{ t('dec.done') }}
+      </button>
+      <template v-else>
+        <button :class="compact ? THIN : 'btn-primary btn-sm'" :disabled="busy" @click="act('approve')"><Check v-if="!compact" :size="16" aria-hidden="true" /> {{ t('dec.approve') }}</button>
+        <button v-if="compact" class="btn-icon !h-7 !w-7" :disabled="busy" :aria-label="t('dec.reject')" @click="dialog.showModal()"><X :size="16" :stroke-width="1.75" aria-hidden="true" /></button>
+        <button v-else class="btn-danger btn-sm" :disabled="busy" @click="dialog.showModal()"><X :size="16" aria-hidden="true" /> {{ t('dec.reject') }}</button>
+      </template>
+    </div>
     <p v-if="error" class="w-full text-sm text-seal" role="alert">{{ error }}</p>
 
     <dialog ref="dialog" class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl bg-surface p-0 text-ink">
