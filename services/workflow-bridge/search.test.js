@@ -109,6 +109,34 @@ test('đầu vào lớn: nạp theo lô, lỗi giữa chừng thì lần sau ch�
   for (const k of ['MEILI_URL', 'HASURA_URL', 'S3_URL']) delete process.env[k]
 })
 
+test('tệp vừa tải lên: dòng attachment ghi trước khi tệp vào S3, S3 trả 404 ở lần nạp đó thì lần sau vẫn đọc và nạp, không bỏ qua mãi', async (t) => {
+  let s3Ready = false
+  const posted = []
+  t.mock.method(globalThis, 'fetch', async (url, opts = {}) => {
+    const u = new URL(url)
+    const reply = (body, status = 200) => new Response(JSON.stringify(body), { status })
+    if (u.host === 'hasura') return reply({ data: { submission: [{ ...sub, id: 's7', attachments: [
+      { id: 'pdf', name: 'hop-dong.pdf', size: 500, content_type: 'application/pdf', object_key: 'k1' },
+      { id: 'txt', name: 'ghi-chu.txt', size: 20, content_type: 'text/plain', object_key: 'k2' },
+    ] }] } })
+    if (u.host === 's3' || u.host.startsWith('seaweedfs')) return s3Ready ? new Response('%PDF-1.4 HOPDONGMOI') : new Response('NoSuchKey', { status: 404 })
+    if (u.host === 'extractor') return reply({ text: 'HOPDONGMOI trong PDF', method: 'pdftotext' })
+    if (opts.method === 'POST' && u.pathname.endsWith('/documents')) { posted.push(...JSON.parse(opts.body)); return reply({ taskUid: 1 }) }
+    if (u.pathname.startsWith('/tasks/')) return reply({ status: 'succeeded' })
+    return reply({})
+  })
+  Object.assign(process.env, { MEILI_URL: 'http://meili', HASURA_URL: 'http://hasura', S3_URL: 'http://s3', EXTRACTOR_URL: 'http://extractor' })
+  const { syncIndex } = await import('./search.js?upload-race=1')
+  await syncIndex()
+  assert.ok(!posted.some((d) => d.kind === 'file'), 'S3 chưa có tệp thì chưa nạp đoạn nào của tệp')
+  s3Ready = true
+  await syncIndex()
+  const files = posted.filter((d) => d.kind === 'file').map((d) => d.name)
+  assert.ok(files.includes('hop-dong.pdf'), 'PDF được nạp ở lần sau')
+  assert.ok(files.includes('ghi-chu.txt'), 'tệp chữ được nạp ở lần sau')
+  for (const k of ['MEILI_URL', 'HASURA_URL', 'S3_URL', 'EXTRACTOR_URL']) delete process.env[k]
+})
+
 test('ký tự đặc biệt: không cắt đôi emoji (cặp UTF-16) ở ranh giới đoạn', async () => {
   const { chunks } = await import('./search.js')
   for (const text of ['😀'.repeat(1000), `x${'𝔸'.repeat(1000)}`, `${'a'.repeat(449)}😀${'b'.repeat(500)}`]) {

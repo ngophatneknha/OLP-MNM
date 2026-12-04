@@ -95,7 +95,9 @@ export function extractMime(att) {
 async function extractedText(att, mime) {
   try {
     const file = await s3fetch(`/dxlab/${att.object_key}`, { signal: AbortSignal.timeout(15_000) })
-    if (!file.ok) return null
+    // Không có tệp là lỗi tạm thời: files.js ghi dòng attachment trước rồi mới đưa tệp vào S3, lần nạp rơi vào giữa hai bước thì gặp 404.
+    // Trả null ở đây là bỏ qua tệp mãi mãi; undefined thì thử lại lần sau (quá 3 lần mới bỏ, xem fails).
+    if (!file.ok) throw new Error(`S3 ${file.status}`)
     const res = await fetch(`${EXTRACTOR_URL}/extract`, { method: 'POST', headers: { 'content-type': mime }, body: Buffer.from(await file.arrayBuffer()), signal: AbortSignal.timeout(300_000) })
     if (res.status === 415 || res.status === 400) return null
     if (!res.ok) throw new Error(`extractor ${res.status}`)
@@ -113,7 +115,8 @@ async function fileText(att) {
   if (!(att.content_type?.startsWith('text/') || TEXTY.test(att.name)) || att.size > 1_000_000) return null
   try {
     const res = await s3fetch(`/dxlab/${att.object_key}`, { signal: AbortSignal.timeout(10_000) })
-    return res.ok ? (await res.text()).slice(0, MAX_TEXT) : null
+    if (!res.ok) throw new Error(`S3 ${res.status}`) // lỗi tạm thời, như trong extractedText
+    return (await res.text()).slice(0, MAX_TEXT)
   } catch (err) {
     console.error(`Không đọc được tệp ${att.id} để lập chỉ mục:`, err.cause?.code ?? err.message)
     return undefined
