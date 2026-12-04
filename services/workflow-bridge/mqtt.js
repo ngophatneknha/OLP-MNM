@@ -12,7 +12,7 @@
 // mở hồ sơ sửa chữa, thông báo thời gian thực và thuê bao NGSI-LD giống hệt đường HTTP.
 // Token sai, dữ liệu sai hay chủ đề lạ thì đóng kết nối (MQTT 3.1.1 không có mã lỗi cho PUBLISH).
 // shortcut: thiết bị chỉ gửi lên (SUBSCRIBE bị từ chối, không QoS 2), chưa có TLS (đặt sau proxy TCP có TLS như Caddy layer4
-// hoặc stunnel khi đưa ra Internet); OPC UA chưa làm.
+// hoặc stunnel khi đưa ra Internet). Thiết bị nói OPC UA đi qua cổng riêng services/opcua-gateway.
 import { createServer } from 'node:net'
 import { pathToFileURL } from 'node:url'
 import { Aedes } from 'aedes'

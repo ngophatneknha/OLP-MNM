@@ -1,0 +1,17 @@
+{
+  "name": "dxlab-opcua-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cổng OPC UA: đăng ký theo dõi nút trên máy chủ OPC UA (PLC, SCADA) và chuyển số đo vào /telemetry",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "start": "node gateway.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "node-opcua-certificate-manager": "2.189.0",
+    "node-opcua-client": "2.189.0",
+    "node-opcua-server": "2.189.0"
+  }
+}
