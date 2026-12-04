@@ -47,7 +47,7 @@ test('LAKE-02 nạp kho lạnh vào bảng Iceberg: hồ sơ có đủ cột, tr
   const r = lake('sync')
   assert.ok(r.loaded_files >= 1, JSON.stringify(r))
   const rows = lake('sql', `SELECT org, status, app_key, data_so_tien, typeof(data_so_tien) AS t, events IS NOT NULL AS has_events FROM lake WHERE id = '${first.id}'`)
-  assert.deepEqual(rows, [{ org: 'default', status: 'approved', app_key: first.app, data_so_tien: 4_200_000, t: 'DOUBLE', has_events: true }])
+  assert.deepEqual(rows, [{ org: 'default', status: 'approved', app_key: first.app, data_so_tien: 4_200_000, t: 'BIGINT', has_events: true }])
   const info = lake('info')
   assert.equal(info.format_version, 2)
   assert.deepEqual(info.partition, ['org'])
@@ -163,3 +163,29 @@ test('LAKE-08 dòng đời hồ sơ đi tới bảng Iceberg: lineage chỉ đú
   assert.equal(sql(`SELECT count(*) FROM lake_event WHERE subject_sha256 = encode(sha256('${id}'::bytea), 'hex')`), '1')
   assert.equal(sql(`SELECT count(*) FROM lake_event WHERE object_key LIKE '%${id}%' OR subject_sha256 = '${id}'`), '0', 'không lưu mã hồ sơ dạng rõ')
 })
+
+test('LAKE-10 kiểu số giữ đúng: số nguyên là BIGINT, số tiền thập phân là DECIMAL không sai số, mã số dài giữ nguyên chuỗi; nạp lại không nhân đôi', LAKE, async () => {
+  const t = uid()
+  const [tien, dem, ma] = [`tien_${t}`, `dem_${t}`, `ma_so_${t}`]
+  const spec = {
+    fields: [{ key: tien, label: 'Số tiền', type: 'number', required: true }, { key: dem, label: 'Số lượng', type: 'number' }, { key: ma, label: 'Mã số', type: 'text' }],
+    steps: ONE_STEP.steps,
+  }
+  const rec = await approvedAndArchived(spec, { [tien]: 1500000.25, [dem]: 9007199254740, [ma]: '012345678901234567890' })
+  const r = lake('sync')
+  assert.ok(r.added_columns.includes(`data_${tien}`), JSON.stringify(r))
+  const [row] = lake('sql', `SELECT typeof(data_${tien}) AS t_tien, CAST(data_${tien} AS VARCHAR) AS tien, typeof(data_${dem}) AS t_dem, data_${dem} AS dem, typeof(data_${ma}) AS t_ma, data_${ma} AS ma FROM lake WHERE id = '${rec.id}'`)
+  assert.match(row.t_tien, /^DECIMAL\(38,\d+\)$/)
+  assert.equal(Number(row.tien), 1500000.25)
+  assert.equal(row.t_dem, 'BIGINT')
+  assert.equal(row.dem, 9007199254740)
+  assert.equal(row.t_ma, 'VARCHAR')
+  assert.equal(row.ma, '012345678901234567890', 'mã số dài mất số 0 đầu hay bị làm tròn')
+  // Nạp tăng dần: lần sau không có tệp mới thì không nạp gì, số hàng không đổi.
+  const before = lake('sql', 'SELECT count(*) AS n FROM lake')[0].n
+  assert.equal(lake('sync').loaded_files, 0)
+  assert.equal(lake('sql', 'SELECT count(*) AS n FROM lake')[0].n, before)
+  assert.ok(lake('info').snapshots.length >= 1)
+})
+// todo: mật khẩu PostgreSQL có @ : / chưa kiểm được trong bộ kiểm thử (mật khẩu do .env quyết định); phần mã hóa chuỗi kết nối
+// (connection_uri trong infra/duckdb/lake.py) đã kiểm tay bằng urllib.parse.quote_plus.
