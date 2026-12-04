@@ -6,7 +6,7 @@
 import { describe, test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readFileSync, rmSync, existsSync, chmodSync } from 'node:fs'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROOT } from './lib.js'
@@ -240,5 +240,90 @@ describe('GITOPS-SIGN: kiểm chữ ký commit trước khi triển khai (M8)', 
     assert.equal(builds(), before)
     commit('env-da-ky', 1)
     assert.equal(run(may).status, 0)
+  })
+})
+
+// M8: khóa bằng flock. Bản mới có lệnh kiểm sức khỏe chậm (GITOPS_HEALTH='sleep ...') để giữ vòng hòa giải đang chạy.
+const hasFlock = spawnSync('flock', ['--version'], { encoding: 'utf8' }).error ? 'cần flock (gói util-linux)' : false
+describe('GITOPS-LOCK: một vòng tại một thời điểm, khóa tự nhả khi tiến trình bị giết (M8)', { skip: hasFlock }, () => {
+  let t
+  let tbin
+  let tlog
+  const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=kiem-thu', '-c', 'user.email=kiem-thu@example.invalid', ...args], { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } }).trim()
+  const envOf = (extra) => ({ ...process.env, PATH: `${tbin}:${process.env.PATH}`, GITOPS_HEALTH: 'true', GITOPS_ROOT: '', DOCKER_LOG: tlog, ...extra })
+  const apply = (extra = {}) => spawnSync('sh', ['scripts/gitops.sh', 'apply'], { cwd: join(t, 'may'), encoding: 'utf8', env: envOf(extra) })
+  const publish = (name) => {
+    writeFileSync(join(t, 'dev', name), name)
+    g(join(t, 'dev'), 'add', '-A')
+    g(join(t, 'dev'), 'commit', '-q', '-m', name)
+    g(join(t, 'dev'), 'push', '-q', 'origin', 'main')
+  }
+  const waitFor = async (cond, what) => {
+    for (let i = 0; i < 100; i++) { if (cond()) return; await new Promise((ok) => setTimeout(ok, 100)) }
+    assert.fail(`quá hạn chờ: ${what}`)
+  }
+  /** Chạy apply với bản mới và lệnh kiểm sức khỏe treo; trả về tiến trình khi đã vào bước kiểm sức khỏe (đang giữ khóa). */
+  async function holding(name) {
+    publish(name)
+    writeFileSync(tlog, '')
+    const child = spawn('sh', ['scripts/gitops.sh', 'apply'], { cwd: join(t, 'may'), env: envOf({ GITOPS_HEALTH: 'echo ĐANG-KIỂM; sleep 60' }), detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    child.stdout.on('data', (d) => { out += d })
+    await waitFor(() => out.includes('ĐANG-KIỂM'), 'vòng đầu vào bước kiểm sức khỏe')
+    return child
+  }
+  const reap = (child) => { try { process.kill(-child.pid, 'SIGKILL') } catch { /* đã chết */ } }
+
+  before(() => {
+    t = mkdtempSync(join(tmpdir(), 'gitops-lock-'))
+    tbin = join(t, 'bin')
+    tlog = join(t, 'docker.log')
+    mkdirSync(tbin)
+    writeFileSync(join(tbin, 'docker'), '#!/bin/sh\necho "$*" >> "$DOCKER_LOG"\ncase "$*" in *"--format json"*) echo \'{"services":{}}\' ;; esac\nexit 0\n')
+    chmodSync(join(tbin, 'docker'), 0o755)
+    const dev = join(t, 'dev')
+    mkdirSync(dev)
+    g(dev, 'init', '-q', '-b', 'main')
+    for (const f of FILES) cpSync(join(ROOT, f), join(dev, f), { recursive: true })
+    g(dev, 'add', '-A')
+    g(dev, 'commit', '-q', '-m', 'bản đầu')
+    g(t, 'init', '-q', '--bare', '-b', 'main', 'origin.git')
+    g(dev, 'remote', 'add', 'origin', join(t, 'origin.git'))
+    g(dev, 'push', '-q', 'origin', 'main')
+    g(t, 'clone', '-q', join(t, 'origin.git'), 'may')
+    assert.equal(apply().status, 0) // bản đầu
+  })
+  after(() => rmSync(t, { recursive: true, force: true }))
+
+  test('LOCK-01 (nghịch) hai vòng đồng thời: vòng sau thoát ngay, không chạy chồng, không dựng lần hai', async () => {
+    const first = await holding('lock-1')
+    try {
+      const builds = () => readFileSync(tlog, 'utf8').split('\n').filter((l) => /up -d --build/.test(l)).length
+      const before = builds()
+      const second = apply()
+      assert.notEqual(second.status, 0)
+      assert.match(second.stderr, /Đang có một vòng hòa giải khác chạy/)
+      assert.equal(builds(), before, 'vòng sau không được triển khai chồng')
+    } finally {
+      reap(first)
+    }
+  })
+
+  test('LOCK-02 khóa tự nhả khi tiến trình bị kill -9 (kể cả khi lệnh con còn sống): vòng sau chạy được, không kẹt', async () => {
+    const first = await holding('lock-2')
+    process.kill(first.pid, 'SIGKILL') // chỉ giết tiến trình gitops; lệnh kiểm sức khỏe (sleep) còn sống
+    try {
+      await new Promise((ok) => first.on('exit', ok))
+      const next = apply()
+      assert.doesNotMatch(next.stderr, /Đang có một vòng/, 'khóa bị kẹt sau khi tiến trình chết')
+      assert.equal(next.status, 0, next.stderr + next.stdout)
+    } finally {
+      reap(first)
+    }
+  })
+
+  test('LOCK-03 hai lần chạy lần lượt đều chạy bình thường (khóa được nhả khi vòng kết thúc)', () => {
+    assert.equal(apply().status, 0)
+    assert.equal(apply().status, 0)
   })
 })

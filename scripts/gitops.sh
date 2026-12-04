@@ -21,7 +21,8 @@
 #                   mới phải có chữ ký SSH hợp lệ của một khóa trong tệp (git verify-commit) mới được triển khai; không thì bị từ chối và
 #                   ghi nhật ký, hệ thống giữ bản cũ. Trống: chạy KHÔNG kiểm chữ ký và in cảnh báo mỗi vòng. Chỉ kiểm commit đầu nhánh
 #                   (commit cha không được kiểm riêng).
-# Trạng thái nằm trong .git (không thuộc kho): gitops-branch, gitops-applied (bản tốt đang chạy), gitops-bad, gitops-status.
+# Trạng thái nằm trong .git (không thuộc kho): gitops-branch, gitops-applied (bản tốt đang chạy), gitops-bad, gitops-status, gitops.flock
+# (khóa flock: một vòng tại một thời điểm, hệ điều hành tự nhả khi tiến trình chết, kể cả bị kill -9).
 # Máy triển khai chạy bản ở dạng "detached HEAD" đúng mã commit; đừng sửa tay trong thư mục này (git sẽ từ chối, không ghi đè).
 # shortcut: migration CSDL chỉ tiến (các tệp chạy lại được, chỉ thêm), hoàn tác chỉ đưa mã và cấu hình về bản cũ, không hạ lược đồ;
 # mỗi máy tự kéo và tự hòa giải, rollout chỉ điều phối thứ tự qua ssh, chưa có giao diện xem cả cụm như ArgoCD.
@@ -106,13 +107,15 @@ record() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $1 $(git rev-parse --short HEAD)
 open_rev() { git -c advice.detachedHead=false checkout -q --detach "$1"; }
 
 apply() {
-  # Một vòng tại một thời điểm (watch và lệnh tay không chồng nhau).
-  mkdir "$GIT_DIR/gitops.lock" 2>/dev/null || { echo "Đang có một vòng hòa giải khác chạy." >&2; return 1; }
-  trap 'rmdir "$GIT_DIR/gitops.lock"' EXIT
+  # Một vòng tại một thời điểm (watch và lệnh tay không chồng nhau). flock gắn với tiến trình: bị kill thì hệ điều hành nhả khóa,
+  # không kẹt như khóa bằng mkdir. Lệnh con đóng fd 9 (9>&-) để một lệnh con còn sống sau khi gitops chết không giữ khóa thay.
+  command -v flock >/dev/null 2>&1 || { echo "Thiếu lệnh flock (gói util-linux)." >&2; return 1; }
+  exec 9>"$GIT_DIR/gitops.flock"
+  flock -n 9 || { echo "Đang có một vòng hòa giải khác chạy." >&2; return 1; }
   branch="${GITOPS_BRANCH:-$(cat "$GIT_DIR/gitops-branch" 2>/dev/null || git symbolic-ref -q --short HEAD || true)}"
   [ -n "$branch" ] || { echo "Chưa biết nhánh theo dõi: đặt GITOPS_BRANCH" >&2; return 1; }
   echo "$branch" > "$GIT_DIR/gitops-branch"
-  git fetch -q origin "$branch"
+  git fetch -q origin "$branch" 9>&-
   if [ -z "${GITOPS_ALLOWED_SIGNERS:-}" ]; then
     echo "CẢNH BÁO: chưa đặt GITOPS_ALLOWED_SIGNERS, đang chạy chế độ KHÔNG kiểm chữ ký commit: ai đẩy được lên nhánh theo dõi là triển khai được." >&2
   fi
@@ -127,26 +130,26 @@ apply() {
   if [ "$target" = "$last" ]; then
     # Sửa lệch: dịch vụ đang dừng hay bị đổi tay được tạo lại theo cấu hình trong kho (compose so cấu hình băm của từng container).
     [ "$(git rev-parse HEAD)" = "$last" ] || open_rev "$last"
-    drift="$(docker compose up -d 2>&1 | grep -E 'Creat|Recreat|Starting' | grep -v hasura-init || true)"
+    drift="$(docker compose up -d 2>&1 9>&- | grep -E 'Creat|Recreat|Starting' | grep -v hasura-init || true)"
     [ -n "$drift" ] && echo "Đã sửa lệch so với kho:" && echo "$drift"
     record synced "Hệ thống khớp với kho ở $(git rev-parse --short HEAD)."
     return 0
   fi
 
   echo "Bản mới trên $branch: $(short "$target") (đang chạy: ${last:+$(short "$last")})"
-  if ! verify_signature "$target"; then
+  if ! verify_signature "$target" 9>&-; then
     [ -n "$last" ] && [ "$(git rev-parse HEAD)" != "$last" ] && open_rev "$last"
     record rejected "Bản $(short "$target") không có chữ ký hợp lệ trong GITOPS_ALLOWED_SIGNERS: không triển khai, giữ bản ${last:+$(short "$last")}."
     return 1
   fi
   open_rev "$target"
-  if ! check; then
+  if ! check 9>&-; then
     echo "$target" > "$BAD"
     [ -n "$last" ] && open_rev "$last"
     record failed "Cấu hình bản $(short "$target") không hợp lệ: không triển khai, giữ bản ${last:+$(short "$last")}."
     return 1
   fi
-  if deploy "$last" && healthy; then
+  if deploy "$last" 9>&- && healthy 9>&-; then
     echo "$target" > "$STATE"
     rm -f "$BAD"
     record synced "Đã triển khai $(short "$target"), hệ thống khỏe."
@@ -159,7 +162,7 @@ apply() {
   fi
   echo "Bản $(short "$target") không khỏe: hoàn tác về $(short "$last")" >&2
   open_rev "$last"
-  if deploy "$target" && healthy; then
+  if deploy "$target" 9>&- && healthy 9>&-; then
     record rolled-back "Bản $(short "$target") hỏng, đã tự hoàn tác về $(short "$last")."
   else
     record failed "Bản $(short "$target") hỏng và hoàn tác về $(short "$last") cũng chưa khỏe: cần người xem."
