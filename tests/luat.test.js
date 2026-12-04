@@ -78,8 +78,12 @@ describe('LUAT: Thể lệ và Đề thi — điều khoản ngoài bảng đi�
   })
   test('LUAT-09 đề thi: Tầng 1 không giao diện — không dịch vụ lõi nào công bố cổng giao diện ra ngoài (trừ trang đăng nhập SSO)', () => {
     const compose = read('docker-compose.yml')
-    const published = [...compose.matchAll(/^\s*-\s*"(\d+):\d+"/gm)].map((m) => Number(m[1])).sort((a, b) => a - b)
+    // Thay ${BIEN:-mặc định} bằng giá trị mặc định rồi lấy cổng máy chủ (bỏ địa chỉ gắn nếu có).
+    const macDinh = compose.replace(/\$\{[A-Z_]+:-([^}]*)\}/g, '$1')
+    const published = [...macDinh.matchAll(/^\s*-\s*"(?:[\d.]+:)?(\d+):\d+"/gm)].map((m) => Number(m[1])).sort((a, b) => a - b)
     assert.deepEqual(published, [3000, 8081, 9080])
+    // Cổng Keycloak mặc định chỉ gắn vào 127.0.0.1, không mở trên mọi địa chỉ.
+    assert.match(compose, /"\$\{KEYCLOAK_BIND:-127\.0\.0\.1\}:\$\{KEYCLOAK_PORT:-8081\}:8080"/)
   })
   test('LUAT-10 đề thi: mô hình chạy được bằng đúng một lệnh dựng từ mã nguồn, không bước thủ công ẩn', () => {
     const r = read('README.md')
