@@ -16,6 +16,8 @@ export function hsmConfigError(env = process.env) {
 }
 
 async function call(method, path, body) {
+  // Khóa đã nằm trong HSM mà HSM_URL bị bỏ: từ chối rõ ràng, KHÔNG lùi về khóa phần mềm (xóa một biến môi trường không được vô hiệu HSM).
+  if (!hsmEnabled()) throw new Error('Khóa ký nằm trong HSM nhưng HSM_URL đang trống: bật lại profile hsm và đặt HSM_URL, HSM_TOKEN')
   const res = await fetch(`${process.env.HSM_URL}${path}`, {
     method, headers: { authorization: `Bearer ${process.env.HSM_TOKEN}`, 'content-type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10_000),

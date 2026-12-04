@@ -147,6 +147,21 @@ test('HSM-U5 khóa neo chuyển sang HSM: mốc cũ (trước lúc thay) vẫn h
   } finally { hsm.restore() }
 })
 
+test('HSM-U7 tắt HSM (bỏ HSM_URL) sau khi khóa đã ở HSM: từ chối ký với lời rõ ràng, không lùi về hay sinh khóa phần mềm', async () => {
+  const rows = fakeStore()
+  const hsm = fakeHsm()
+  try {
+    await withEnv(HSM_ENV, () => ensureLeaf('default', 'u1', 'A'))
+    const before = rows.length
+    await withEnv({ ...HSM_ENV, HSM_URL: '' }, async () => {
+      const leaf = await ensureLeaf('default', 'u1', 'A')
+      assert.equal(leaf.hsm, 'user:default:u1', 'vẫn là khóa trong HSM')
+      await assert.rejects(() => signWith(leaf, 'du lieu'), /HSM_URL đang trống/)
+    })
+    assert.equal(rows.length, before, 'không sinh thêm khóa phần mềm nào')
+  } finally { hsm.restore() }
+})
+
 test('HSM-U6 HSM từ chối (sai token, mất khóa) thì báo lỗi rõ, không lùi về khóa phần mềm', async () => {
   fakeStore()
   const hsm = fakeHsm()
