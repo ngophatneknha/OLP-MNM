@@ -62,7 +62,7 @@ test('verifyToken: chỉ nhận token RS256 ký bằng khóa trong JWKS của re
   const other = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
   const jwks = createServer((_, res) => res.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }] }))).listen(0)
   process.env.KEYCLOAK_INTERNAL_URL = `http://127.0.0.1:${jwks.address().port}`
-  const { verifyToken } = await import(`./ws.js?jwks=${Date.now()}`)
+  const { verifyToken } = await import(`./auth.js?jwks=${Date.now()}`)
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
   const jwt = (claims, key = privateKey, header = { alg: 'RS256', kid: 'k1' }) => {
     const data = `${b64(header)}.${b64(claims)}`

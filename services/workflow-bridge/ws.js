@@ -5,35 +5,16 @@
 // trình duyệt nhận nhịp rồi tự tải lại bằng GraphQL với token của chính mình.
 // Trình duyệt không gửi được tiêu đề Authorization khi mở WebSocket, nên cổng API không xác thực được ở bước bắt tay:
 // tin đầu tiên phải là {"token": "<access token Keycloak>"} trong 5 giây; bridge kiểm chữ ký RS256 bằng khóa công khai (JWKS)
-// của realm dxlab và hạn dùng (thư viện `jose`, MIT). Token không nằm trên URL nên không lọt vào nhật ký truy cập.
+// của realm dxlab và hạn dùng (auth.js). Token không nằm trên URL nên không lọt vào nhật ký truy cập.
 import { WebSocketServer } from 'ws'
-import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { verifyToken } from './auth.js'
 
-const KC = process.env.KEYCLOAK_INTERNAL_URL ?? 'http://keycloak:8080'
 const MAX_CLIENTS = 500
 const MAX_MESSAGE = 16 * 1024 // tin xác thực ngắn; trình duyệt không gửi dữ liệu qua kênh này
 const AUTH_MS = 5000
 const PING_MS = 15_000
 const clients = new Set()
 let beat
-
-const jwks = createRemoteJWKSet(new URL(`${KC}/realms/dxlab/protocol/openid-connect/certs`))
-
-/** Kiểm access token Keycloak: RS256, đúng khóa của realm dxlab, còn hạn. Trả claims; sai thì ném. */
-export async function verifyToken(token) {
-  if (String(token ?? '').split('.').length !== 3) throw new Error('token sai dạng')
-  let payload
-  try {
-    ({ payload } = await jwtVerify(token, jwks, { algorithms: ['RS256'] }))
-  } catch (err) {
-    if (err.code === 'ERR_JWT_EXPIRED') throw new Error('token hết hạn')
-    if (err.code === 'ERR_JOSE_ALG_NOT_ALLOWED') throw new Error('thuật toán ký không được nhận')
-    throw new Error(`chữ ký token sai (${err.code ?? err.message})`)
-  }
-  // Keycloak ghi iss theo địa chỉ công khai, bridge tải JWKS theo địa chỉ nội bộ: chỉ so phần realm.
-  if (!String(payload.iss ?? '').endsWith('/realms/dxlab')) throw new Error('token không thuộc realm dxlab')
-  return payload
-}
 
 /** Báo mọi kết nối WebSocket đã xác thực rằng có dữ liệu mới. */
 export function broadcast() {
