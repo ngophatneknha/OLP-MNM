@@ -360,12 +360,14 @@ describe('Z: Nguyên lý Zero-Trust và vận hành (đề thi mục 4, nguyên 
     for (const f of ['services/workflow-bridge/pki.js', 'services/workflow-bridge/hsm.js', 'infra/hsm/server.py']) assert.ok(existsSync(join(ROOT, f)), f)
   })
   test('Z-08 sao lưu tự động theo lịch: dịch vụ backup (ca chạy thật OPS-BACKUP ở tests/ops.test.js)', () => assert.match(readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8'), /backup:[\s\S]*profiles: \["backup"\]/))
-  test('Z-09 truyền thông thời gian thực bằng WebSocket (kênh /ws, dự phòng SSE) và thiết bị gửi số đo bằng MQTT 3.1.1 (profile mqtt); ca chạy thật RT-01 đến RT-03 (tests/realtime.test.js); chưa có OPC UA', () => {
+  test('Z-09 truyền thông thời gian thực bằng WebSocket (kênh /ws, dự phòng SSE) và thiết bị gửi số đo bằng MQTT 3.1.1 (profile mqtt) hoặc OPC UA qua cổng opcua; ca chạy thật RT-01 đến RT-03 (tests/realtime.test.js), OPC-01 đến OPC-04 (tests/opcua.test.js)', () => {
     assert.match(readFileSync(join(ROOT, 'infra/apisix/apisix.yaml'), 'utf8'), /id: ws\s+uris: \["\/ws"\]\s+enable_websocket: true/)
     assert.match(readFileSync(join(ROOT, 'web/nginx.conf.template'), 'utf8'), /location = \/ws/)
     assert.match(readFileSync(join(ROOT, 'web/src/lib.js'), 'utf8'), /startSocket\(/)
     assert.match(readFileSync(join(ROOT, 'services/workflow-bridge/bridge.js'), 'utf8'), /attachSocket\(server\)/)
     assert.match(readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8'), /mqtt:[\s\S]*profiles: \["mqtt"\][\s\S]*node mqtt\.js/)
+    assert.match(readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8'), /opcua:\s+build: \.\/services\/opcua-gateway\s+profiles: \["opcua"\]/)
+    assert.match(readFileSync(join(ROOT, 'services/opcua-gateway/gateway.js'), 'utf8'), /MessageSecurityMode\.SignAndEncrypt/)
   })
   test('Z-10 GitOps có bộ điều khiển: kéo từ Git, kiểm sức khỏe, tự hoàn tác và chặn bản hỏng, sửa lệch, rollout nhiều máy, chạy thành dịch vụ hệ thống; ca chạy thật GITOPS-01 đến GITOPS-04 (tests/gitops.test.js). Cho Docker Compose, không phải ArgoCD/Flux', () => {
     const g = readFileSync(join(ROOT, 'scripts/gitops.sh'), 'utf8')
