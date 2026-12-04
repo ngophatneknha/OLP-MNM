@@ -33,6 +33,7 @@ import { sql, lit, adminHeaders } from './db.js'
 import { maskPii } from './pii.js'
 import { startRelay } from './stream.js'
 import { attachSocket } from './ws.js'
+import { authenticate } from './auth.js'
 import { handleSearch, syncIndex } from './search.js'
 import { opine, ensureAutonomy, ensureAllAutonomy } from './probation.js'
 
@@ -208,6 +209,10 @@ setInterval(() => withSpan('archive daily', { root: true }, archiveAll).catch((e
 
 async function route(req, res) {
   accessLog(req, res)
+  // Cổng 3000 mở cho mọi container cùng mạng: không tin phần giữa của JWT nếu chưa kiểm chữ ký (H1).
+  try { await authenticate(req) } catch (err) {
+    return res.writeHead(err.status ?? 401, { 'content-type': 'application/json' }).end(JSON.stringify({ message: err.message }))
+  }
   if (req.url.startsWith('/events')) return handleEvents(req, res)
   if (req.url.startsWith('/archive') || req.url.startsWith('/lineage') || req.url.startsWith('/audit')) return handleCold(req, res)
   if (req.url.startsWith('/ingest')) return handleIngest(req, res)

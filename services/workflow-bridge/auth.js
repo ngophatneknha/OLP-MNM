@@ -23,3 +23,22 @@ export async function verifyToken(token) {
   if (!String(payload.iss ?? '').endsWith('/realms/dxlab')) throw new Error('token không thuộc realm dxlab')
   return payload
 }
+
+/**
+ * Xác thực người gọi ở đầu mỗi yêu cầu HTTP: có tiêu đề Authorization thì phải là "Bearer <token>" hợp lệ (chữ ký, hạn, iss);
+ * claims đã kiểm đặt vào req.claims, các tuyến chỉ đọc từ đó (cold.js: claimsOf). Không có tiêu đề: req.claims = {}, tuyến
+ * nào cần người đăng nhập tự trả 401/403 như trước. Sai thì ném lỗi có status 401 để bridge trả ngay, không vào tuyến.
+ */
+export async function authenticate(req, check = verifyToken) {
+  req.claims = {}
+  const header = req.headers.authorization
+  if (header === undefined) return req.claims
+  const m = /^Bearer\s+(\S+)$/i.exec(header)
+  if (!m) throw Object.assign(new Error('Tiêu đề Authorization phải dạng Bearer <token>'), { status: 401 })
+  try {
+    req.claims = await check(m[1])
+  } catch (err) {
+    throw Object.assign(new Error(`Token không hợp lệ: ${err.message}`), { status: 401 })
+  }
+  return req.claims
+}
