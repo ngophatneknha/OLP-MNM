@@ -218,8 +218,21 @@ routes:
       type: roundrobin
       nodes:
         "workflow-bridge:3000": 1
+  # Chỉ phần đăng nhập SSO của Keycloak đi qua cổng (LUAT-09). /auth/admin*, /auth/metrics, /auth/health... không khớp tuyến nào nên nhận 404;
+  # tuyến auth-chan bên dưới chặn rõ ràng trang quản trị để không ai mở lại nhầm khi sửa tuyến auth.
+  - id: auth-chan
+    priority: 10
+    uris: ["/auth/admin", "/auth/admin/*", "/auth/metrics*", "/auth/health*"]
+    plugins:
+      response-rewrite:
+        status_code: 404
+        body: "Not Found"
+    upstream:
+      type: roundrobin
+      nodes:
+        "keycloak:8080": 1
   - id: auth
-    uris: ["/auth/*"]
+    uris: ["/auth/realms/*", "/auth/resources/*", "/auth/js/*"]
     upstream:
       type: roundrobin
       nodes:
