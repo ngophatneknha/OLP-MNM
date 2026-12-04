@@ -241,12 +241,11 @@ services:
   # hồ sơ theo mẫu outbox khi đặt NATS_URL=nats://nats:4222. Bắt buộc TLS (CA riêng do nats-certs tạo một lần) và tài khoản riêng
   # theo quyền tối thiểu (infra/nats/nats.conf); cổng chỉ mở trên 127.0.0.1 của máy chủ.
   nats-certs:
-    image: node:22.19.0-alpine
+    build: ./services/workflow-bridge
     profiles: ["stream"]
-    working_dir: /app
+    user: root # ghi vào volume natscerts mới tạo (thuộc root)
     command: node natscert.js /certs
     volumes:
-      - ./services/workflow-bridge:/app:ro
       - natscerts:/certs
   nats:
     image: nats:2.14.10-alpine # Apache-2.0
@@ -280,15 +279,12 @@ services:
   # nên xác thực token thiết bị, kiểm dữ liệu, mở hồ sơ sửa chữa giống đường HTTP (services/workflow-bridge/mqtt.js, không cần broker riêng).
   # Mặc định chỉ mở trên 127.0.0.1; cho thiết bị trong mạng nội bộ gửi vào thì đặt MQTT_BIND=0.0.0.0 (chưa có TLS: đặt sau proxy TCP có TLS khi ra Internet).
   mqtt:
-    image: node:22.19.0-alpine
+    build: ./services/workflow-bridge
     profiles: ["mqtt"]
     restart: unless-stopped
-    working_dir: /app
     command: node mqtt.js
     environment:
       BRIDGE_URL: http://workflow-bridge:3000
-    volumes:
-      - ./services/workflow-bridge:/app:ro
     ports:
       - "${MQTT_BIND:-127.0.0.1}:1883:1883"
     healthcheck:

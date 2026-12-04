@@ -48,7 +48,7 @@ check() {
 }
 
 # Dịch vụ gắn (bind mount) tệp hay thư mục của kho mà có tệp đổi: phải tạo lại container. Gắn một tệp thì container giữ tệp cũ
-# (git thay tệp bằng tệp mới, khác inode); gắn thư mục mã (workflow-bridge) thì tiến trình vẫn chạy mã đã nạp. Không có danh sách tệp
+# (git thay tệp bằng tệp mới, khác inode); mã của workflow-bridge nằm trong image nên đã được `up -d --build` dựng lại. Không có danh sách tệp
 # đổi (lần apply đầu) thì coi mọi tệp của kho là đổi. PostgreSQL không cần tạo lại (thư mục init chỉ dùng khi volume trống,
 # migration đã áp bằng migrate.sh); hasura-init luôn được chạy lại ở cuối.
 mounted() {

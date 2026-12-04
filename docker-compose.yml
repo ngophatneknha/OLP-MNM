@@ -109,12 +109,11 @@ services:
       retries: 5
       start_period: 90s
 
-  # Biên dịch ứng dụng (spec -> BPMN + view) và nối sự kiện Hasura -> Flowable. Mã nguồn: services/workflow-bridge.
+  # Biên dịch ứng dụng (spec -> BPMN + view) và nối sự kiện Hasura -> Flowable. Mã nguồn: services/workflow-bridge, dựng thành image
+  # (chạy được ở bất kỳ đâu, không phụ thuộc thư mục mã); đổi mã thì `docker compose up -d --build`.
   workflow-bridge:
-    image: node:22.19.0-alpine
+    build: ./services/workflow-bridge
     restart: unless-stopped
-    working_dir: /app
-    command: node bridge.js
     environment:
       BRIDGE_SECRET: ${BRIDGE_SECRET}
       FLOWABLE_URL: http://flowable:8080/flowable-rest/service
@@ -164,7 +163,6 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
     volumes:
-      - ./services/workflow-bridge:/app:ro
       - ./library:/library:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -S --spider http://127.0.0.1:3000/ 2>&1 | grep -q HTTP/"]
