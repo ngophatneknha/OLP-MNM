@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { X509Certificate, createVerify } from 'node:crypto'
-import { GW, ROLE, login, publishApp, submit, act, waitStatus, until, as, sql, gwFetch } from './lib.js'
+import { GW, ROLE, login, publishApp, submit, act, waitStatus, until, as, sql, run, gwFetch } from './lib.js'
 
 const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
 const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
@@ -31,10 +31,13 @@ describe('PKI: chữ ký số cho phê duyệt', () => {
   })
 
   test('PKI-02 chứng thư X.509 thật: do CA của tổ chức cấp, đúng người ký, chữ ký kiểm chứng được bằng thư viện mật mã chuẩn', () => {
-    const [cert, ca, payload, signature] = sql(`select s.cert_pem || '~~' || (select cert_pem from pki_key where subject = 'ca:default') || '~~' || s.payload || '~~' || s.signature from event_signature s where s.event_id = ${eventA}`).split('~~')
+    const [cert, payload, signature] = sql(`select s.cert_pem || '~~' || s.payload || '~~' || s.signature from event_signature s where s.event_id = ${eventA}`).split('~~')
     const leaf = new X509Certificate(cert)
-    const root = new X509Certificate(ca)
-    assert.ok(leaf.verify(root.publicKey), 'chứng thư người ký không do CA cấp')
+    // Tổ chức có thể có nhiều CA (CA mới khi chuyển khóa sang HSM, dòng 'ca:default#n'): đúng MỘT CA của tổ chức ký chứng thư này.
+    const cas = sql("select string_agg(cert_pem, '~~' order by created_at) from pki_key where subject = 'ca:default' or subject like 'ca:default#%'").split('~~')
+    const issuers = cas.map((pem) => new X509Certificate(pem)).filter((c) => leaf.verify(c.publicKey))
+    assert.equal(issuers.length, 1, 'chứng thư người ký không do CA của tổ chức cấp')
+    const root = issuers[0]
     assert.ok(root.ca && !leaf.ca)
     assert.equal(leaf.issuer.includes('DX-Lab CA default'), true)
     const check = (text) => createVerify('sha256').update(text).verify(leaf.publicKey, Buffer.from(signature, 'base64'))
@@ -50,7 +53,8 @@ describe('PKI: chữ ký số cho phê duyệt', () => {
     bad('truncate event_signature')
     bad(`update pki_key set cert_pem = 'x' where subject = 'ca:default'`)
     bad(`delete from pki_key where subject = 'ca:default'`)
-    assert.equal(sql(`select count(*) from pki_key where key_enc not like 'v1:%' or key_enc like '%PRIVATE KEY%'`), '0')
+    // 'v1:' khóa riêng đã mã hóa; 'hsm:' chỉ là nhãn của khóa nằm trong HSM (profile hsm). Không bao giờ có khóa trần.
+    assert.equal(sql(`select count(*) from pki_key where (key_enc not like 'v1:%' and key_enc !~ '^hsm:') or key_enc like '%PRIVATE KEY%'`), '0')
     const r = await as('director1', '{ pki_key { subject } }')
     assert.ok(r.errors, 'bảng khóa không được mở qua Hasura')
   })
@@ -87,5 +91,66 @@ describe('PKI: chữ ký số cho phê duyệt', () => {
 
   test('PKI-07 hành động của AI không bị ký thay người', () => {
     assert.equal(sql(`select count(*) from event_signature s join submission_event e on e.id = s.event_id where e.actor_id = 'ai'`), '0')
+  })
+})
+
+// Khóa ký số trong HSM (profile hsm, infra/hsm): chạy sau khi bật HSM_URL, HSM_TOKEN, HSM_PIN, HSM_SO_PIN và --profile hsm (xem ci.yml).
+// Mã ca: HSM-xx. Hệ thống đã ký bằng khóa phần mềm từ trước (các ca PKI ở trên) nên đây cũng là ca chuyển từ khóa phần mềm sang HSM.
+const HSM = { skip: process.env.HSM_OPTIONAL ? false : 'đặt HSM_OPTIONAL=1 sau khi bật profile hsm và HSM_URL=http://hsm:8100' }
+/** Chạy một đoạn Node trong container, in JSON ra; dùng để gọi trạm HSM từ bên trong mạng Docker. */
+const inService = (service, script) => JSON.parse(run('docker', ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', 'exec', '-T', service, 'node', '--input-type=module', '-e', script]).trim())
+const hsmGet = (path, auth = 'process.env.HSM_TOKEN') => inService('workflow-bridge', `
+  try { const r = await fetch('http://hsm:8100${path}', { headers: { authorization: 'Bearer ' + ${auth} } }); console.log(JSON.stringify({ status: r.status, body: await r.json() })) }
+  catch (err) { console.log(JSON.stringify({ error: err.cause?.code ?? err.message })) }`)
+
+describe('HSM: khóa ký số nằm trong HSM (PKCS#11, SoftHSM2)', () => {
+  let sub
+  test('HSM-01 duyệt sau khi bật HSM: CA mới và chứng thư người ký mới có khóa trong HSM; CSDL chỉ giữ nhãn khóa, không còn khóa riêng', HSM, async () => {
+    const app = await publishApp(ONE_STEP)
+    sub = (await submit('staff1', app, { so_tien: 7_000_000 })).data.insert_submission_one.id
+    await waitStatus('manager1', sub, { current_step: 'truong_phong' })
+    assert.ok(!(await act('manager1', sub, 'truong_phong', 'approve', 'Ký trong HSM')).errors)
+    await until(() => sql(`select 1 from event_signature s join submission_event e on e.id = s.event_id where e.submission_id = '${sub}'`) || false, 'chữ ký HSM')
+    const fp = sql(`select s.cert_fingerprint from event_signature s join submission_event e on e.id = s.event_id where e.submission_id = '${sub}'`)
+    const [subject, keyEnc] = sql(`select subject, key_enc from pki_key where cert_pem = (select cert_pem from event_signature where cert_fingerprint = '${fp}' limit 1)`).split('|')
+    assert.match(subject, /^user:default:/)
+    assert.match(keyEnc, /^hsm:user:default:/, 'chứng thư người ký: khóa nằm trong HSM')
+    const ca = sql("select key_enc from pki_key where subject = 'ca:default' or subject like 'ca:default#%' order by created_at desc limit 1")
+    assert.match(ca, /^hsm:ca:default/, 'CA hiện tại của tổ chức: khóa nằm trong HSM')
+    const key = hsmGet(`/keys/${encodeURIComponent(keyEnc.slice(4))}`)
+    assert.equal(key.status, 200)
+    assert.equal(key.body.sensitive, true)
+    assert.equal(key.body.extractable, false, 'khóa không xuất ra được khỏi HSM')
+    assert.equal(key.body.never_extractable, true)
+  })
+
+  test('HSM-02 chữ ký do HSM ký kiểm hợp lệ theo chuỗi chứng thư; chữ ký cũ (khóa phần mềm, CA cũ) vẫn hợp lệ', HSM, async () => {
+    for (const s of [sub, sql("select e.submission_id from submission_event e join event_signature s on s.event_id = e.id join pki_key k on k.cert_pem = s.cert_pem where k.org_id = 'default' and k.key_enc like 'v1:%' limit 1")]) {
+      const v = await (await call('manager1', `/signatures/verify?submission=${s}`)).json()
+      const signed = v.filter((e) => e.signed)
+      assert.ok(signed.length >= 1, s)
+      for (const e of signed) assert.equal(e.valid, true, JSON.stringify(e))
+    }
+    const ca = await (await call('director1', '/pki/ca')).text()
+    assert.match(ca, /BEGIN CERTIFICATE/)
+    assert.equal(new X509Certificate(ca).fingerprint256, new X509Certificate(sql("select cert_pem from pki_key where subject like 'ca:default%' order by created_at desc limit 1") + '\n').fingerprint256, '/pki/ca trả CA hiện tại (trong HSM)')
+  })
+
+  test('HSM-03 (nghịch) trạm HSM: thiếu hay sai token bị 401; không có lệnh xuất khóa; container khác ngoài bridge không tới được; không công bố cổng', HSM, () => {
+    assert.equal(hsmGet('/keys/ca:default', "'sai-token'").status, 401)
+    assert.equal(hsmGet('/keys/ca:default', "''").status, 401)
+    assert.equal(hsmGet('/export/ca:default').status, 404)
+    const fromWeb = run('docker', ['compose', 'exec', '-T', 'web', 'sh', '-c', 'wget -q -T 3 -O- http://hsm:8100/healthz 2>&1 || echo KHONG_TOI'], { stdio: ['ignore', 'pipe', 'pipe'] })
+    assert.match(fromWeb, /KHONG_TOI|bad address|timed out/i, 'container web không tới được HSM')
+    const ports = run('docker', ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', 'ps', 'hsm', '--format', '{{.Publishers}}'])
+    assert.doesNotMatch(ports, /PublishedPort:[1-9]/, 'không cổng nào ra máy chủ')
+  })
+
+  test('HSM-04 mốc neo chuỗi băm ký bằng khóa neo trong HSM; /audit/verify vẫn khớp (mốc cũ ký bằng khóa phần mềm trước lúc thay vẫn hợp lệ)', HSM, async () => {
+    const anchor = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
+    assert.ok(anchor.s3_key, JSON.stringify(anchor))
+    assert.match(sql("select key_enc from pki_key where subject like 'anchor%' order by created_at desc limit 1"), /^hsm:anchor/)
+    const v = await (await call('director1', '/audit/verify')).json()
+    assert.equal(v.ok, true, JSON.stringify(v.problems))
   })
 })
