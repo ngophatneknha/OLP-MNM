@@ -15,7 +15,7 @@
 // Máy khách NATS là thư viện nats (nats.js, Apache-2.0, của dự án NATS).
 // Bảo mật: máy chủ yêu cầu TLS (CA riêng do dịch vụ nats-certs tạo); máy khách chỉ tin CA trong NATS_CA, thiếu CA thì chứng thư của
 // máy chủ không kiểm chứng được và kết nối bị từ chối trước khi gửi mật khẩu. Xác thực bằng tài khoản riêng (NATS_USER/NATS_PASSWORD):
-// tài khoản của bridge chỉ được phát dx.> và quản lý stream DX, tài khoản đọc chỉ được nghe (infra/nats/nats.conf). Một tài khoản lộ
+// tài khoản của bridge chỉ được phát dx.> và quản lý stream DX (cộng tạo, phát, đọc stream mốc neo DX_ANCHOR), tài khoản đọc chỉ được nghe (infra/nats/nats.conf). Một tài khoản lộ
 // không cho phép giả tin của bên kia.
 // shortcut: thứ tự tin trên NATS gần đúng theo id (tin commit trễ đến sau), bên nghe sắp lại theo event_id nếu cần.
 import { readFileSync } from 'node:fs'
@@ -47,6 +47,42 @@ export async function ensureStream(nc) {
   } catch (err) {
     if (err.api_error?.err_code !== 10058) throw err // 10058: stream đã có
     await jsm.streams.update(STREAM, cfg)
+  }
+}
+
+// Stream giữ mốc neo chuỗi băm (anchor.js): không ai xóa hay dọn được từng tin (deny_delete, deny_purge), giữ mãi (không max_age).
+// Tài khoản bridge chỉ được tạo stream, đọc thông tin, phát tin và đọc tin cuối (infra/nats/nats.conf); không có quyền cập nhật,
+// xóa, dọn stream. Người có quyền quản trị NATS vẫn xóa được cả stream: bảng chain_anchor ghi số thứ tự tin để phát hiện việc đó.
+export const ANCHOR_STREAM = 'DX_ANCHOR'
+export const ANCHOR_SUBJECT = 'anchor.chain'
+export const ANCHOR_CONFIG = { name: ANCHOR_STREAM, subjects: [ANCHOR_SUBJECT], storage: 'file', retention: 'limits', max_age: 0, num_replicas: 1, deny_delete: true, deny_purge: true, duplicate_window: WINDOW_NS }
+
+/** Tạo stream mốc neo nếu chưa có; đã có thì chỉ kiểm nó còn ở chế độ cấm xóa, cấm dọn (không cập nhật: bridge không có quyền đó). */
+export async function ensureAnchorStream(nc) {
+  const jsm = await nc.jetstreamManager({ checkAPI: false })
+  let info
+  try {
+    info = await jsm.streams.add(ANCHOR_CONFIG)
+  } catch (err) {
+    if (err.api_error?.err_code !== 10058) throw err // 10058: stream đã có với cấu hình khác
+    info = await jsm.streams.info(ANCHOR_STREAM)
+  }
+  if (!info.config.deny_delete || !info.config.deny_purge) throw new Error('NATS: stream mốc neo không ở chế độ cấm xóa, cấm dọn')
+}
+/** Ghi một mốc neo (đối tượng { doc, signature, cert }); trả số thứ tự trong stream. Cùng mã băm thì JetStream bỏ tin trùng. */
+export async function publishAnchor(nc, anchor, docSha) {
+  const ack = await nc.jetstream({ timeout: ACK_TIMEOUT_MS }).publish(ANCHOR_SUBJECT, JSON.stringify(anchor), { msgID: `anchor:${docSha}` })
+  return ack.seq
+}
+/** Mốc neo mới nhất trong stream: { seq, data } hoặc null nếu chưa có tin nào. */
+export async function lastAnchorMessage(nc) {
+  const jsm = await nc.jetstreamManager({ checkAPI: false })
+  try {
+    const m = await jsm.streams.getMessage(ANCHOR_STREAM, { last_by_subj: ANCHOR_SUBJECT })
+    return { seq: m.seq, data: new TextDecoder().decode(m.data) }
+  } catch (err) {
+    if (err.api_error?.err_code === 10037 || err.api_error?.code === 404) return null // chưa có tin
+    throw err
   }
 }
 

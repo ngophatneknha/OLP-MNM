@@ -39,16 +39,23 @@ CREATE INDEX IF NOT EXISTS audit_log_row ON audit_log (table_name, row_key, id);
 CREATE INDEX IF NOT EXISTS audit_log_org ON audit_log (org_id, id);
 CREATE INDEX IF NOT EXISTS audit_log_trace ON audit_log (trace_id) WHERE trace_id IS NOT NULL;
 
+-- Mỗi tổ chức một chuỗi băm riêng (chain = 'org:<mã tổ chức>'), dòng không thuộc tổ chức nào vào chuỗi nền tảng ('platform'); nhờ vậy
+-- giao dịch của hai tổ chức không xếp hàng chờ nhau. Dòng ghi trước khi tách chuỗi (một chuỗi chung) mang chain = 'legacy', giữ nguyên
+-- mã băm cũ và vẫn kiểm được; chuỗi này không được nối thêm. Thêm cột chạy lại được, áp vào CSDL đang chạy bằng scripts/migrate.sh.
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS chain text NOT NULL DEFAULT 'legacy';
+CREATE INDEX IF NOT EXISTS audit_log_chain ON audit_log (chain, id);
+
 DROP TRIGGER IF EXISTS audit_log_immutable ON audit_log;
 CREATE TRIGGER audit_log_immutable BEFORE UPDATE OR DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION forbid_change();
 DROP TRIGGER IF EXISTS audit_log_no_truncate ON audit_log;
 CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log FOR EACH STATEMENT EXECUTE FUNCTION forbid_change();
 
 -- Mã băm của một dòng: dòng trước + các trường của dòng này, thời gian viết theo UTC để không phụ thuộc múi giờ của phiên.
+-- Tên chuỗi nằm trong mã băm (trừ chuỗi 'legacy': concat_ws bỏ qua NULL nên mã băm cũ không đổi), để không chuyển dòng sang chuỗi khác được.
 CREATE OR REPLACE FUNCTION audit_hash(prev text, a audit_log) RETURNS text LANGUAGE sql IMMUTABLE AS $$
   SELECT encode(sha256(convert_to(concat_ws('|', prev, a.id, to_char(a.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
     a.table_name, a.row_key, a.op, coalesce(a.org_id, ''), a.actor_id, coalesce(a.actor_role, ''), a.via, a.changes::text,
-    coalesce(a.trace_id, '')), 'UTF8')), 'hex')
+    coalesce(a.trace_id, ''), CASE WHEN a.chain <> 'legacy' THEN a.chain END), 'UTF8')), 'hex')
 $$;
 
 -- Trigger chung. Tham số: (1) cột khóa, cách nhau bởi dấu phẩy; (2) cột nhạy cảm chỉ ghi "đã đổi";
@@ -97,22 +104,25 @@ BEGIN
     a.via := 'admin'; a.actor_id := session_user; a.actor_role := coalesce(usr ->> 'x-hasura-role', 'admin');
   END IF;
 
-  -- Một khóa cho cả bảng để chuỗi băm đi đúng thứ tự (giữ tới hết giao dịch; các lần ghi khác chờ rất ngắn).
-  PERFORM pg_advisory_xact_lock(hashtext('dxlab-audit'));
-  SELECT l.entry_hash INTO prev FROM audit_log l ORDER BY l.id DESC LIMIT 1;
+  -- Mỗi chuỗi một khóa (giữ tới hết giao dịch) để chuỗi băm đi đúng thứ tự; chỉ các lần ghi cùng tổ chức chờ nhau, ngắn.
+  -- hashtext trả int4: hai chuỗi trùng khóa chỉ phải chờ nhau, không sai kết quả.
+  a.chain := CASE WHEN org IS NULL THEN 'platform' ELSE 'org:' || org END;
+  PERFORM pg_advisory_xact_lock(hashtext('dxlab-audit:' || a.chain));
+  SELECT l.entry_hash INTO prev FROM audit_log l WHERE l.chain = a.chain ORDER BY l.id DESC LIMIT 1;
   a.id := nextval(pg_get_serial_sequence('audit_log', 'id'));
   a.at := clock_timestamp();
   a.prev_hash := coalesce(prev, repeat('0', 64));
   a.entry_hash := audit_hash(a.prev_hash, a);
-  INSERT INTO audit_log (id, at, table_name, row_key, op, org_id, actor_id, actor_role, via, changes, trace_id, prev_hash, entry_hash) OVERRIDING SYSTEM VALUE
-  VALUES (a.id, a.at, a.table_name, a.row_key, a.op, a.org_id, a.actor_id, a.actor_role, a.via, a.changes, a.trace_id, a.prev_hash, a.entry_hash);
+  INSERT INTO audit_log (id, at, table_name, row_key, op, org_id, actor_id, actor_role, via, changes, trace_id, chain, prev_hash, entry_hash) OVERRIDING SYSTEM VALUE
+  VALUES (a.id, a.at, a.table_name, a.row_key, a.op, a.org_id, a.actor_id, a.actor_role, a.via, a.changes, a.trace_id, a.chain, a.prev_hash, a.entry_hash);
   RETURN NULL;
 END $$;
 
--- Kiểm chuỗi: trả về các dòng bị phá (nội dung bị sửa, dòng phía trước bị xóa hay bị chèn); chuỗi nguyên vẹn thì không có dòng nào.
+-- Kiểm từng chuỗi (legacy, platform, mỗi tổ chức một chuỗi): trả về các dòng bị phá (nội dung bị sửa, dòng phía trước bị xóa hay bị chèn);
+-- chuỗi nguyên vẹn thì không có dòng nào. Xóa mấy dòng CUỐI của một chuỗi thì chỉ mốc neo (anchor.js, ký đầu từng chuỗi) phát hiện được.
 CREATE OR REPLACE FUNCTION audit_broken() RETURNS TABLE (id bigint, problem text) LANGUAGE sql STABLE AS $$
   SELECT v.id, v.problem FROM (
-    SELECT l.id, l.prev_hash, l.entry_hash, lag(l.entry_hash) OVER (ORDER BY l.id) AS before, audit_hash(l.prev_hash, l) AS recomputed
+    SELECT l.id, l.prev_hash, l.entry_hash, lag(l.entry_hash) OVER (PARTITION BY l.chain ORDER BY l.id) AS before, audit_hash(l.prev_hash, l) AS recomputed
     FROM audit_log l
   ) x JOIN LATERAL (SELECT x.id,
       CASE WHEN x.prev_hash IS DISTINCT FROM coalesce(x.before, repeat('0', 64)) THEN 'mất hoặc chèn dòng phía trước'
@@ -163,3 +173,22 @@ DROP TRIGGER IF EXISTS lake_event_immutable ON lake_event;
 CREATE TRIGGER lake_event_immutable BEFORE UPDATE OR DELETE ON lake_event FOR EACH ROW EXECUTE FUNCTION forbid_change();
 DROP TRIGGER IF EXISTS lake_event_no_truncate ON lake_event;
 CREATE TRIGGER lake_event_no_truncate BEFORE TRUNCATE ON lake_event FOR EACH STATEMENT EXECUTE FUNCTION forbid_change();
+
+-- Mốc neo các chuỗi băm (services/workflow-bridge/anchor.js): bản tra cứu nhanh của các mốc đã ký và cất ra ngoài CSDL
+-- (kho S3 mốc neo, stream NATS DX_ANCHOR cấm xóa). Kiểm chứng luôn dựa vào bản ở ngoài; bảng này chỉ để xem lịch sử và để phát hiện
+-- stream NATS bị xóa (nats_seq tụt). Chỉ thêm, không sửa hay xóa. Chạy lại được (IF NOT EXISTS, DROP TRIGGER IF EXISTS).
+CREATE TABLE IF NOT EXISTS chain_anchor (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at         timestamptz NOT NULL,
+  doc        text NOT NULL,
+  doc_sha256 text NOT NULL CHECK (doc_sha256 ~ '^[0-9a-f]{64}$'),
+  signature  text NOT NULL,
+  cert_pem   text NOT NULL,
+  s3_key     text NOT NULL,
+  nats_seq   bigint,
+  incidents  integer NOT NULL DEFAULT 0 -- số sự cố chưa được giám đốc xác nhận tại mốc này
+);
+DROP TRIGGER IF EXISTS chain_anchor_immutable ON chain_anchor;
+CREATE TRIGGER chain_anchor_immutable BEFORE UPDATE OR DELETE ON chain_anchor FOR EACH ROW EXECUTE FUNCTION forbid_change();
+DROP TRIGGER IF EXISTS chain_anchor_no_truncate ON chain_anchor;
+CREATE TRIGGER chain_anchor_no_truncate BEFORE TRUNCATE ON chain_anchor FOR EACH STATEMENT EXECUTE FUNCTION forbid_change();
