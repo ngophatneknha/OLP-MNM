@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
 // SPDX-License-Identifier: Apache-2.0
 //
-// Chữ ký số cho phê duyệt (PKI phần mềm, không phụ thuộc gói ngoài, chỉ node:crypto).
+// Chữ ký số cho phê duyệt (PKI phần mềm): chứng thư X.509 dựng bằng thư viện @peculiar/x509 (MIT), ký và kiểm bằng node:crypto.
 //  - Mỗi tổ chức có một CA riêng (chứng thư X.509 tự ký, khóa ECDSA P-256).
 //  - Mỗi người duyệt có chứng thư riêng do CA của tổ chức cấp ở lần ký đầu tiên (hiệu lực 1 năm).
 //  - Mỗi hành động duyệt/từ chối được ký ECDSA-SHA256 trên bản tóm tắt chuẩn hóa (hồ sơ, bước, hành động, ghi chú, người ký, mã băm dữ liệu hồ sơ).
@@ -9,7 +9,9 @@
 // shortcut: PKI phần mềm. Khóa riêng nằm trong CSDL, mã hóa AES-256-GCM bằng khóa chủ PKI_MASTER_KEY (chưa đặt thì dùng HASURA_ADMIN_SECRET),
 // ký thay người dùng ngay tại máy chủ sau khi họ đăng nhập và duyệt. Chưa có HSM, chưa thu hồi chứng thư (CRL/OCSP), chưa có dấu thời gian
 // của bên thứ ba. Cần giá trị pháp lý cao thì ký ở thiết bị người dùng và giữ khóa CA trong HSM hoặc két (OpenBao transit).
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, scryptSync, createCipheriv, createDecipheriv, sign, verify, X509Certificate } from 'node:crypto'
+import { createPrivateKey, createPublicKey, randomBytes, scryptSync, createCipheriv, createDecipheriv, sign, verify, X509Certificate, webcrypto } from 'node:crypto'
+import 'reflect-metadata' // tsyringe (bên trong @peculiar/x509) cần
+import * as x509 from '@peculiar/x509'
 import { HttpError, asUser } from './files.js'
 import { claimsOf, orgOf } from './cold.js'
 import { sql, lit } from './db.js'
@@ -18,45 +20,31 @@ const MASTER = () => process.env.PKI_MASTER_KEY || process.env.HASURA_ADMIN_SECR
 const CA_YEARS = 10
 const LEAF_YEARS = 1
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const EC = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' }
+const UID = '0.9.2342.19200300.100.1.1'
 
-// ---- DER tối thiểu để dựng chứng thư X.509 v3 ----
-const len = (n) => (n < 128 ? Buffer.from([n]) : n < 256 ? Buffer.from([0x81, n]) : Buffer.from([0x82, n >> 8, n & 255]))
-const der = (tag, ...parts) => { const body = Buffer.concat(parts); return Buffer.concat([Buffer.from([tag]), len(body.length), body]) }
-const seq = (...p) => der(0x30, ...p)
-const set = (...p) => der(0x31, ...p)
-const oid = (s) => {
-  const n = s.split('.').map(Number)
-  const out = [40 * n[0] + n[1]]
-  for (const v of n.slice(2)) { const stack = [v & 127]; for (let x = v >> 7; x; x >>= 7) stack.unshift((x & 127) | 128); out.push(...stack) }
-  return der(0x06, Buffer.from(out))
+/** Dựng chứng thư X.509 v3 ký ECDSA-SHA256. issuer: Name lấy từ chứng thư CA (giữ đúng từng byte), không có thì tự ký. */
+async function buildCert({ subject, keys, isCa, signerKey, issuer, notBefore, notAfter, dns }) {
+  const { KeyUsageFlags: U } = x509
+  // CA: keyCertSign, cRLSign; người ký: digitalSignature, nonRepudiation; máy chủ TLS (có dns): digitalSignature
+  const usage = isCa ? U.keyCertSign | U.cRLSign : dns ? U.digitalSignature : U.digitalSignature | U.nonRepudiation
+  const extensions = [new x509.BasicConstraintsExtension(isCa, undefined, true), new x509.KeyUsagesExtension(usage, true)]
+  // Máy chủ TLS: tên máy (dNSName) và địa chỉ IPv4 (iPAddress) trong subjectAltName, mục đích serverAuth.
+  if (dns) extensions.push(
+    new x509.SubjectAlternativeNameExtension(dns.map((h) => ({ type: /^\d+\.\d+\.\d+\.\d+$/.test(h) ? 'ip' : 'dns', value: h }))),
+    new x509.ExtendedKeyUsageExtension([x509.ExtendedKeyUsage.serverAuth]))
+  const cert = await x509.X509CertificateGenerator.create({
+    serialNumber: randomBytes(16).toString('hex'), subject, issuer: issuer ?? subject, notBefore, notAfter,
+    publicKey: keys.publicKey, signingKey: signerKey ?? keys.privateKey, signingAlgorithm: EC, extensions,
+  }, webcrypto)
+  return { certPem: cert.toString('pem') + '\n', keyPem: createPrivateKey({ key: Buffer.from(await webcrypto.subtle.exportKey('pkcs8', keys.privateKey)), format: 'der', type: 'pkcs8' }).export({ type: 'pkcs8', format: 'pem' }) }
 }
-const int = (buf) => { const b = Buffer.from(buf); return der(0x02, b[0] & 128 ? Buffer.concat([Buffer.from([0]), b]) : b) }
-const utf8 = (s) => der(0x0c, Buffer.from(s, 'utf8'))
-const bits = (bytes, unused) => der(0x03, Buffer.from([unused]), Buffer.from(bytes))
-const time = (d) => { const p = (v) => String(v).padStart(2, '0'); const y = d.getUTCFullYear(); return y < 2050 ? der(0x17, Buffer.from(`${String(y).slice(2)}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`)) : der(0x18, Buffer.from(`${y}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`)) }
-const ECDSA_SHA256 = '1.2.840.10045.4.3.2'
-const name = (cn, org, uid) => seq(
-  set(seq(oid('2.5.4.10'), utf8(org))),
-  ...(uid ? [set(seq(oid('0.9.2342.19200300.100.1.1'), utf8(uid)))] : []),
-  set(seq(oid('2.5.4.3'), utf8(cn))))
-const ext = (id, critical, value) => seq(oid(id), ...(critical ? [der(0x01, Buffer.from([0xff]))] : []), der(0x04, value))
-const pem = (buf, label) => `-----BEGIN ${label}-----\n${buf.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END ${label}-----\n`
-
-/** Dựng chứng thư X.509 v3: `issuer` = { name DER, privateKey } hoặc null nếu tự ký. */
-function buildCert({ subjectName, publicKey, isCa, signerKey, issuerName, notBefore, notAfter }) {
-  const serial = randomBytes(16); serial[0] &= 0x7f; if (!serial[0]) serial[0] = 1
-  const alg = seq(oid(ECDSA_SHA256))
-  const usage = isCa ? bits([0x06], 1) : bits([0xc0], 6) // CA: keyCertSign, cRLSign; người ký: digitalSignature, nonRepudiation
-  const tbs = seq(
-    der(0xa0, int(Buffer.from([2]))), int(serial), alg, issuerName ?? subjectName,
-    seq(time(notBefore), time(notAfter)), subjectName,
-    publicKey.export({ type: 'spki', format: 'der' }),
-    der(0xa3, seq(
-      ext('2.5.29.19', true, seq(...(isCa ? [der(0x01, Buffer.from([0xff]))] : []))),
-      ext('2.5.29.15', true, usage))))
-  const signature = sign('sha256', tbs, { key: signerKey, dsaEncoding: 'der' })
-  return pem(seq(tbs, alg, bits(signature, 0)), 'CERTIFICATE')
-}
+const keyPair = () => webcrypto.subtle.generateKey(EC, true, ['sign', 'verify'])
+/** Khóa riêng của CA (PEM PKCS#8 trong CSDL) và tên chủ thể của CA để làm tên người cấp. */
+const caSigner = async (ca) => ({
+  signerKey: await webcrypto.subtle.importKey('pkcs8', createPrivateKey(ca.keyPem).export({ type: 'pkcs8', format: 'der' }), EC, false, ['sign']),
+  issuer: new x509.X509Certificate(ca.certPem).subjectName,
+})
 
 // ---- Khóa riêng mã hóa khi lưu ----
 export function encryptKey(privatePem, secret = MASTER()) {
@@ -74,27 +62,26 @@ export function decryptKey(stored, secret = MASTER()) {
 }
 
 const years = (n) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() + n); return d }
-const keyPair = () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
 export const fingerprint = (certPem) => new X509Certificate(certPem).fingerprint256.replaceAll(':', '').toLowerCase()
 
-// Tên chủ thể chỉ dùng mã tổ chức (không đổi), để tên người cấp trong chứng thư người ký luôn trùng từng byte với tên chủ thể của CA.
-const caName = (org) => name(`DX-Lab CA ${org}`, org)
+// Tên chủ thể của CA chỉ dùng mã tổ chức (không đổi). Người ký: O = tổ chức, UID = mã người dùng, CN = họ tên.
+const caName = (org) => [{ O: [org] }, { CN: [`DX-Lab CA ${org}`] }]
 
-export function newCa(org, now = new Date()) {
-  const { publicKey, privateKey } = keyPair()
-  const certPem = buildCert({ subjectName: caName(org), publicKey, isCa: true, signerKey: privateKey, notBefore: new Date(now - 60_000), notAfter: years(CA_YEARS) })
-  return { certPem, keyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }) }
+export async function newCa(org, now = new Date()) {
+  return buildCert({ subject: caName(org), keys: await keyPair(), isCa: true, notBefore: new Date(now - 60_000), notAfter: years(CA_YEARS) })
 }
-export function newLeaf(ca, org, actorId, actorName, now = new Date()) {
-  const { publicKey, privateKey } = keyPair()
-  const certPem = buildCert({
-    subjectName: name(actorName || actorId, org, actorId), publicKey, isCa: false,
-    signerKey: createPrivateKey(ca.keyPem), issuerName: caName(org), notBefore: new Date(now - 60_000), notAfter: years(LEAF_YEARS),
-  })
-  return { certPem, keyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }) }
+export async function newLeaf(ca, org, actorId, actorName, now = new Date()) {
+  return buildCert({ subject: [{ O: [org] }, { [UID]: [actorId] }, { CN: [actorName || actorId] }], keys: await keyPair(), isCa: false,
+    ...(await caSigner(ca)), notBefore: new Date(now - 60_000), notAfter: years(LEAF_YEARS) })
 }
 
 // ---- Kho khóa và chứng thư trong CSDL ----
+/** Chứng thư máy chủ TLS do CA `ca` cấp cho các tên máy, địa chỉ trong `dns` (dùng cho NATS: natscert.js). */
+export async function newServerCert(ca, org, dns, now = new Date()) {
+  return buildCert({ subject: [{ O: [org] }, { CN: [dns[0]] }], keys: await keyPair(), isCa: false, ...(await caSigner(ca)),
+    notBefore: new Date(now - 60_000), notAfter: years(LEAF_YEARS * 5), dns })
+}
+
 async function loadKey(subject) {
   const row = (await sql(`SELECT cert_pem, key_enc FROM pki_key WHERE subject = ${lit(subject)}`))[0]
   return row ? { certPem: row[0], keyPem: decryptKey(row[1]) } : null
@@ -105,7 +92,7 @@ async function storeKey(subject, org, kind, k) {
   return loadKey(subject)
 }
 export async function ensureCa(org) {
-  return (await loadKey(`ca:${org}`)) ?? storeKey(`ca:${org}`, org, 'ca', newCa(org))
+  return (await loadKey(`ca:${org}`)) ?? storeKey(`ca:${org}`, org, 'ca', await newCa(org))
 }
 export async function ensureLeaf(org, actorId, actorName) {
   const subject = `user:${org}:${actorId}`
@@ -113,7 +100,7 @@ export async function ensureLeaf(org, actorId, actorName) {
   if (have && new X509Certificate(have.certPem).validTo && Date.parse(new X509Certificate(have.certPem).validTo) > Date.now() + 86_400_000) return have
   if (have) throw new Error('Chứng thư người ký đã hết hạn; cần cấp lại')
   const ca = await ensureCa(org)
-  const k = newLeaf(ca, org, actorId, actorName)
+  const k = await newLeaf(ca, org, actorId, actorName)
   return storeKey(subject, org, 'user', k)
 }
 

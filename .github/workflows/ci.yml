@@ -32,6 +32,9 @@ jobs:
       - run: pip install reuse
       - run: npm ci --no-audit --no-fund && npm run lint && npm run build
         working-directory: web
+      - name: Cài thư viện của workflow-bridge (ca kiểm thử đơn vị và RT-03 dùng cả devDependencies)
+        run: npm ci --no-audit --no-fund
+        working-directory: services/workflow-bridge
       - name: Kiểm thử đơn vị (web cần vue đã cài ở bước trên)
         run: node --test services/workflow-bridge/*.test.js web/src/*.test.js
       - name: Dựng hệ thống từ đầu
@@ -46,8 +49,18 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile tls --profile monitoring --profile search --profile waf --profile vault up -d --build
           node tests/wait-ready.js 300
           OPS_OPTIONAL=1 SEARCH_OPTIONAL=1 WAF_OPTIONAL=1 VAULT_OPTIONAL=1 node --test --test-reporter=spec tests/ops.test.js tests/search.test.js tests/hpdi.test.js
-      - name: SQL trên kho lạnh bằng DuckDB (dựng ảnh nặng nên chạy riêng)
+      - name: SQL trên kho lạnh bằng DuckDB và bảng Iceberg (dựng ảnh nặng nên chạy riêng)
         run: LAKE_OPTIONAL=1 node --test --test-reporter=spec tests/lakehouse.test.js
+      - name: Nhật ký tập trung, truy vết OpenTelemetry và trục sự kiện NATS (thành phần tùy chọn)
+        run: |
+          export OTEL_SAMPLER=always_on OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 NATS_URL=nats://nats:4222
+          docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile logs --profile stream up -d
+          node tests/wait-ready.js 300
+          LOGS_OPTIONAL=1 OTEL_OPTIONAL=1 STREAM_OPTIONAL=1 node --test --test-reporter=spec tests/trace.test.js
+      - name: Thiết bị gửi số đo bằng MQTT (thành phần tùy chọn)
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile mqtt up -d --wait mqtt
+          MQTT_OPTIONAL=1 node --test --test-reporter=spec tests/realtime.test.js
       - name: Tự phục hồi khi dịch vụ gặp sự cố
         run: RECOVERY_TEST=1 node --test --test-reporter=spec tests/recovery.test.js
       - name: Dữ liệu mẫu cho bản demo cho điểm hợp lý

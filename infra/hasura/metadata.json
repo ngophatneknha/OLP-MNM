@@ -1978,6 +1978,119 @@
                   }
                 }
               ]
+            },
+            {
+              "table": {
+                "schema": "public",
+                "name": "audit_log"
+              },
+              "select_permissions": [
+                {
+                  "role": "director",
+                  "permission": {
+                    "columns": "*",
+                    "filter": {
+                      "org_id": {
+                        "_eq": "X-Hasura-Org-Id"
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "table": {
+                "schema": "public",
+                "name": "sensor"
+              },
+              "insert_permissions": [
+                {
+                  "role": "director",
+                  "permission": {
+                    "check": {
+                      "org_id": {
+                        "_eq": "X-Hasura-Org-Id"
+                      }
+                    },
+                    "columns": [
+                      "key",
+                      "name",
+                      "unit",
+                      "threshold",
+                      "direction",
+                      "repair_app",
+                      "token_hash",
+                      "lat",
+                      "lon",
+                      "owner_name"
+                    ],
+                    "set": {
+                      "org_id": "X-Hasura-Org-Id",
+                      "owner_id": "X-Hasura-User-Id"
+                    },
+                    "backend_only": true
+                  }
+                }
+              ]
+            },
+            {
+              "table": {
+                "schema": "public",
+                "name": "ngsi_subscription"
+              },
+              "select_permissions": [
+                {
+                  "role": "director",
+                  "permission": {
+                    "columns": [
+                      "id"
+                    ],
+                    "filter": {
+                      "org_id": {
+                        "_eq": "X-Hasura-Org-Id"
+                      }
+                    }
+                  }
+                }
+              ],
+              "insert_permissions": [
+                {
+                  "role": "director",
+                  "permission": {
+                    "check": {
+                      "org_id": {
+                        "_eq": "X-Hasura-Org-Id"
+                      }
+                    },
+                    "columns": [
+                      "id",
+                      "entity_id",
+                      "watched",
+                      "q",
+                      "endpoint",
+                      "throttling"
+                    ],
+                    "set": {
+                      "org_id": "X-Hasura-Org-Id",
+                      "owner_id": "X-Hasura-User-Id"
+                    },
+                    "backend_only": true
+                  }
+                }
+              ],
+              "delete_permissions": [
+                {
+                  "role": "director",
+                  "permission": {
+                    "filter": {
+                      "org_id": {
+                        "_eq": "X-Hasura-Org-Id"
+                      }
+                    },
+                    "backend_only": true
+                  }
+                }
+              ]
             }
           ]
         }

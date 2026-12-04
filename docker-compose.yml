@@ -109,12 +109,11 @@ services:
       retries: 5
       start_period: 90s
 
-  # Biên dịch ứng dụng (spec -> BPMN + view) và nối sự kiện Hasura -> Flowable. Mã nguồn: services/workflow-bridge.
+  # Biên dịch ứng dụng (spec -> BPMN + view) và nối sự kiện Hasura -> Flowable. Mã nguồn: services/workflow-bridge, dựng thành image
+  # (chạy được ở bất kỳ đâu, không phụ thuộc thư mục mã); đổi mã thì `docker compose up -d --build`.
   workflow-bridge:
-    image: node:22.19.0-alpine
+    build: ./services/workflow-bridge
     restart: unless-stopped
-    working_dir: /app
-    command: node bridge.js
     environment:
       BRIDGE_SECRET: ${BRIDGE_SECRET}
       FLOWABLE_URL: http://flowable:8080/flowable-rest/service
@@ -130,6 +129,19 @@ services:
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       CLAMAV_HOST: clamav
+      # Máy được nhận thông báo thuê bao NGSI-LD, dạng "máy:cổng,máy-khác" (trống là cấm gửi). Chặn bridge bị lợi dụng gọi vào mạng nội bộ.
+      NGSI_NOTIFY_ALLOW: ${NGSI_NOTIFY_ALLOW:-}
+      # Tên máy được phép trỏ vào địa chỉ nội bộ; còn lại địa chỉ nội bộ, link-local và metadata đám mây đều bị chặn lúc gửi.
+      NGSI_NOTIFY_PRIVATE: ${NGSI_NOTIFY_PRIVATE:-}
+      NGSI_MAX_SUBSCRIPTIONS: ${NGSI_MAX_SUBSCRIPTIONS:-50}
+      # Trục sự kiện (tùy chọn, profile stream ở docker-compose.optional.yml): đặt NATS_URL=nats://nats:4222; trống là tắt.
+      NATS_URL: ${NATS_URL:-}
+      # Truy vết OpenTelemetry (profile logs): http://jaeger:4318; trống là không gửi span (mã truy vết vẫn ghi vào nhật ký, audit_log).
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      # Tài khoản NATS của bridge (chỉ được phát dx.>), CA riêng do dịch vụ nats-certs tạo (infra/nats/nats.conf).
+      NATS_USER: bridge
+      NATS_PASSWORD: ${NATS_BRIDGE_PASSWORD:-change-me}
+      NATS_CA: /certs/ca.pem
       # Tìm kiếm và hỏi đáp (tùy chọn): chỉ hoạt động khi bật profile search ở docker-compose.optional.yml.
       MEILI_URL: http://meilisearch:7700
       EXTRACTOR_URL: http://extractor:8000
@@ -151,7 +163,6 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
     volumes:
-      - ./services/workflow-bridge:/app:ro
       - ./library:/library:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -S --spider http://127.0.0.1:3000/ 2>&1 | grep -q HTTP/"]
@@ -202,6 +213,8 @@ services:
     # Chế độ standalone khai báo trong config.yaml; không đặt APISIX_STAND_ALONE vì entrypoint sẽ ghi đè tệp cấu hình.
     environment:
       APP_ORIGIN: ${APP_ORIGIN}
+      OTEL_SAMPLER: ${OTEL_SAMPLER:-always_off}
+      OTEL_COLLECTOR: ${OTEL_COLLECTOR:-jaeger:4318}
     volumes:
       - ./infra/apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
       - ./infra/apisix/apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro

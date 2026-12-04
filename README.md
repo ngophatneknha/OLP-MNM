@@ -127,7 +127,7 @@ flowchart TB
   BR --> S3
   BR --> AV
   DEV -- "token thiết bị" --> GW
-  BR -- "nhịp SSE" --> WEB
+  BR -- "nhịp WebSocket / SSE" --> WEB
 ```
 
 | Thành phần | Giấy phép |
@@ -139,7 +139,7 @@ flowchart TB
 | Flowable (luồng công việc) | Apache-2.0 |
 | ClamAV (chạy riêng, không sửa) | GPL-2.0 |
 
-Mã do dự án tự viết: `services/workflow-bridge` (không phụ thuộc gói ngoài) và `web/`. Thiết kế chi tiết: [docs/architecture.md](docs/architecture.md); danh sách điểm vào của cổng API: [docs/KY_THUAT.md](docs/KY_THUAT.md#các-điểm-vào-của-cổng-api).
+Mã do dự án tự viết: `services/workflow-bridge` (thư viện npm ghim phiên bản, liệt kê ở [THIRD_PARTY.md](THIRD_PARTY.md#thư-viện-của-workflow-bridge)) và `web/`. Thiết kế chi tiết: [docs/architecture.md](docs/architecture.md); danh sách điểm vào của cổng API: [docs/KY_THUAT.md](docs/KY_THUAT.md#các-điểm-vào-của-cổng-api).
 
 ## Cấu hình
 
@@ -163,7 +163,7 @@ docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile tl
 | `vector` | Qdrant, Text Embeddings Inference | tìm ngữ nghĩa (khuyên dùng cùng `search`), dịch vụ nhúng tách riêng |
 | `ai` | Ollama | mô hình ngôn ngữ chạy tại chỗ |
 
-Hướng dẫn: [VAN_HANH.md](docs/VAN_HANH.md) (TLS, WAF, két, sao lưu tự động và khôi phục, GitOps nhẹ, MFA, giám sát), [TRI_TUE.md](docs/TRI_TUE.md) (tìm kiếm, AI).
+Hướng dẫn: [VAN_HANH.md](docs/VAN_HANH.md) (TLS, WAF, két, sao lưu tự động và khôi phục, GitOps, MQTT, MFA, giám sát), [TRI_TUE.md](docs/TRI_TUE.md) (tìm kiếm, AI).
 
 **Image dựng sẵn** (chỉ là tiện lợi, cách cài chuẩn vẫn là dựng từ mã nguồn): `ghcr.io/ngophatneknha/dxlab-web` và `ghcr.io/ngophatneknha/dxlab-workflow-bridge` (mount `library/` vào `/library`).
 
@@ -174,20 +174,21 @@ Kiểm thử đối chiếu từng điều khoản của đề thi và thể l�
 ```bash
 docker compose up -d --build && node tests/wait-ready.js   # cần Node.js 22
 node --test --test-reporter=spec tests/*.test.js           # đối chiếu đề thi, vài phút
-(cd web && npm ci) && node --test services/workflow-bridge/*.test.js web/src/*.test.js   # đơn vị, không cần hệ thống chạy
+(cd web && npm ci) && (cd services/workflow-bridge && npm ci) && node --test services/workflow-bridge/*.test.js web/src/*.test.js   # đơn vị, không cần hệ thống chạy
 ```
 
-Các nhóm: Tầng 1 (`tang1`), ứng dụng H-P-D-I và Zero-Trust (`hpdi`), kho lạnh (`cold`), cảm biến (`iot`), đa tổ chức và nâng cấp (`tenant`, `upgrade`), chữ ký số (`pki`), vận hành và khôi phục (`ops`, `recovery`, `restore`), tìm kiếm (`search`), tiêu chí PoF và điều khoản ngoài bảng điểm (`pof`, `luat`). Bảng đối chiếu từng ca và kết quả: [docs/KIEM_THU.md](docs/KIEM_THU.md).
+Các nhóm: Tầng 1 (`tang1`), ứng dụng H-P-D-I và Zero-Trust (`hpdi`), kho lạnh (`cold`), cảm biến (`iot`), đa tổ chức và nâng cấp (`tenant`, `upgrade`), chữ ký số (`pki`), vận hành và khôi phục (`ops`, `recovery`, `restore`), nhật ký tập trung và trục sự kiện (`trace`), tìm kiếm (`search`), tiêu chí PoF và điều khoản ngoài bảng điểm (`pof`, `luat`). Bảng đối chiếu từng ca và kết quả: [docs/KIEM_THU.md](docs/KIEM_THU.md).
 
 ## Còn thiếu gì (nói thẳng)
 
 Các mục dưới đây khai báo là `todo` trong báo cáo kiểm thử, không tô hồng:
 
-- Kho lạnh là tệp JSONL (truy vấn được bằng SQL qua DuckDB), chưa phải bảng lakehouse Parquet/Iceberg; NGSI-LD chỉ đọc; bản đồ cảm biến là SVG tối giản, chưa có nền bản đồ.
+- Bảng Iceberg của kho lạnh (`scripts/lake.sh`): một lệnh ghi tại một thời điểm (khóa `pg_advisory_lock`), `forget` chỉ xóa trong bảng Iceberg, tệp JSONL gốc của kho lạnh xử lý riêng; NGSI-LD là tập con của chuẩn (một kiểu `Device`, chỉ ghi được `value`, `q` đơn giản); nền bản đồ chỉ tới mức tỉnh, chưa có đường phố.
+- Gom nhật ký, truy vết OpenTelemetry và trục sự kiện (profile `logs`, `stream`) chạy một máy: Hasura bản cộng đồng không xuất span, Keycloak và Flowable chưa gửi span riêng; việc xóa dòng cuối của `audit_log` chỉ bị phát hiện khi dòng đó đã được neo ra kho S3 (5 phút một lần), tắt trigger từ trước thì không ghi được gì; NATS có TLS và tài khoản phát, nghe tách riêng nhưng chưa tách theo tổ chức sẵn.
 - Tìm ngữ nghĩa là tùy chọn (profile `vector`, mặc định tắt, mô hình nhỏ MiniLM); OCR chỉ 10 trang đầu.
 - Chữ ký số là PKI phần mềm (chứng thư X.509 do CA của từng tổ chức cấp, ký phía máy chủ, khóa mã hóa trong CSDL): **chưa có HSM, CRL/OCSP** và chưa phải chữ ký số có giá trị pháp lý theo luật.
-- Thời gian thực dùng SSE (chưa WebSocket); thiết bị gọi HTTP (chưa MQTT/OPC UA).
-- Sao lưu tự động chỉ gồm CSDL (kho tệp dùng script); két bí mật mới có một khóa mở; GitOps chỉ ở mức một máy, chưa phải ArgoCD/Flux.
+- Thời gian thực dùng WebSocket (dự phòng SSE); thiết bị gọi HTTP hoặc MQTT 3.1.1 (chưa OPC UA, MQTT chưa có TLS riêng).
+- Sao lưu tự động chỉ gồm CSDL (kho tệp dùng script); két bí mật mới có một khóa mở; GitOps là bộ điều khiển cho Docker Compose (tự hoàn tác, sửa lệch, rollout nhiều máy qua ssh), không phải ArgoCD/Flux, chưa có giao diện xem cả cụm.
 - Đa tổ chức đã cách ly ở CSDL, có quản trị người dùng theo tổ chức và vai trò BI riêng; còn thiếu: mã ứng dụng (`app.key`) vẫn duy nhất toàn hệ thống, bước Keycloak của nâng cấp từ bản cũ làm tay.
 
 ## Đóng góp

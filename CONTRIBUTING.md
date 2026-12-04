@@ -33,6 +33,6 @@ Quy trình hay của tổ chức bạn có thể giúp tổ chức khác không 
 
 1. Trong ứng dụng, mở "Tạo ứng dụng", soạn quy trình rồi bấm **Tải tệp JSON để chia sẻ**.
 2. Đặt tệp vào thư mục `library/` (tên tệp trùng với `key`), điền `category` và `description`.
-3. Chạy `node --test services/workflow-bridge/compile.test.js` để chắc tệp hợp lệ, rồi mở Pull Request.
+3. Chạy `(cd services/workflow-bridge && npm ci) && node --test services/workflow-bridge/compile.test.js` để chắc tệp hợp lệ, rồi mở Pull Request.
 
 Không đưa dữ liệu thật hay tên riêng của tổ chức vào tệp mẫu.

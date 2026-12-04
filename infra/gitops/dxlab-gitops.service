@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Chạy bộ điều khiển GitOps (scripts/gitops.sh watch) thành dịch vụ hệ thống trên mỗi máy triển khai.
+# Cài: sửa WorkingDirectory và User cho đúng máy, rồi
+#   sudo cp infra/gitops/dxlab-gitops.service /etc/systemd/system/ && sudo systemctl enable --now dxlab-gitops
+# Xem kết quả: journalctl -u dxlab-gitops -f   hoặc   sh scripts/gitops.sh status
+[Unit]
+Description=DX-Lab Project Hub GitOps (giữ máy chạy khớp kho Git)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dxlab
+WorkingDirectory=/srv/olp-mnm
+Environment=GITOPS_BRANCH=main
+ExecStart=/bin/sh scripts/gitops.sh watch 300
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
