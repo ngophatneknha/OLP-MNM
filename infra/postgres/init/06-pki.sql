@@ -1,8 +1,9 @@
 -- SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
 -- SPDX-License-Identifier: Apache-2.0
 --
--- Chữ ký số cho phê duyệt (PKI phần mềm, xem services/workflow-bridge/pki.js).
---   pki_key: khóa và chứng thư của CA từng tổ chức và của từng người ký; khóa riêng được mã hóa (AES-256-GCM). Chỉ workflow-bridge đọc (không mở qua Hasura).
+-- Chữ ký số cho phê duyệt (PKI, xem services/workflow-bridge/pki.js).
+--   pki_key: khóa và chứng thư của CA từng tổ chức và của từng người ký. key_enc là khóa riêng đã mã hóa (AES-256-GCM, 'v1:...') hoặc,
+--     khi bật HSM, chỉ nhãn của khóa nằm trong HSM ('hsm:<nhãn>'). Chỉ workflow-bridge đọc (không mở qua Hasura).
 --   event_signature: chữ ký trên từng hành động duyệt/từ chối. Chỉ thêm, không sửa hay xóa, giống nhật ký mà nó bảo chứng.
 -- Chạy lại được (IF NOT EXISTS): áp vào CSDL đang chạy bằng
 --   docker compose exec -T postgres psql -U dxlab -d dxlab < infra/postgres/init/06-pki.sql
@@ -23,6 +24,9 @@ CREATE TABLE IF NOT EXISTS event_signature (
   cert_fingerprint text NOT NULL,
   signed_at        timestamptz NOT NULL DEFAULT now()
 );
+-- Nhận thêm nhãn khóa HSM; vẫn không bao giờ nhận khóa trần. Chạy lại được (bỏ ràng buộc cũ rồi đặt lại).
+ALTER TABLE pki_key DROP CONSTRAINT IF EXISTS pki_key_key_enc_check;
+ALTER TABLE pki_key ADD CONSTRAINT pki_key_key_enc_check CHECK (key_enc LIKE 'v1:%' OR key_enc ~ '^hsm:[A-Za-z0-9:_#.@-]{1,120}$');
 DROP TRIGGER IF EXISTS pki_key_immutable ON pki_key;
 CREATE TRIGGER pki_key_immutable BEFORE UPDATE OR DELETE ON pki_key FOR EACH ROW EXECUTE FUNCTION forbid_change();
 DROP TRIGGER IF EXISTS event_signature_immutable ON event_signature;

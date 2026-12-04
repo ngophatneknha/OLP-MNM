@@ -28,6 +28,7 @@ import { handleIngest } from './ingest.js'
 import { handleSensors } from './sensors.js'
 import { handleFill } from './fill.js'
 import { handlePki, signEvent, pkiConfigError } from './pki.js'
+import { hsmConfigError } from './hsm.js'
 import { handleNgsi } from './ngsi.js'
 import { handleOrgs } from './orgs.js'
 import { sql, lit, adminHeaders } from './db.js'
@@ -42,7 +43,7 @@ const { BRIDGE_SECRET, FLOWABLE_URL, FLOWABLE_USER, FLOWABLE_PASSWORD, HASURA_UR
 for (const name of ['BRIDGE_SECRET', 'FLOWABLE_URL', 'FLOWABLE_USER', 'FLOWABLE_PASSWORD', 'HASURA_URL', 'HASURA_ADMIN_SECRET']) {
   if (!process.env[name]) throw new Error(`Thiếu biến môi trường ${name}`)
 }
-const pkiError = pkiConfigError()
+const pkiError = pkiConfigError() ?? hsmConfigError()
 if (pkiError) throw new Error(pkiError)
 const flowableAuth = 'Basic ' + Buffer.from(`${FLOWABLE_USER}:${FLOWABLE_PASSWORD}`).toString('base64')
 

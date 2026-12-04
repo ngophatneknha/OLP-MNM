@@ -23,7 +23,7 @@
 import { createHash, createPublicKey, verify, X509Certificate } from 'node:crypto'
 import { sql, lit } from './db.js'
 import { s3fetch } from './s3.js'
-import { ensureAnchorKey, signPayload, fingerprint } from './pki.js'
+import { ensureAnchorKey, anchorCerts, signWith, fingerprint } from './pki.js'
 import { natsConnect, ensureAnchorStream, publishAnchor, lastAnchorMessage } from './stream.js'
 
 const env = process.env
@@ -157,13 +157,19 @@ async function latestFromDb() {
   return row ? { source: 'db', ref: Number(row[0]), doc: row[1], signature: row[2], cert: row[3], natsSeq: row[4] === null ? 0 : Number(row[4]) } : null
 }
 
-/** Kiểm chữ ký một mốc neo bằng khóa neo của nền tảng (chứng thư trong mốc phải trùng chứng thư đang giữ). Trả null nếu đúng, ngược lại là lý do. */
-export function verifyAnchor(anchor, certPem) {
+/** Kiểm chữ ký một mốc neo bằng khóa neo của nền tảng. `certs`: chứng thư khóa neo, cũ trước mới sau (một chuỗi PEM cũng được).
+ *  Chứng thư trong mốc phải là một trong số đó; khóa đã bị thay (vd. chuyển sang HSM) chỉ còn hợp lệ cho mốc ghi TRƯỚC lúc thay,
+ *  nên ai lấy được khóa phần mềm cũ cũng không ký được mốc mới. Trả null nếu đúng, ngược lại là lý do. */
+export function verifyAnchor(anchor, certs) {
   try {
     if (typeof anchor?.doc !== 'string' || typeof anchor.signature !== 'string') return 'mốc neo thiếu nội dung hoặc chữ ký'
-    if (anchor.cert !== certPem) return 'mốc neo ký bằng chứng thư lạ'
+    const list = Array.isArray(certs) ? certs : [certs]
+    const i = list.indexOf(anchor.cert)
+    if (i < 0) return 'mốc neo ký bằng chứng thư lạ'
+    const certPem = list[i]
     new X509Certificate(certPem) // eslint-disable-line no-new
     if (!verify('sha256', Buffer.from(anchor.doc), { key: createPublicKey(certPem), dsaEncoding: 'der' }, Buffer.from(anchor.signature, 'base64'))) return 'chữ ký mốc neo không khớp nội dung'
+    if (i < list.length - 1 && Date.parse(JSON.parse(anchor.doc).at) >= Date.parse(new X509Certificate(list[i + 1]).validFrom)) return 'mốc neo ký bằng khóa neo đã bị thay'
     return null
   } catch (err) {
     return `mốc neo hỏng: ${err.message}`
@@ -185,7 +191,7 @@ export function checkLinks(anchors) {
  *  newest: mốc hợp lệ mới nhất ở NGOÀI CSDL (S3, NATS); problems: dấu hiệu bị xóa, bị sửa (chữ ký sai, đứt chuỗi mốc, S3 thiếu mốc
  *  mà NATS hay CSDL có, stream NATS bị xóa); warnings: lệch không chứng tỏ mất dữ liệu (NATS tắt lúc neo, bảng chain_anchor thiếu dòng);
  *  errors: không đọc được nơi cất. */
-export async function latest(certPem) {
+export async function latest(certs) {
   const problems = []
   const warnings = []
   const errors = []
@@ -194,7 +200,7 @@ export async function latest(certPem) {
   const fromS3 = recent?.at(-1) ?? null
   const all = [...(recent ?? []), fromNats, fromDb].filter(Boolean)
   for (const a of all) {
-    const bad = verifyAnchor(a, certPem)
+    const bad = verifyAnchor(a, certs)
     a.valid = !bad
     if (bad) problems.push(`${a.source} ${a.ref}: ${bad}`)
     else a.body = JSON.parse(a.doc)
@@ -230,7 +236,7 @@ export async function anchorNow(opts = {}) {
 }
 async function doAnchor({ ack = null, force = false }) {
   const key = await ensureAnchorKey()
-  const read = await latest(key.certPem)
+  const read = await latest(await anchorCerts())
   // Không đọc được kho S3 thì không biết mốc trước: dừng, khỏi neo đè lên một chuỗi chưa kiểm. NATS lỗi thì vẫn neo theo S3.
   const s3Error = read.errors.find((e) => e.startsWith('kho S3'))
   if (s3Error) throw new Error(s3Error)
@@ -249,7 +255,7 @@ async function doAnchor({ ack = null, force = false }) {
   if (ack) { incidents.acknowledged = incidents.total; incidents.ack_by = ack; incidents.ack_at = at }
   const doc = JSON.stringify({ v: 1, at, heads: cur, prev: newest ? sha(newest.doc) : null, incidents })
   const docSha = sha(doc)
-  const anchor = { doc, signature: signPayload(doc, key.keyPem), cert: key.certPem }
+  const anchor = { doc, signature: await signWith(key, doc), cert: key.certPem }
   await ensureBucket()
   const s3Key = keyOf(at, docSha)
   const put = await s3(objectPath(s3Key), { method: 'PUT', body: JSON.stringify(anchor) })
@@ -264,7 +270,7 @@ async function doAnchor({ ack = null, force = false }) {
 /** Phần mốc neo của GET /audit/verify. */
 export async function verifyAnchors() {
   const key = await ensureAnchorKey()
-  const { newest, sources, problems, warnings, errors } = await latest(key.certPem)
+  const { newest, sources, problems, warnings, errors } = await latest(await anchorCerts())
   problems.push(...errors.map((e) => `không kiểm được: ${e}`))
   const cert_sha256 = fingerprint(key.certPem)
   if (!newest) {
