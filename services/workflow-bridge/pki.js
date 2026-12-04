@@ -115,6 +115,10 @@ export const store = {
     const row = (await sql(`SELECT cert_pem, key_enc FROM pki_key WHERE subject = ${lit(subject)} OR starts_with(subject, ${lit(`${subject}#`)}) ORDER BY created_at DESC, subject DESC LIMIT 1`))[0]
     return row ? { certPem: row[0], keyEnc: row[1] } : null
   },
+  /** Chỉ chứng thư công khai của subject (không đụng tới cột khóa riêng), hoặc null. */
+  async cert(subject) {
+    return (await sql(`SELECT cert_pem FROM pki_key WHERE subject = ${lit(subject)}`))[0]?.[0] ?? null
+  },
   async renewals(subject) {
     return Number((await sql(`SELECT count(*) FROM pki_key WHERE starts_with(subject, ${lit(`${subject}#`)})`))[0][0])
   },
@@ -208,8 +212,10 @@ export async function handlePki(req, res) {
     if (!claimsOf(req).sub) throw new HttpError(401, 'Thiếu thông tin đăng nhập')
     if (req.method === 'GET' && url.pathname === '/signatures/verify') return json(res, 200, await verifySubmission(req, url.searchParams.get('submission')))
     if (req.method === 'GET' && url.pathname === '/pki/ca') {
-      const ca = await ensureCa(orgOf(req))
-      return res.writeHead(200, { 'content-type': 'application/x-pem-file', 'content-disposition': 'attachment; filename="ca.pem"' }).end(ca.certPem)
+      // Chỉ đọc chứng thư công khai: không tạo CA, không giải mã khóa riêng. CA được tạo ở lần ký đầu tiên của tổ chức (signEvent).
+      const certPem = await store.cert(`ca:${orgOf(req)}`)
+      if (!certPem) throw new HttpError(404, 'Tổ chức chưa có CA (CA được tạo ở lần ký số đầu tiên)')
+      return res.writeHead(200, { 'content-type': 'application/x-pem-file', 'content-disposition': 'attachment; filename="ca.pem"' }).end(certPem)
     }
     throw new HttpError(404, 'Không tìm thấy')
   } catch (err) {

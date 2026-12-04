@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { X509Certificate } from 'node:crypto'
-import { newCa, newLeaf, canonicalPayload, signPayload, verifySignature, encryptKey, decryptKey, decryptStored, fingerprint, pkiConfigError, ensureLeaf, store } from './pki.js'
+import { newCa, newLeaf, canonicalPayload, signPayload, verifySignature, encryptKey, decryptKey, decryptStored, fingerprint, pkiConfigError, ensureLeaf, store, handlePki } from './pki.js'
 // Chứng thư có hiệu lực từ lúc cấp, nên thời điểm ký thử phải là bây giờ (không được cố định ngày).
 const NOW = new Date().toISOString()
 
@@ -117,6 +117,42 @@ test('chứng thư người ký sắp hết hạn thì được cấp lại, ch�
     const expired = await ensureLeaf('default', 'u1', 'Nguyễn Văn Á', t0 + 340 * day + 400 * day) // bản thứ hai cũng đã hết hạn
     assert.notEqual(expired.certPem, renewed.certPem, 'chứng thư đã hết hạn cũng được cấp lại thay vì báo lỗi')
     assert.equal(rows.at(-1).subject, 'user:default:u1#2')
+  } finally {
+    for (const k of ['PKI_MASTER_KEY', 'HASURA_ADMIN_SECRET']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k] }
+  }
+})
+
+test('GET /pki/ca chỉ đọc chứng thư: chưa có CA thì 404 và không tạo bản ghi nào, không giải mã khóa riêng', async () => {
+  const saved = { ...process.env }
+  Object.assign(process.env, { PKI_MASTER_KEY: 'khoa-moi', HASURA_ADMIN_SECRET: 'bi-mat-hasura' })
+  const rows = fakeStore()
+  const calls = []
+  const origLatest = store.latest
+  store.latest = async (...a) => { calls.push('latest'); return origLatest(...a) } // latest là đường đọc cả khóa riêng
+  store.cert = async (subject) => rows.find((r) => r.subject === subject)?.certPem ?? null
+  const get = async (org) => {
+    const out = {}
+    const req = { method: 'GET', url: '/pki/ca', headers: {}, claims: { sub: 'u1', org_id: org } }
+    const res = { writeHead(status) { out.status = status; return this }, end(body) { out.body = body } }
+    await handlePki(req, res)
+    return out
+  }
+  try {
+    const none = await get('default')
+    assert.equal(none.status, 404)
+    assert.equal(rows.length, 0, 'GET không được tạo CA')
+    assert.deepEqual(calls, [], 'GET không được đọc/giải mã cột khóa riêng')
+    await ensureLeaf('default', 'u1', 'A') // lần ký đầu tiên tạo CA
+    calls.length = 0
+    const ok = await get('default')
+    assert.equal(ok.status, 200)
+    assert.match(ok.body, /BEGIN CERTIFICATE/)
+    assert.doesNotMatch(ok.body, /PRIVATE KEY/)
+    assert.deepEqual(calls, [])
+    assert.equal((await get('orgb')).status, 404, 'tổ chức khác chưa có CA')
+    const anon = {}
+    await handlePki({ method: 'GET', url: '/pki/ca', headers: {}, claims: {} }, { writeHead(s) { anon.status = s; return this }, end() {} })
+    assert.equal(anon.status, 401, 'không có token đã xác thực thì không đọc được')
   } finally {
     for (const k of ['PKI_MASTER_KEY', 'HASURA_ADMIN_SECRET']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k] }
   }
