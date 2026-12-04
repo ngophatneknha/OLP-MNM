@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
+// SPDX-License-Identifier: Apache-2.0
 // Khung dùng chung: dựng sidebar + topbar quanh <main> của từng trang, đổi Sáng/Tối, tab, ngăn kéo.
 const P={
  '01':['Bàn làm việc','Con người','01-ban-lam-viec.html','inbox'],'02':['Bảng công việc','Con người','02-bang-cong-viec.html','columns'],

@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
+SPDX-License-Identifier: Apache-2.0 */
 /* DX-OS mockup: token + thành phần dùng chung cho 14 trang. Chế độ Tối = class .dark trên .dx. */
 .dx{--cv:#F4F5F7;--sb:#FFFFFF;--cd:#FFFFFF;--ln:rgba(228,228,231,.85);--tree:rgba(228,228,231,.9);
 --ink:#18181B;--ink2:#52525B;--ink3:#71717A;--ac:#059669;--no:#E11D48;--hv:#F4F4F5;--bl:#E4E4E7;
