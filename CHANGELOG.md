@@ -52,6 +52,7 @@ Bản vá bảo mật cho 2.6.0, các lỗi tìm ra khi chạy toàn bộ kiểm
 - Tạo thuê bao NGSI-LD lỗi vì `run_sql` của Hasura bị gọi với vai trò giám đốc (chỉ `admin` được chạy); nay gọi bằng quyền quản trị của bridge, người làm vẫn ghi đúng vào `audit_log`.
 - Ảnh WAF không dựng được: coraza-caddy 2.6.2 cần Caddy 2.11.4 (ghim `caddy:2.11.4-builder`, `caddy:2.11.4-alpine`).
 - Hai tổ chức xuất bản ứng dụng cùng lúc, hoặc xuất bản trong lúc `migrate.sh` áp `08-tenant.sql`, có thể lỗi `tuple concurrently updated` hay `deadlock detected` vì cùng sửa quyền của lược đồ `bi`. Nay hai nơi chờ nhau bằng khóa cố vấn `dxlab-bi-grant`.
+- `scripts/migrate.sh` trên hệ thống đang chạy có thể làm hỏng thao tác của người dùng: tệp áp lại DROP/CREATE TRIGGER khóa nhiều bảng nối nhau, gặp giao dịch khóa theo thứ tự khác thì PostgreSQL hủy một bên vì deadlock, và bên bị hủy có thể là người dùng (ví dụ giám đốc chấp nhận đề xuất quy trình). Nay phiên của migrate đặt `deadlock_timeout=20ms` nên chính nó bị hủy rồi áp lại tệp, và `lock_timeout=3s` để không chặn truy vấn của người dùng lâu; thử lại tối đa 10 lần.
 - `scripts/migrate.sh` áp lại tệp khi PostgreSQL báo `deadlock detected` (tối đa 3 lần) thay vì dừng nâng cấp giữa chừng.
 - Cổng API trả 502 tới vài phút sau khi workflow-bridge được tạo lại: APISIX giữ địa chỉ IP cũ của tên dịch vụ tới 600 giây. Nay phân giải lại sau 5 giây (`dns_resolver_valid`).
 - `lake.py` ghi cột `data`, `events` có số thập phân (`Decimal`) bị lỗi; nay ghi đúng từng chữ số.

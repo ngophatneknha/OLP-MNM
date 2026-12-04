@@ -15,7 +15,13 @@ set -eu
 cd "$(dirname "$0")/.."
 dir="${MIGRATE_DIR:-infra/postgres/init}"
 docker compose up -d --wait postgres >/dev/null 2>&1 || { echo "PostgreSQL chưa sẵn sàng" >&2; exit 1; }
-psql() { docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -At "$@"' sh "$@"; }
+# Phiên của migrate (siêu người dùng nên được đặt): hệ thống vẫn đang chạy, tệp áp lại DROP/CREATE TRIGGER, ALTER TABLE cần khóa mạnh nhất
+# trên nhiều bảng nối nhau, giao dịch của người dùng khóa theo thứ tự khác thì hai bên chờ nhau thành vòng (deadlock). PostgreSQL hủy
+# bên nào kiểm deadlock trước, tức sau deadlock_timeout (mặc định 1 giây): migrate kiểm sau 20 ms nên chính nó bị hủy và áp lại tệp,
+# thao tác của người dùng không hỏng. lock_timeout: migrate không chờ khóa quá 3 giây, vì lúc nó chờ khóa mạnh nhất, mọi truy vấn
+# mới trên bảng đó phải xếp hàng sau nó.
+MIGRATE_PGOPTIONS='-c deadlock_timeout=20ms -c lock_timeout=3s'
+psql() { docker compose exec -T -e PGOPTIONS="$MIGRATE_PGOPTIONS" postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -At "$@"' sh "$@"; }
 if [ "$(psql -c "SELECT to_regclass('public.submission_event') IS NOT NULL" </dev/null)" != t ]; then
   echo "CSDL chưa có lược đồ gốc (đang khởi tạo lần đầu?): bỏ qua, PostgreSQL tự chạy thư mục init." >&2
   exit 0
@@ -28,11 +34,11 @@ for f in "$dir"/*.sql; do
   else
     run() { psql -1 -f - <"$f" 2>&1; }
   fi
-  # Bridge vẫn ghi trong lúc áp (trigger audit_log), giao dịch của tệp có thể bị PostgreSQL hủy vì khóa chéo (deadlock detected):
-  # giao dịch đã hoàn tác trọn vẹn nên áp lại tệp đó là an toàn, thử tối đa 3 lần.
+  # Bị hủy vì deadlock hay quá lock_timeout (xem MIGRATE_PGOPTIONS): giao dịch của tệp đã hoàn tác trọn vẹn nên áp lại là an toàn,
+  # thử tối đa 10 lần, nghỉ 1 đến 3 giây giữa các lần.
   try=1
   until out=$(run); do
-    case "$out" in *'deadlock detected'*) [ "$try" -lt 3 ] && { try=$((try + 1)); sleep 2; continue; } ;; esac
+    case "$out" in *'deadlock detected'* | *'lock timeout'*) [ "$try" -lt 10 ] && { try=$((try + 1)); sleep $((try % 3 + 1)); continue; } ;; esac
     printf '%s\n' "$out" >&2
     echo "Lỗi khi áp $(basename "$f"); các tệp sau chưa được áp." >&2
     exit 1
