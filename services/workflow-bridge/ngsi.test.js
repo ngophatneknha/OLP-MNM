@@ -115,8 +115,7 @@ test('decodePath: % sai trả 400, % đúng giải mã bình thường', () => {
 })
 
 test('handleNgsi trả 400 cho đường dẫn mã hóa sai', async () => {
-  const claims = Buffer.from(JSON.stringify({ sub: 'u1', realm_access: { roles: ['director'] } })).toString('base64url')
-  const req = { method: 'GET', url: '/ngsi-ld/v1/entities/%E0%A4%A', headers: { authorization: `Bearer a.${claims}.c`, 'x-hasura-role': 'director' } }
+  const req = { method: 'GET', url: '/ngsi-ld/v1/entities/%E0%A4%A', headers: { 'x-hasura-role': 'director' }, claims: { sub: 'u1', realm_access: { roles: ['director'] } } }
   let status
   const res = { writeHead(s) { status = s; return this }, end() {} }
   await handleNgsi(req, res)
