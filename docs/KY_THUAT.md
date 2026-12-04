@@ -12,7 +12,7 @@ Kiến trúc và luồng dữ liệu: [architecture.md](architecture.md). Sao l�
 | Dịch vụ | Vai trò | Cổng ra máy chủ | Phụ thuộc |
 |---|---|---|---|
 | `postgres` | Dữ liệu có cấu trúc: `dxlab` (ứng dụng), `keycloak`, `flowable` | không | |
-| `keycloak` | Đăng nhập một lần (OIDC, PKCE), MFA cho trưởng phòng và giám đốc | 8081 | postgres |
+| `keycloak` | Đăng nhập một lần (OIDC, PKCE), MFA cho trưởng phòng và giám đốc | 8081, chỉ trên `127.0.0.1` (`KEYCLOAK_BIND`) | postgres |
 | `hasura` | API GraphQL, phân quyền theo dòng, JWT bằng JWKS của Keycloak | không | postgres, keycloak |
 | `hasura-init` | Chạy một lần: nạp bảng, quan hệ, phân quyền | không | hasura |
 | `flowable` | Động cơ quy trình BPMN (chỉ REST) | không | postgres |
@@ -22,7 +22,7 @@ Kiến trúc và luồng dữ liệu: [architecture.md](architecture.md). Sao l�
 | `apisix` | Cổng API duy nhất: kiểm JWT, CORS, giới hạn tần suất | 9080 | hasura, keycloak |
 | `web` | Ứng dụng web Vue 3 do nginx phục vụ | 3000 | apisix |
 
-Tùy chọn (`docker-compose.optional.yml`): `caddy` (profile `tls`), `prometheus` (profile `monitoring`, cổng 9092), `meilisearch` (profile `search`), `qdrant` và `embedder` (profile `vector`, tìm ngữ nghĩa), `ollama` (profile `ai`).
+Tùy chọn (`docker-compose.optional.yml`): `caddy` (profile `tls`), `prometheus` (profile `monitoring`, cổng 9092 chỉ trên `127.0.0.1`), `meilisearch` (profile `search`), `qdrant` và `embedder` (profile `vector`, tìm ngữ nghĩa), `ollama` (profile `ai`).
 
 ## Khởi động, dừng, kiểm tra
 
@@ -64,6 +64,22 @@ Dự án không dùng Trino hay Nessie (bảng Iceberg đọc bằng DuckDB, dan
 
 Mọi cấu hình nằm trong `.env` (mẫu `.env.example`), không phải sửa mã. Gồm mật khẩu cơ sở dữ liệu, quản trị Keycloak, khóa nội bộ giữa Hasura và cầu nối, địa chỉ công khai (`KEYCLOAK_PUBLIC_URL`, `API_PUBLIC_URL`, `APP_ORIGIN`), khóa kho tệp S3 (`S3_ACCESS_KEY`, `S3_SECRET_KEY`) và trợ lý AI (`AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`). **Đổi mọi giá trị `change-me` trước khi đưa lên Internet.** Khóa AI chỉ nằm trong `.env`, tệp này không được commit.
 
+Biến bắt buộc và biến bảo mật hay bị bỏ sót (giá trị mặc định và giải thích nằm trong `.env.example`):
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `PKI_MASTER_KEY` | `change-me-pki-key` | **Bắt buộc**, phải khác `HASURA_ADMIN_SECRET`; workflow-bridge không khởi động nếu trống hoặc trùng. Mã hóa khóa riêng của chữ ký số (xem mục Chữ ký số trong [VAN_HANH.md](VAN_HANH.md)) |
+| `PKI_MASTER_KEY_PREVIOUS` | trống | Khóa cũ (cách nhau bằng dấu phẩy), chỉ để đọc khóa đã mã hóa bằng nó |
+| `JWT_EXTRA_ISSUERS` | trống | Bridge chỉ nhận token có `iss` là `${KEYCLOAK_PUBLIC_URL}/realms/dxlab`; thêm nơi phát hành khác, ví dụ địa chỉ HTTPS của profile `tls` |
+| `JWT_ALLOWED_CLIENTS` | `dxlab-app,dxlab-cli` | Client Keycloak được lấy token (claim `azp`) |
+| `WS_MAX_CLIENTS`, `WS_MAX_PER_IP`, `WS_TRUSTED_PROXIES` | `500`, `20`, `172.16.0.0/12` | Giới hạn WebSocket `/ws`; proxy được tin khi khai IP bằng `X-Forwarded-For` (trống là không tin) |
+| `MQTT_MAX_PER_IP`, `MQTT_KEEPALIVE_MAX` | `20`, `300` | Giới hạn cổng MQTT (profile `mqtt`); tên người dùng MQTT là mã cảm biến |
+| `ANCHOR_INTERVAL_S` | `60` | Chu kỳ neo `audit_log` (giây), `0` là tắt. Thay cho `AUDIT_ANCHOR_MINUTES` đã bỏ |
+| `ANCHOR_S3_BUCKET`, `ANCHOR_S3_URL`, `ANCHOR_S3_ACCESS_KEY`, `ANCHOR_S3_SECRET_KEY` | `dxlab-anchor`, các biến còn lại trống | Kho cất mốc neo; trống `ANCHOR_S3_URL` thì dùng chung kho S3 của hệ thống (chỉ phòng sửa nhầm) |
+| `KEYCLOAK_BIND`, `KEYCLOAK_PORT` | `127.0.0.1`, `8081` | Địa chỉ và cổng Keycloak trên máy chủ |
+| `GITOPS_ALLOWED_SIGNERS` | trống | Tệp `allowed_signers` của SSH; đặt thì GitOps chỉ triển khai commit có chữ ký hợp lệ |
+| `LAKE_DECIMAL_SCALE` | `4` | Số chữ số thập phân tối thiểu của cột số thập phân mới trong bảng Iceberg. `lake.py` đọc biến này, nhưng `docker-compose.optional.yml` chưa chuyển nó vào container `lakehouse` và `.env.example` chưa có dòng này, nên hiện luôn dùng giá trị mặc định 4 (cần thêm hai dòng đó mới đổi được) |
+
 Sau khi sửa `.env`: `docker compose up -d` (dịch vụ nào đổi cấu hình sẽ được tạo lại). Sửa tệp trong `infra/apisix/` cần `docker compose restart apisix`.
 
 ## Dữ liệu nằm ở đâu
@@ -84,7 +100,7 @@ Nhật ký ký duyệt (`submission_event`) **bất biến ở tầng cơ sở d
 
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
-| `docker compose up` báo cổng đã bị dùng | 3000, 8081, 9080 (hoặc 9092, 8443...) đang bị chương trình khác giữ | Tắt chương trình đó; riêng Prometheus đổi `PROMETHEUS_PORT` trong `.env` |
+| `docker compose up` báo cổng đã bị dùng | 3000, 8081, 9080 (hoặc 9092, 8443...) đang bị chương trình khác giữ | Tắt chương trình đó; Prometheus đổi `PROMETHEUS_PORT`, Keycloak đổi `KEYCLOAK_PORT` (và `KEYCLOAK_PUBLIC_URL`) trong `.env` |
 | Mở web báo lỗi kết nối, hoặc vòng lặp đăng nhập | Keycloak chưa sẵn sàng; hoặc `KEYCLOAK_PUBLIC_URL` trong `.env` không khớp địa chỉ đang dùng | `node tests/wait-ready.js`; đối chiếu `.env` với địa chỉ trình duyệt |
 | Tải tệp lên báo 503 "trạm kiểm dịch chưa sẵn sàng" | ClamAV còn đang tải cơ sở dữ liệu | Chờ vài phút, kiểm `docker compose logs clamav` |
 | Tải tệp lên báo 422 | Tệp bị phát hiện mã độc | Đúng thiết kế; kiểm tra tệp |
@@ -93,7 +109,7 @@ Nhật ký ký duyệt (`submission_event`) **bất biến ở tầng cơ sở d
 | Hỏi đáp báo "Tìm kiếm chưa được bật" | Chưa bật profile `search` | `docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile search up -d` |
 | Hỏi đáp có nguồn nhưng không có câu trả lời | Chưa cấu hình AI, hoặc dịch vụ AI giới hạn tần suất | Điền `AI_*` trong `.env`; nguồn vẫn dùng được |
 | Báo 429 | Vượt giới hạn tần suất của cổng API | Chờ một phút |
-| Trưởng phòng/giám đốc mất OTP | Mất ứng dụng OTP | Quản trị Keycloak (cổng 8081, tài khoản quản trị trong `.env`): người dùng > Credentials > xóa OTP, lần sau thiết lập lại |
+| Trưởng phòng/giám đốc mất OTP | Mất ứng dụng OTP | Quản trị Keycloak (`http://127.0.0.1:8081` trên chính máy chủ hoặc qua đường hầm SSH, tài khoản quản trị trong `.env`): người dùng > Credentials > xóa OTP, lần sau thiết lập lại |
 | Cần xóa sạch làm lại | | `docker compose down -v` rồi `docker compose up -d --build` |
 
 ## Kiểm thử
@@ -129,5 +145,37 @@ Mọi yêu cầu đi qua APISIX (cổng 9080), nơi kiểm JWT, giới hạn t�
 | `/ngsi-ld/v1/entities` | Cảm biến theo chuẩn NGSI-LD: đọc (trưởng phòng, giám đốc), `POST` và `PATCH .../attrs` (giám đốc) (300 lần/phút) | trưởng phòng, giám đốc |
 | `/ngsi-ld/v1/subscriptions` | Thuê bao NGSI-LD: số đo thỏa `q` thì gửi `Notification` tới máy trong `NGSI_NOTIFY_ALLOW` | đọc: trưởng phòng, giám đốc; ghi: giám đốc |
 | `/orgs/users` | Giám đốc thêm, xem, khóa người dùng của tổ chức mình (300 lần/phút) | giám đốc |
+| `/audit`, `/audit/verify`, `/audit/anchor` | Lịch sử thay đổi dữ liệu, kiểm chuỗi băm và mốc neo; neo tay và xác nhận sự cố (`POST ...?ack=1`) chỉ giám đốc tổ chức `default` | giám đốc |
 | `/telemetry/<mã>` | Thiết bị gửi số đo | cảm biến, bằng token thiết bị riêng |
-| `/auth/*` | Đăng nhập (Keycloak) | trình duyệt |
+| `/auth/realms/*`, `/auth/resources/*`, `/auth/js/*` | Đăng nhập (Keycloak); `/auth/admin*`, `/auth/metrics*`, `/auth/health*` bị chặn (404) | trình duyệt |
+
+## Giới hạn đã biết
+
+Những điều dưới đây chưa làm hoặc làm chưa hết. Chúng được khai ra để người triển khai biết đường tự bảo vệ, không phải để tô hồng. Chi tiết từng mục nằm ở [VAN_HANH.md](VAN_HANH.md); báo cáo kiểm thử đánh dấu chúng là `todo` hoặc ghi ở cột giới hạn. Mô tả ngắn cách báo lỗ hổng: [SECURITY.md](../SECURITY.md).
+
+**Chữ ký số và khóa**
+- Chưa có HSM thật. Khóa ký số lưu trong CSDL, mã hóa bằng `PKI_MASTER_KEY`; ai giữ cả CSDL lẫn khóa này (hoặc kiểm soát máy chủ) ký thay được. Hướng đi: SoftHSM2 qua PKCS#11 để khóa riêng không rời thiết bị. Chưa có CRL/OCSP, CA tự cấp nên không có giá trị pháp lý theo luật chữ ký số.
+- Đổi `PKI_MASTER_KEY` không mã hóa lại khóa cũ (bảng `pki_key` cấm UPDATE): phải giữ khóa cũ trong `PKI_MASTER_KEY_PREVIOUS`.
+
+**Chống sửa lén dữ liệu**
+- Thay đổi sau mốc neo cuối (tối đa một chu kỳ, `ANCHOR_INTERVAL_S`, mặc định 60 giây) chưa được neo.
+- Ai giữ đủ khóa CSDL, khóa S3 của kho mốc, quyền NATS và `PKI_MASTER_KEY` vẫn phá được cả chuỗi và mốc. Triển khai thật cần kho mốc neo ở máy khác (`ANCHOR_S3_URL`), khóa riêng chỉ cho quyền ghi thêm, bật Object Lock (WORM). Mặc định mốc nằm cùng kho S3 với dữ liệu, chỉ phòng sửa nhầm.
+- Ai tắt trigger của `audit_log` rồi sửa dữ liệu thì không có dòng nhật ký nào được ghi cho lần sửa đó; chỉ chuỗi băm và mốc neo báo được khi chuỗi đã có dòng bị đổi.
+
+**Thông tin cá nhân**
+- Che thông tin cá nhân nhận email, số điện thoại, CCCD, số thẻ, và CMND, hộ chiếu, BHXH, ngày sinh khi có nhãn đi kèm. **Chưa nhận họ tên, địa chỉ** và các số định danh không nhãn; nội dung gửi tới máy chủ AI ngoài vẫn có thể lộ chúng.
+- Nhật ký thô của Docker trên đĩa chưa được che.
+
+**Vận hành**
+- GitOps chỉ kiểm chữ ký commit đầu nhánh, và chỉ khi đặt `GITOPS_ALLOWED_SIGNERS`; để trống thì ai đẩy được lên nhánh theo dõi là triển khai được (có cảnh báo mỗi vòng). Hoàn tác không hạ lược đồ CSDL.
+- `/ws` sau một proxy ngoài (ví dụ nginx của người dùng) dùng chung hạn mức 120 yêu cầu mỗi phút, vì `remote_addr` là IP của proxy; APISIX không tin `X-Forwarded-For` từ bên ngoài.
+- Quyền NATS `CONSUMER.CREATE.DX.>` của tài khoản `reader` chưa thu hẹp theo tiền tố tên consumer; tài khoản theo từng tổ chức phải thêm tay vào `infra/nats/nats.conf`.
+- Docker-socket-proxy vẫn đọc được nhật ký mọi container trên máy.
+- MQTT chưa có TLS, thiết bị chỉ gửi lên; chưa có OPC UA.
+
+**Kho lạnh và bảng Iceberg**
+- Số thập phân đến sau khi cột đã là `long` làm cả tệp đó bị bỏ qua. Tệp hỏng hoặc trái kiểu không tự thử lại; sửa nguồn rồi chạy `sync` lại.
+- `forget` chỉ xóa trong bảng Iceberg; tệp JSONL gốc xử lý riêng.
+
+**Kiểm thử**
+- Các ca tích hợp mới chưa chạy được ở môi trường dựng cloud (không có Docker), chờ CI: BAUTH-01, BAUTH-02, AUDIT-07 đến AUDIT-10, HARDEN-04, HARDEN-07 đến HARDEN-09, T1-HL-01b, T1-HL-01c, IOT-13, IOT-14, LAKE-10.

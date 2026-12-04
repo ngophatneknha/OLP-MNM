@@ -35,8 +35,8 @@ node --test --test-reporter=spec tests/*.test.js
 | Dịch vụ bắt buộc | Mã ca | Kiểm cái gì |
 |---|---|---|
 | Định danh / SSO | T1-SSO-01…09 | OIDC chuẩn + JWKS + PKCE; token RS256 sống ngắn; sai mật khẩu không lộ ai có thật; client web không nhận mật khẩu trực tiếp; thiếu PKCE và `redirect_uri` lạ bị từ chối; khóa tạm khi dò mật khẩu; có bước TOTP; đăng xuất thu hồi phiên |
-| Cổng API | T1-GW-01…12 | Không token, token rác, `alg=none`, sửa nội dung, nhầm thuật toán HS256: đều 401; không nâng vai trò, không mạo danh quản trị; CORS; chỉ các đường dẫn khai báo đi qua; thân quá lớn; truy vấn lồng sâu; giới hạn tần suất 429 rồi khôi phục |
-| Headless | T1-HL-01…04 | Chỉ ba cổng công bố ra ngoài; dịch vụ lõi không tới được; console Hasura tắt; Keycloak chế độ production |
+| Cổng API | T1-GW-01…14 | Không token, token rác, `alg=none`, sửa nội dung, nhầm thuật toán HS256: đều 401; không nâng vai trò, không mạo danh quản trị; CORS; chỉ các đường dẫn khai báo đi qua; thân quá lớn; truy vấn lồng sâu; giới hạn tần suất 429 rồi khôi phục; T1-GW-13: giới hạn tần suất không dựa vào `X-Forwarded-For` do người gọi đặt; T1-GW-14: mọi image trong compose và Dockerfile ghim số phiên bản cụ thể, không `:latest` |
+| Headless | T1-HL-01…04, T1-HL-01b…d | Chỉ ba cổng công bố ra ngoài; dịch vụ lõi không tới được; console Hasura tắt; Keycloak chế độ production; T1-HL-01b: Keycloak chỉ lắng nghe trên `127.0.0.1`; T1-HL-01c: qua cổng API `/auth/admin` bị chặn, đăng nhập SSO vẫn dùng được; T1-HL-01d: cấu hình APISIX không chuyển mọi đường dẫn `/auth` |
 | Dữ liệu có cấu trúc | T1-DB-01…07 | Phân quyền theo dòng; không gửi hồ sơ thay người khác; rào chắn dữ liệu (thiếu, sai kiểu, trường lạ, null); chống injection; không sửa/xóa qua API; **nhật ký bất biến ở tầng CSDL**; phiên bản quy trình và danh tính người làm được ghi lại |
 | Dữ liệu phi cấu trúc | T1-OBJ-01…09 | Tải lên/tải về đúng từng byte (SHA-256); người ngoài không tải được; giới hạn 10 MB; làm sạch tên tệp; HTML luôn là tệp đính kèm; S3 không mở ngoài; không dòng mồ côi; **tệp EICAR bị ClamAV từ chối**; **S3 bắt buộc chữ ký SigV4 (không ký/ký sai → 403)** |
 | Luồng công việc | T1-WF-01…09 | BPMN thật trong Flowable; nhánh thấp và nhánh cao; từ chối cần lý do; chặn sai người, sai thứ tự, duyệt lặp, tự duyệt; 20 hồ sơ nộp đồng thời không mất cái nào |
@@ -216,6 +216,35 @@ Giới hạn nói thẳng: mã ứng dụng (`app.key`) vẫn duy nhất toàn h
 | Z-10 | **Bộ điều khiển GitOps** `scripts/gitops.sh`: kéo nhánh theo dõi, kiểm cấu hình, triển khai, kiểm sức khỏe; hỏng thì tự hoàn tác về bản tốt và chặn bản hỏng tới khi có bản sửa; không có bản mới thì sửa lệch (dịch vụ bị dừng, bị đổi tay); `rollout` triển khai lần lượt nhiều máy qua ssh, dừng ở máy đầu tiên hỏng; chạy thành dịch vụ hệ thống (`infra/gitops/dxlab-gitops.service`) | GITOPS-01 đến GITOPS-04 (`tests/gitops.test.js`, kho Git thật, Docker được thay bằng tệp ghi lệnh), OPS-GITOPS. Cùng nguyên tắc với ArgoCD/Flux nhưng cho Docker Compose, không phải ArgoCD/Flux (cần Kubernetes); hoàn tác không hạ lược đồ CSDL (migration chỉ tiến); chưa có giao diện xem cả cụm |
 | Z-04 | **Ẩn thông tin cá nhân** (email, số điện thoại, CCCD, số thẻ) trước khi gửi tới máy chủ AI; kiểm bằng máy chủ AI giả ghi lại nội dung nhận được | Nhận dạng theo mẫu, chưa nhận được họ tên và địa chỉ |
 
+## Bản vá bảo mật của 2.6.0 (04/12/2026)
+
+Ca nghịch (chứng minh lỗ hổng đã bị chặn) ghi "nghịch". Ca nào cần hệ thống thật mà môi trường soạn bản vá không có Docker thì chưa chạy ở đó, ghi "chờ CI"; ca chỉ đọc cấu hình hoặc chạy script thì đã chạy được.
+
+| Mã ca | Kiểm cái gì | Ghi chú |
+|---|---|---|
+| BAUTH-01, BAUTH-02 | Token tự viết `roles=director`, không chữ ký, gọi thẳng cổng bridge trong mạng Docker bị 401 (nghịch); token thật của giám đốc vẫn qua, token nhân viên bị 403 chứ không 401 (`tests/bridge-auth.test.js`) | chờ CI |
+| AUDIT-05 | Xóa lén dòng cuối của chuỗi bị phát hiện nhờ mốc neo ngoài CSDL; sự cố giữ tới khi giám đốc tổ chức `default` xác nhận | nghịch |
+| AUDIT-07 | Sửa một dòng giữa chuỗi, tính lại mọi mã băm phía sau, ghi đè mốc bằng khóa S3 của bridge: `/audit/verify` vẫn báo lỗi | nghịch, chờ CI |
+| AUDIT-08 | Xóa mốc mới nhất trên S3 bằng khóa của bridge: verify báo thiếu mốc (CSDL và NATS còn bản) | nghịch, chờ CI |
+| AUDIT-09 | Hai tổ chức ghi song song không chờ nhau, cả hai chuỗi vẫn nguyên vẹn | chờ CI |
+| AUDIT-10 | Giám đốc tổ chức khác không thấy đầu chuỗi của bên khác và không neo tay được | nghịch, chờ CI |
+| T1-HL-01b…d | Keycloak chỉ lắng nghe trên `127.0.0.1`; `/auth/admin` bị chặn qua cổng API, đăng nhập vẫn chạy; APISIX không chuyển mọi đường dẫn `/auth` | d đọc cấu hình; b, c chờ CI |
+| T1-GW-13, T1-GW-14 | Giới hạn tần suất không dựa vào `X-Forwarded-For`; mọi image ghim số phiên bản cụ thể | đọc cấu hình |
+| HARDEN-01…03 | Vector không gắn `docker.sock`, chỉ proxy gắn (POST tắt), proxy nằm trên mạng nội bộ riêng | đọc cấu hình |
+| HARDEN-04 | Proxy từ chối `POST /containers/create` bằng 403, vẫn cho `GET /containers/json` | nghịch, cần `HARDEN_LOGS=1` và profile `logs`, chờ CI |
+| HARDEN-05, HARDEN-06, HARDEN-10 | Quyền NATS `reader` không có xóa consumer, `STREAM.MSG.GET`, không nghe `_INBOX.>`; có đủ lệnh consumer cần dùng; cổng 8222 chỉ trong container | đọc cấu hình |
+| HARDEN-07…09 | Với NATS thật: `reader` tạo và đọc được consumer của mình; không xóa được consumer của người khác, không gọi được `STREAM.MSG.GET`; không nghe được trả lời gửi cho bridge | nghịch (08, 09), chờ CI |
+| HARDEN-11…14 | `migrate.sh` chạy mỗi tệp trong một giao dịch; mọi tệp 05 trở đi chạy được trong giao dịch; tệp hỏng ở lệnh thứ ba thì hai lệnh đầu bị hoàn tác, dừng ở tệp hỏng; tệp có `-- migrate: no-transaction` chạy ngoài giao dịch | nghịch |
+| UPG-02 | `migrate.sh` trên CSDL đang chạy: tệp SQL hỏng giữa chừng không để lại thay đổi nửa vời | nghịch |
+| SIGN-01…06 | GitOps: không đặt `GITOPS_ALLOWED_SIGNERS` thì vẫn triển khai nhưng cảnh báo; đặt thì commit không ký, ký khóa lạ, tệp không đọc được đều bị từ chối; khóa trong danh sách và đường dẫn tương đối dùng được; biến đặt trong `.env` của kho có hiệu lực | nghịch (02, 03, 05) |
+| LOCK-01…03 | Hai vòng GitOps đồng thời: vòng sau thoát ngay; khóa tự nhả khi tiến trình bị `kill -9`; chạy lần lượt đều bình thường | nghịch (01) |
+| UNIT-01…04 | `gitops.sh install-unit`: mẫu không còn đường dẫn tuyệt đối; sinh tệp theo kho và người dùng hiện tại; hai kho cho hai tệp khác nhau, `GITOPS_BRANCH` được tôn trọng; đường dẫn có khoảng trắng hay `%` bị từ chối | nghịch (04) |
+| IOT-13 | Giãn cách thông báo: hai số đo sát nhau chỉ sinh một `Notification` khi thuê bao có `throttling` | chờ CI |
+| IOT-14 | Đường dẫn NGSI-LD có `%` sai trả 400, không phải 500 | chờ CI |
+| LAKE-10 | Kiểu số giữ đúng: số nguyên là BIGINT, số tiền thập phân là DECIMAL không sai số, mã số dài giữ nguyên chuỗi; nạp lại không nhân đôi | chờ CI |
+
+Kiểm thử đơn vị của workflow-bridge (`services/workflow-bridge/*.test.js`) chạy không cần Docker; các ca ở bảng trên nằm ở `tests/*.test.js`.
+
 ## Đối chiếu lần cuối với Đề thi (phiên bản 2.0.0)
 
 | Yêu cầu của Đề | Tình trạng | Bằng chứng |
@@ -227,7 +256,7 @@ Giới hạn nói thẳng: mã ứng dụng (`app.key`) vẫn duy nhất toàn h
 | Lớp 1 tham chiếu: truyền phát trạng thái thời gian thực | Đạt: WebSocket, dự phòng SSE | Z-03, Z-09, RT-01, RT-02 |
 | Nguyên lý (i): tự động đẩy dữ liệu lịch sử xuống kho lạnh | Đạt: tệp JSONL bất biến trong S3, nạp tiếp vào bảng Apache Iceberg (Parquet, lược đồ có phiên bản) | COLD-01 đến COLD-04, LAKE-02 đến LAKE-07 |
 | Nguyên lý (ii): hội tụ IT/OT, dữ liệu cảm biến | Đạt qua HTTP và MQTT (chưa OPC UA): cảm biến gửi số đo bằng token riêng, vượt ngưỡng tự mở hồ sơ sửa chữa qua quy trình của người | IOT-01 đến IOT-07, RT-03 |
-| Lớp dữ liệu [D]: SQL trên kho lạnh, NGSI-LD, bản đồ | Đạt: DuckDB trên JSONL và trên bảng Iceberg; NGSI-LD đọc, ghi và thuê bao (tập con của chuẩn); bản đồ có nền tỉnh, thành tự chứa | LAKE-01 đến LAKE-07, IOT-08 đến IOT-12 |
+| Lớp dữ liệu [D]: SQL trên kho lạnh, NGSI-LD, bản đồ | Đạt: DuckDB trên JSONL và trên bảng Iceberg; NGSI-LD đọc, ghi và thuê bao (tập con của chuẩn); bản đồ có nền tỉnh, thành tự chứa | LAKE-01 đến LAKE-07, LAKE-10, IOT-08 đến IOT-14 |
 | Lớp trí tuệ [I]: đọc PDF, OCR, tìm ngữ nghĩa | Đạt: trạm poppler + Tesseract; tìm ngữ nghĩa tùy chọn qua Meilisearch lai | I-SEARCH-06, I-SEARCH-07 |
 | Vận hành: sao lưu theo lịch, GitOps | Đạt: dịch vụ `backup`; bộ điều khiển `scripts/gitops.sh` tự hoàn tác, sửa lệch, rollout nhiều máy (cho Docker Compose, không phải ArgoCD/Flux) | OPS-BACKUP, OPS-GITOPS, GITOPS-01 đến GITOPS-04 |
 | Nhiều tổ chức: quản trị người dùng, BI riêng, đường nâng cấp | Đạt; còn `app.key` duy nhất toàn hệ thống | ORG-12 đến ORG-16, UPG-01 |
