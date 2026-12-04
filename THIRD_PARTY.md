@@ -81,20 +81,26 @@ Toàn bộ cây phụ thuộc cài lúc build (khoảng 80 gói) chỉ gồm cá
 - Mã tự viết của dự án phát hành theo Apache-2.0; phông chữ OFL-1.1 được phép đóng gói kèm miễn là không bán riêng, và dự án không làm vậy.
 - Dự án không phát hành cùng gói đính kèm của dự án khác và không chỉnh sửa mã của bất kỳ gói nào.
 
-## Thư viện hệ thống và phần tự viết trong workflow-bridge
+## Thư viện của workflow-bridge
 
-workflow-bridge chỉ dùng thư viện chuẩn có sẵn của Node.js 22 (`node:http`, `node:crypto`, `node:tls`, `node:net`, `node:dns`, `fetch`), không cài gói npm nào. Mật mã (ký, kiểm chữ ký RS256, SHA-256, AES, TLS) đều do OpenSSL bên trong Node.js thực hiện, dự án không tự cài thuật toán. Phần tự viết chỉ là lớp giao thức mỏng, mỗi phần có kiểm thử đơn vị và ca chạy thật:
+workflow-bridge dùng thư viện nguồn mở cho mọi giao thức và định dạng chuẩn, không tự cài giao thức. Phụ thuộc khai báo trong `services/workflow-bridge/package.json`, ghim đúng phiên bản, khóa bằng `package-lock.json` (mỗi gói có mã băm integrity, chỉ lấy từ registry.npmjs.org) và cài bằng `npm ci` trong `services/workflow-bridge/Dockerfile`. Mật mã (ký, SHA-256, AES-GCM, TLS) do OpenSSL bên trong Node.js 22 thực hiện. Phiên bản và giấy phép dưới đây lấy từ chính gói đã cài (xác minh ngày 04/12/2026).
 
-| Phần | Tệp | Vì sao không thêm thư viện | Thư viện thay thế nếu cần đủ chuẩn |
-|---|---|---|---|
-| Khung WebSocket RFC 6455 (chỉ máy chủ, tin văn bản) | `ws.js` | khoảng 130 dòng, chỉ đẩy nhịp rỗng | `ws` (MIT) |
-| Cổng MQTT 3.1.1 (CONNECT, PUBLISH QoS 0/1, PINGREQ) | `mqtt.js` | chỉ chuyển số đo sang `POST /telemetry`, không cần broker đầy đủ | Eclipse Mosquitto (EPL-2.0/EDL-1.0), `aedes` (MIT) |
-| Máy khách NATS (PUB, JetStream ack, TLS) | `stream.js` | chỉ phát sự kiện | `nats` (Apache-2.0) |
-| Kiểm token Keycloak (RS256, JWKS) | `ws.js` | `crypto.verify` của Node.js | `jose` (MIT) |
-| Chứng thư X.509 cho PKI và NATS (mã hóa DER) | `pki.js` | ký bằng `crypto.sign` của Node.js | `pkijs` (BSD-3-Clause) |
-| Gửi span OpenTelemetry (OTLP/HTTP JSON) | `trace.js` | chỉ cần gửi span của bridge, SDK chính thức kéo theo nhiều gói con | `@opentelemetry/sdk-node` (Apache-2.0) |
+| Thư viện | Phiên bản | Giấy phép | Dùng cho | Tệp |
+|---|---|---|---|---|
+| ws | 8.23.1 | MIT | máy chủ WebSocket `/ws` | `ws.js` |
+| jose | 6.2.19 | MIT | kiểm token Keycloak (RS256, JWKS) | `ws.js` |
+| aedes | 1.2.0 | MIT | máy chủ MQTT 3.1.1 cho thiết bị | `mqtt.js` |
+| nats | 2.29.3 | Apache-2.0 | máy khách NATS JetStream có TLS | `stream.js` |
+| @peculiar/x509 | 3.1.0 | MIT | dựng chứng thư X.509 cho PKI và NATS | `pki.js`, `natscert.js` |
+| reflect-metadata | 0.2.2 | Apache-2.0 | bắt buộc đi cùng @peculiar/x509 | `pki.js` |
+| aws4 | 1.13.2 | MIT | chữ ký AWS Signature V4 cho SeaweedFS | `s3.js` |
+| clamscan | 2.4.0 | MIT | gửi tệp sang clamd (INSTREAM) để quét mã độc | `scan.js` |
+| @opentelemetry/api | 1.10.0 | Apache-2.0 | truy vết phân tán | `trace.js` |
+| @opentelemetry/sdk-trace, @opentelemetry/core, @opentelemetry/resources, @opentelemetry/context-async-hooks | 3.1.2 | Apache-2.0 | tạo span, lấy mẫu, W3C Trace Context | `trace.js` |
+| @opentelemetry/exporter-trace-otlp-http | 0.302.0 | Apache-2.0 | gửi span OTLP/HTTP JSON tới Jaeger | `trace.js` |
+| mqtt | 5.17.0 | MIT | chỉ để kiểm thử (devDependency, không vào image) | `mqtt.test.js`, `tests/realtime.test.js` |
 
-Lý do chung: image của bridge không có cây phụ thuộc cần theo dõi lỗ hổng và giấy phép (kiểm bằng `search-guard.test.js`). Thay sang thư viện ở cột cuối không đổi giao diện của các tệp này.
+Cây phụ thuộc chạy thật gồm 63 gói: 42 MIT, 14 Apache-2.0, 3 ISC, 2 BSD-3-Clause (`asn1js`, `ieee754`), 1 0BSD (`tslib`) và 1 Unlicense (`tweetnacl`, do `nats` dùng để ký nkey). Tất cả đều là giấy phép được OSI công nhận và tương thích Apache-2.0; `tests/pof.test.js` (PoF-5.5) kiểm lại giấy phép của từng gói đã cài, `search-guard.test.js` chặn mã nhập gói chưa khai báo hay chưa ghim phiên bản. Không gói nào bị sửa mã (PoF-5.4).
 
 ## Tùy chọn
 

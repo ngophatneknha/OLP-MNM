@@ -232,7 +232,7 @@ curl http://127.0.0.1:16686/api/v3/traces/<trace_id trong tiêu đề traceparen
 Mỗi yêu cầu qua cổng là một **chuỗi truy vết (trace)** gồm nhiều **span** (một chặng, có thời điểm bắt đầu, thời lượng, kết quả):
 
 - APISIX (plugin `opentelemetry`) mở span gốc rồi gửi tiêu đề W3C `traceparent` xuống dịch vụ phía sau.
-- workflow-bridge (`services/workflow-bridge/trace.js`, tự viết để không thêm gói npm) nối tiếp chuỗi đó: một span cho yêu cầu, một span con cho mỗi câu SQL và mỗi lần gọi Hasura, Flowable, SeaweedFS, Meilisearch, và mang `traceparent` sang các dịch vụ đó. Sự kiện Hasura (duyệt hồ sơ xong thì bridge đổi bước) là một chuỗi riêng mang tên người bấm.
+- workflow-bridge (`services/workflow-bridge/trace.js`, dùng OpenTelemetry JS SDK) nối tiếp chuỗi đó: một span cho yêu cầu, một span con cho mỗi câu SQL và mỗi lần gọi Hasura, Flowable, SeaweedFS, Meilisearch, và mang `traceparent` sang các dịch vụ đó. Sự kiện Hasura (duyệt hồ sơ xong thì bridge đổi bước) là một chuỗi riêng mang tên người bấm.
 - Jaeger 2.22 (Apache-2.0, khoảng 20 MB RAM) nhận span qua OTLP/HTTP trong mạng nội bộ, lưu trên đĩa (Badger) trong `TRACE_RETENTION` (mặc định 7 ngày). Trước khi lưu, Jaeger bỏ chuỗi truy vấn khỏi đường dẫn và bỏ User-Agent; bridge không ghi thân yêu cầu, tiêu đề hay câu SQL vào span.
 - Phản hồi mang `traceparent`, nhật ký truy cập (VictoriaLogs) và `audit_log` mang `trace_id`, nên đi được cả ba chiều: từ một dòng nhật ký lỗi, từ một lần sửa dữ liệu, hay từ phản hồi người dùng gửi lại.
 

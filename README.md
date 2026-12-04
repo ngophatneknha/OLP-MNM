@@ -139,7 +139,7 @@ flowchart TB
 | Flowable (luồng công việc) | Apache-2.0 |
 | ClamAV (chạy riêng, không sửa) | GPL-2.0 |
 
-Mã do dự án tự viết: `services/workflow-bridge` (không phụ thuộc gói ngoài) và `web/`. Thiết kế chi tiết: [docs/architecture.md](docs/architecture.md); danh sách điểm vào của cổng API: [docs/KY_THUAT.md](docs/KY_THUAT.md#các-điểm-vào-của-cổng-api).
+Mã do dự án tự viết: `services/workflow-bridge` (thư viện npm ghim phiên bản, liệt kê ở [THIRD_PARTY.md](THIRD_PARTY.md#thư-viện-của-workflow-bridge)) và `web/`. Thiết kế chi tiết: [docs/architecture.md](docs/architecture.md); danh sách điểm vào của cổng API: [docs/KY_THUAT.md](docs/KY_THUAT.md#các-điểm-vào-của-cổng-api).
 
 ## Cấu hình
 
@@ -174,7 +174,7 @@ Kiểm thử đối chiếu từng điều khoản của đề thi và thể l�
 ```bash
 docker compose up -d --build && node tests/wait-ready.js   # cần Node.js 22
 node --test --test-reporter=spec tests/*.test.js           # đối chiếu đề thi, vài phút
-(cd web && npm ci) && node --test services/workflow-bridge/*.test.js web/src/*.test.js   # đơn vị, không cần hệ thống chạy
+(cd web && npm ci) && (cd services/workflow-bridge && npm ci) && node --test services/workflow-bridge/*.test.js web/src/*.test.js   # đơn vị, không cần hệ thống chạy
 ```
 
 Các nhóm: Tầng 1 (`tang1`), ứng dụng H-P-D-I và Zero-Trust (`hpdi`), kho lạnh (`cold`), cảm biến (`iot`), đa tổ chức và nâng cấp (`tenant`, `upgrade`), chữ ký số (`pki`), vận hành và khôi phục (`ops`, `recovery`, `restore`), nhật ký tập trung và trục sự kiện (`trace`), tìm kiếm (`search`), tiêu chí PoF và điều khoản ngoài bảng điểm (`pof`, `luat`). Bảng đối chiếu từng ca và kết quả: [docs/KIEM_THU.md](docs/KIEM_THU.md).
