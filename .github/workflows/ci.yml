@@ -40,6 +40,8 @@ jobs:
       - name: Dựng hệ thống từ đầu
         run: |
           cp .env.example .env
+          # Máy nhận thông báo thử của bộ kiểm thử (IOT-09): .env.example để trống, chỉ CI bật.
+          sed -i 's/^NGSI_NOTIFY_ALLOW=.*/NGSI_NOTIFY_ALLOW=ngsi-sink:4000/; s/^NGSI_NOTIFY_PRIVATE=.*/NGSI_NOTIFY_PRIVATE=ngsi-sink/' .env
           docker compose up -d --build
           node tests/wait-ready.js 900
       - name: Kiểm thử Tầng 1, H-P-D-I và PoF
