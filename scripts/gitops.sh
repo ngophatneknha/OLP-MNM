@@ -17,6 +17,10 @@
 #   GITOPS_HEALTH   lệnh kiểm sức khỏe sau triển khai (mặc định: node tests/wait-ready.js 300)
 #   GITOPS_HOSTS    danh sách máy cho rollout, cách nhau bởi khoảng trắng: "local" hoặc "người@máy:/đường/dẫn/kho"
 #   GITOPS_SSH      lệnh ssh dùng cho rollout (mặc định: ssh -o BatchMode=yes)
+#   GITOPS_ALLOWED_SIGNERS  tệp allowed_signers của SSH (đường dẫn tuyệt đối, hoặc tương đối với thư mục kho). Có biến này thì mỗi bản
+#                   mới phải có chữ ký SSH hợp lệ của một khóa trong tệp (git verify-commit) mới được triển khai; không thì bị từ chối và
+#                   ghi nhật ký, hệ thống giữ bản cũ. Trống: chạy KHÔNG kiểm chữ ký và in cảnh báo mỗi vòng. Chỉ kiểm commit đầu nhánh
+#                   (commit cha không được kiểm riêng).
 # Trạng thái nằm trong .git (không thuộc kho): gitops-branch, gitops-applied (bản tốt đang chạy), gitops-bad, gitops-status.
 # Máy triển khai chạy bản ở dạng "detached HEAD" đúng mã commit; đừng sửa tay trong thư mục này (git sẽ từ chối, không ghi đè).
 # shortcut: migration CSDL chỉ tiến (các tệp chạy lại được, chỉ thêm), hoàn tác chỉ đưa mã và cấu hình về bản cũ, không hạ lược đồ;
@@ -78,6 +82,19 @@ deploy() {
   docker compose up -d --force-recreate hasura-init  # nạp lại metadata Hasura theo kho (sau migration)
 }
 
+# Có GITOPS_ALLOWED_SIGNERS thì commit $1 phải có chữ ký SSH của khóa trong tệp đó; không có biến thì bỏ qua (đã cảnh báo ở apply).
+verify_signature() {
+  [ -n "${GITOPS_ALLOWED_SIGNERS:-}" ] || return 0
+  case "$GITOPS_ALLOWED_SIGNERS" in /*) signers="$GITOPS_ALLOWED_SIGNERS" ;; *) signers="$PWD/$GITOPS_ALLOWED_SIGNERS" ;; esac
+  [ -r "$signers" ] || { echo "Không đọc được tệp GITOPS_ALLOWED_SIGNERS: $signers" >&2; return 1; }
+  if git -c gpg.format=ssh -c "gpg.ssh.allowedSignersFile=$signers" verify-commit "$1" >/dev/null 2>&1; then
+    echo "Chữ ký của $(short "$1") hợp lệ."
+  else
+    echo "Commit $(short "$1") chưa ký hoặc ký bằng khóa ngoài danh sách $signers." >&2
+    return 1
+  fi
+}
+
 healthy() { sh -c "${GITOPS_HEALTH:-node tests/wait-ready.js 300}"; }
 short() { git rev-parse --short "$1"; }
 record() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $1 $(git rev-parse --short HEAD) $2" > "$STATUS"; echo "$2"; }
@@ -91,6 +108,9 @@ apply() {
   [ -n "$branch" ] || { echo "Chưa biết nhánh theo dõi: đặt GITOPS_BRANCH" >&2; return 1; }
   echo "$branch" > "$GIT_DIR/gitops-branch"
   git fetch -q origin "$branch"
+  if [ -z "${GITOPS_ALLOWED_SIGNERS:-}" ]; then
+    echo "CẢNH BÁO: chưa đặt GITOPS_ALLOWED_SIGNERS, đang chạy chế độ KHÔNG kiểm chữ ký commit: ai đẩy được lên nhánh theo dõi là triển khai được." >&2
+  fi
   target="$(git rev-parse "origin/$branch")"
   last="$(cat "$STATE" 2>/dev/null || true)"
 
@@ -109,6 +129,11 @@ apply() {
   fi
 
   echo "Bản mới trên $branch: $(short "$target") (đang chạy: ${last:+$(short "$last")})"
+  if ! verify_signature "$target"; then
+    [ -n "$last" ] && [ "$(git rev-parse HEAD)" != "$last" ] && open_rev "$last"
+    record rejected "Bản $(short "$target") không có chữ ký hợp lệ trong GITOPS_ALLOWED_SIGNERS: không triển khai, giữ bản ${last:+$(short "$last")}."
+    return 1
+  fi
   open_rev "$target"
   if ! check; then
     echo "$target" > "$BAD"

@@ -121,3 +121,110 @@ describe('GITOPS: bộ điều khiển GitOps (Z-10)', () => {
     assert.notEqual(gitops(m1, 'bogus').status, 0)
   })
 })
+
+// M8: chỉ triển khai commit có chữ ký SSH của khóa trong GITOPS_ALLOWED_SIGNERS. Dùng ssh-keygen thật để ký và kiểm.
+const sshKeygen = spawnSync('ssh-keygen', ['-?'], { encoding: 'utf8' }).error ? 'cần ssh-keygen (gói openssh-client)' : false
+describe('GITOPS-SIGN: kiểm chữ ký commit trước khi triển khai (M8)', { skip: sshKeygen }, () => {
+  let t // thư mục tạm của cả bộ ca
+  let tbin
+  let tlog
+  let signers
+  const key = (n) => join(t, `khoa-${n}`)
+  // Không đọc cấu hình git của máy chạy kiểm thử (có máy đặt sẵn chương trình ký riêng): ký và kiểm bằng ssh-keygen thật.
+  const hermetic = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+  const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=kiem-thu', '-c', 'user.email=kiem-thu@example.invalid', ...args], { cwd, encoding: 'utf8', env: { ...process.env, ...hermetic } }).trim()
+  const run = (host, extra = {}) => spawnSync('sh', ['scripts/gitops.sh', 'apply'], { cwd: host, encoding: 'utf8', env: { ...process.env, ...hermetic, PATH: `${tbin}:${process.env.PATH}`, GITOPS_HEALTH: 'true', GITOPS_ROOT: '', DOCKER_LOG: tlog, ...extra } })
+  const builds = () => (existsSync(tlog) ? readFileSync(tlog, 'utf8') : '').split('\n').filter((l) => /up -d --build/.test(l)).length
+  /** Đẩy một commit từ "nhà phát triển"; signWith là tên khóa (1, 2) hoặc null nếu không ký. */
+  function commit(file, signWith) {
+    const dev = join(t, 'dev')
+    writeFileSync(join(dev, file), file)
+    g(dev, 'add', '-A')
+    const sign = signWith ? ['-c', 'gpg.format=ssh', '-c', `user.signingkey=${key(signWith)}`, 'commit', '-q', '-S'] : ['commit', '-q']
+    g(dev, ...sign, '-m', file)
+    g(dev, 'push', '-q', 'origin', 'main')
+    return g(dev, 'rev-parse', 'HEAD')
+  }
+  before(() => {
+    t = mkdtempSync(join(tmpdir(), 'gitops-sign-'))
+    tbin = join(t, 'bin')
+    tlog = join(t, 'docker.log')
+    mkdirSync(tbin)
+    writeFileSync(join(tbin, 'docker'), '#!/bin/sh\necho "$*" >> "$DOCKER_LOG"\ncase "$*" in *"--format json"*) echo \'{"services":{}}\' ;; esac\nexit 0\n')
+    chmodSync(join(tbin, 'docker'), 0o755)
+    for (const n of [1, 2]) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `khoa${n}`, '-f', key(n)])
+    // Chỉ khóa 1 có trong danh sách người ký tin cậy; khóa 2 là khóa lạ.
+    signers = join(t, 'allowed_signers')
+    writeFileSync(signers, `kiem-thu@example.invalid namespaces="git" ${readFileSync(`${key(1)}.pub`, 'utf8').trim()}\n`)
+    const dev = join(t, 'dev')
+    mkdirSync(dev)
+    g(dev, 'init', '-q', '-b', 'main')
+    for (const f of FILES) cpSync(join(ROOT, f), join(dev, f), { recursive: true })
+    g(dev, 'add', '-A')
+    g(dev, 'commit', '-q', '-m', 'bản đầu')
+    g(t, 'init', '-q', '--bare', '-b', 'main', 'origin.git')
+    g(dev, 'remote', 'add', 'origin', join(t, 'origin.git'))
+    g(dev, 'push', '-q', 'origin', 'main')
+    g(t, 'clone', '-q', join(t, 'origin.git'), 'may')
+  })
+  after(() => rmSync(t, { recursive: true, force: true }))
+
+  test('SIGN-01 không đặt GITOPS_ALLOWED_SIGNERS: vẫn triển khai commit chưa ký (không làm gãy đội), nhưng cảnh báo mỗi vòng', () => {
+    const may = join(t, 'may')
+    const r = run(may)
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.match(r.stderr, /CẢNH BÁO.*GITOPS_ALLOWED_SIGNERS.*KHÔNG kiểm chữ ký/)
+    const again = run(may)
+    assert.match(again.stderr, /CẢNH BÁO/, 'cảnh báo mỗi lần chạy')
+  })
+
+  test('SIGN-02 (nghịch) đặt GITOPS_ALLOWED_SIGNERS: commit không ký bị từ chối, không dựng gì, giữ bản cũ', () => {
+    const may = join(t, 'may')
+    const good = g(may, 'rev-parse', 'HEAD')
+    commit('chua-ky', null)
+    const before = builds()
+    const r = run(may, { GITOPS_ALLOWED_SIGNERS: signers })
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /chưa ký hoặc ký bằng khóa ngoài danh sách/)
+    assert.equal(builds(), before, 'không triển khai bản chưa ký')
+    assert.equal(g(may, 'rev-parse', 'HEAD'), good)
+    assert.match(readFileSync(join(may, '.git/gitops-status'), 'utf8'), /rejected/)
+    assert.ok(!existsSync(join(may, 'chua-ky')))
+  })
+
+  test('SIGN-03 (nghịch) commit ký bằng khóa ngoài danh sách bị từ chối', () => {
+    const may = join(t, 'may')
+    commit('khoa-la', 2)
+    const before = builds()
+    const r = run(may, { GITOPS_ALLOWED_SIGNERS: signers })
+    assert.notEqual(r.status, 0)
+    assert.equal(builds(), before)
+    assert.ok(!existsSync(join(may, 'khoa-la')))
+  })
+
+  test('SIGN-04 commit ký bằng khóa trong danh sách thì được triển khai; đường dẫn tương đối với thư mục kho cũng dùng được', () => {
+    const may = join(t, 'may')
+    const head = commit('da-ky', 1)
+    const r = run(may, { GITOPS_ALLOWED_SIGNERS: signers })
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.match(r.stdout, /Chữ ký của .* hợp lệ/)
+    assert.equal(g(may, 'rev-parse', 'HEAD'), head)
+    assert.equal(readFileSync(join(may, '.git/gitops-applied'), 'utf8').trim(), head)
+    const head2 = commit('da-ky-2', 1)
+    writeFileSync(join(may, '..', 'allowed_signers.sao'), readFileSync(signers))
+    execFileSync('cp', [signers, join(may, 'signers.txt')])
+    const rel = run(may, { GITOPS_ALLOWED_SIGNERS: 'signers.txt' })
+    assert.equal(rel.status, 0, rel.stderr + rel.stdout)
+    assert.equal(g(may, 'rev-parse', 'HEAD'), head2)
+  })
+
+  test('SIGN-05 (nghịch) tệp allowed_signers không đọc được thì không triển khai', () => {
+    const may = join(t, 'may')
+    commit('sau-do', 1)
+    const before = builds()
+    const r = run(may, { GITOPS_ALLOWED_SIGNERS: join(t, 'khong-co-tep') })
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /Không đọc được tệp GITOPS_ALLOWED_SIGNERS/)
+    assert.equal(builds(), before)
+  })
+})
