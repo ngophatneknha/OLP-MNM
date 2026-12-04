@@ -24,5 +24,12 @@ if [ -f "$dir/s3data.tar.gz" ]; then
 else
   echo "Không có s3data.tar.gz: giữ nguyên kho tệp hiện tại." >&2
 fi
+if [ -f "$dir/hsmtokens.tar.gz" ]; then
+  # Token HSM (khóa ký số): thay toàn bộ token bằng bản sao lưu, cùng lúc với CSDL đang trỏ tới nhãn khóa trong đó.
+  hsm="docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile hsm"
+  $hsm stop hsm
+  $hsm run --rm --no-deps -T --entrypoint sh hsm -c 'rm -rf /var/lib/softhsm/tokens/* && tar xzf - -C /var/lib/softhsm' < "$dir/hsmtokens.tar.gz"
+  $hsm up -d hsm
+fi
 docker compose up -d
 echo "Đã khôi phục từ $dir. Chờ hệ thống sẵn sàng: node tests/wait-ready.js"
