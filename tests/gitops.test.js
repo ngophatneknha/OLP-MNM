@@ -327,3 +327,58 @@ describe('GITOPS-LOCK: một vòng tại một thời điểm, khóa tự nhả 
     assert.equal(apply().status, 0)
   })
 })
+
+// L1: tệp unit systemd sinh theo thư mục kho và người dùng hiện tại, mẫu trong kho không còn đường dẫn tuyệt đối.
+describe('GITOPS-UNIT: install-unit (L1)', () => {
+  let t
+  const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=kiem-thu', '-c', 'user.email=kiem-thu@example.invalid', ...args], { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } }).trim()
+  const repo = (name) => {
+    const d = join(t, name)
+    mkdirSync(d, { recursive: true })
+    for (const f of ['scripts/gitops.sh', 'infra/gitops/dxlab-gitops.service']) cpSync(join(ROOT, f), join(d, f), { recursive: true })
+    g(d, 'init', '-q', '-b', 'main')
+    return d
+  }
+  const install = (cwd, ...args) => spawnSync('sh', ['scripts/gitops.sh', 'install-unit', ...args], { cwd, encoding: 'utf8', env: { ...process.env, GITOPS_ROOT: '', SUDO_USER: '' } })
+  before(() => { t = mkdtempSync(join(tmpdir(), 'gitops-unit-')) })
+  after(() => rmSync(t, { recursive: true, force: true }))
+
+  test('UNIT-01 mẫu trong kho không còn đường dẫn tuyệt đối hay người dùng cố định', () => {
+    const tpl = readFileSync(join(ROOT, 'infra/gitops/dxlab-gitops.service'), 'utf8')
+    assert.doesNotMatch(tpl, /^WorkingDirectory=\//m)
+    assert.doesNotMatch(tpl, /\/srv\/olp-mnm|^User=dxlab/m)
+    for (const p of ['@KHO@', '@NGUOI@', '@NHANH@']) assert.ok(tpl.includes(p), p)
+  })
+
+  test('UNIT-02 sinh tệp unit theo thư mục kho hiện tại và người dùng hiện tại, không còn chỗ giữ chỗ', () => {
+    const d = repo('kho-a')
+    const out = join(t, 'a.service')
+    const r = install(d, out)
+    assert.equal(r.status, 0, r.stderr)
+    const unit = readFileSync(out, 'utf8')
+    assert.match(unit, new RegExp(`^WorkingDirectory=${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'))
+    assert.match(unit, new RegExp(`^User=${execFileSync('id', ['-un'], { encoding: 'utf8' }).trim()}$`, 'm'))
+    assert.match(unit, /^Environment=GITOPS_BRANCH=main$/m)
+    assert.doesNotMatch(unit, /@(KHO|NGUOI|NHANH)@/)
+    assert.equal(install(d).stdout.includes(`WorkingDirectory=${d}`), true, 'không chỉ tệp thì in ra màn hình')
+  })
+
+  test('UNIT-03 hai kho ở hai nơi cho hai tệp unit khác nhau; GITOPS_BRANCH được tôn trọng', () => {
+    const [x, y] = [repo('kho-x'), repo('kho-y')]
+    const a = install(x).stdout
+    const b = spawnSync('sh', ['scripts/gitops.sh', 'install-unit'], { cwd: y, encoding: 'utf8', env: { ...process.env, GITOPS_ROOT: '', SUDO_USER: '', GITOPS_BRANCH: 'release/2.6.0' } }).stdout
+    assert.notEqual(a, b)
+    assert.match(b, /^WorkingDirectory=.*kho-y$/m)
+    assert.match(b, /^Environment=GITOPS_BRANCH=release\/2\.6\.0$/m)
+  })
+
+  test('UNIT-04 (nghịch) thư mục kho có khoảng trắng hay % thì từ chối, không ghi tệp hỏng', () => {
+    const d = repo('kho có khoảng trắng')
+    const out = join(t, 'hong.service')
+    const r = install(d, out)
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /không an toàn cho systemd/)
+    assert.ok(!existsSync(out))
+    assert.notEqual(spawnSync('sh', ['scripts/gitops.sh', 'install-unit'], { cwd: repo('kho-nhanh'), encoding: 'utf8', env: { ...process.env, GITOPS_ROOT: '', GITOPS_BRANCH: 'x;rm -rf /' } }).status, 0, 'tên nhánh lạ bị từ chối')
+  })
+})

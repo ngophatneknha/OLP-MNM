@@ -193,11 +193,31 @@ rollout() {
   echo "Rollout xong trên $n máy."
 }
 
+# Sinh tệp unit systemd từ mẫu infra/gitops/dxlab-gitops.service theo thư mục kho hiện tại và người dùng hiện tại (hoặc SUDO_USER khi chạy
+# bằng sudo, để dịch vụ không chạy bằng root). $1: tệp đích; bỏ trống thì in ra màn hình.
+install_unit() {
+  repo="$PWD"
+  case "$repo" in *[[:space:]%\"\'\\\$]*) echo "Đường dẫn kho có ký tự không an toàn cho systemd (khoảng trắng, %, dấu nháy, \\, \$): $repo" >&2; return 1 ;; esac
+  who="${SUDO_USER:-$(id -un)}"
+  branch="${GITOPS_BRANCH:-$(cat "$GIT_DIR/gitops-branch" 2>/dev/null || echo main)}"
+  case "$branch$who" in *[!A-Za-z0-9._/@-]*) echo "Tên nhánh hoặc người dùng có ký tự lạ: $branch / $who" >&2; return 1 ;; esac
+  tpl=infra/gitops/dxlab-gitops.service
+  [ -f "$tpl" ] || { echo "Thiếu mẫu $tpl" >&2; return 1; }
+  esc="$(printf '%s' "$repo" | sed 's/[&|\\]/\\&/g')"
+  out="$(sed -e "s|@KHO@|$esc|g" -e "s|@NGUOI@|$who|g" -e "s|@NHANH@|$branch|g" "$tpl")"
+  if [ -n "${1:-}" ]; then
+    printf '%s\n' "$out" > "$1" && echo "Đã ghi $1 (kho: $repo, người dùng: $who, nhánh: $branch)."
+  else
+    printf '%s\n' "$out"
+  fi
+}
+
 case "${1:-}" in
   check) check ;;
+  install-unit) install_unit "${2:-}" ;;
   apply) apply ;;
   status) status ;;
   rollout) rollout ;;
   watch) while :; do sh scripts/gitops.sh apply || echo "Vòng hòa giải không thành công, thử lại sau" >&2; sleep "${2:-300}"; done ;;
-  *) echo "Dùng: sh scripts/gitops.sh check|apply|status|rollout|watch [giây]" >&2; exit 2 ;;
+  *) echo "Dùng: sh scripts/gitops.sh check|apply|status|rollout|watch [giây]|install-unit [tệp]" >&2; exit 2 ;;
 esac
