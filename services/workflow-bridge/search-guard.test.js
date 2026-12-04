@@ -5,15 +5,24 @@
 // Meilisearch và Hasura được giả lập bằng cách thay fetch.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-test('kiến trúc: workflow-bridge không dùng gói npm nào, chỉ thư viện chuẩn Node và tệp của chính nó', () => {
-  assert.ok(!existsSync(new URL('./package.json', import.meta.url)) || !/"dependencies"/.test(read('./package.json')))
+test('kiến trúc: workflow-bridge chỉ nhập thư viện chuẩn Node, tệp của chính nó và gói khai báo trong package.json, ghim đúng phiên bản', () => {
+  const pkg = JSON.parse(read('./package.json'))
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies }
+  for (const [name, version] of Object.entries(deps)) assert.match(version, /^\d+\.\d+\.\d+$/, `${name} phải ghim phiên bản chính xác`)
+  const lock = JSON.parse(read('./package-lock.json'))
+  for (const [k, v] of Object.entries(lock.packages).filter(([k]) => k)) {
+    assert.ok(v.integrity, `${k} thiếu mã băm integrity trong package-lock.json`)
+    assert.ok(v.resolved.startsWith('https://registry.npmjs.org/'), `${k} lấy từ nguồn lạ`)
+  }
   for (const file of readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.js'))) {
+    const allowed = file.endsWith('.test.js') ? deps : pkg.dependencies // mã chạy thật chỉ dùng dependencies, ca kiểm thử dùng thêm devDependencies
     for (const [, from] of read(`./${file}`).matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)) {
-      assert.ok(from.startsWith('node:') || from.startsWith('./'), `${file} nhập "${from}"`)
+      const name = from.startsWith('@') ? from.split('/').slice(0, 2).join('/') : from.split('/')[0]
+      assert.ok(from.startsWith('node:') || from.startsWith('./') || name in allowed, `${file} nhập "${from}" chưa khai báo`)
     }
   }
 })

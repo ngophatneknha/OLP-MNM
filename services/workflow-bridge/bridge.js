@@ -22,7 +22,7 @@ import { generateApp } from './ai.js'
 import { handleFiles } from './files.js'
 import { handleEvents, notify } from './events.js'
 import { handleCold, archiveAll, anchorAudit, claimsOf } from './cold.js'
-import { serveTraced, current, withSpan, parseTraceparent } from './trace.js'
+import { serveTraced, current, withSpan, traceIdOfHeader } from './trace.js'
 import { handleIngest } from './ingest.js'
 import { handleSensors } from './sensors.js'
 import { handleFill } from './fill.js'
@@ -172,7 +172,7 @@ function accessLog(req, res) {
     console.log(JSON.stringify({
       ts: new Date().toISOString(), svc: 'workflow-bridge', method: req.method, path: maskPii(safeDecode(req.url.split('?')[0]).slice(0, 300)), status: res.statusCode,
       ms: Number(process.hrtime.bigint() - start) / 1e6, request_id: typeof id === 'string' && REQUEST_ID.test(id) ? id : undefined,
-      trace_id: parseTraceparent(String(res.getHeader('traceparent') ?? ''))?.traceId,
+      trace_id: traceIdOfHeader(String(res.getHeader('traceparent') ?? '')),
     }))
   })
 }
@@ -240,7 +240,7 @@ async function route(req, res) {
       }
     } else {
       // Việc bridge làm tiếp sau sự kiện được ghi là của workflow-bridge; thao tác của người bấm đã được Hasura ghi theo token của họ.
-      if (current()?.span) current().span.name = `event ${payload.trigger?.name}`
+      current()?.span.updateName(`event ${payload.trigger?.name}`)
       await handlers[payload.trigger.name](payload.event.data.new)
       notify() // hồ sơ, nhật ký hay ứng dụng vừa đổi: báo các trình duyệt đang mở tải lại
     }

@@ -159,7 +159,7 @@ describe('TRACE-OTEL: truy vết phân tán OpenTelemetry với Jaeger (Z-11)', 
   })
 })
 
-// Trục sự kiện: máy kiểm thử nghe NATS qua cổng 127.0.0.1:4222 bằng chính máy khách tối giản của bridge.
+// Trục sự kiện: máy kiểm thử nghe NATS qua cổng 127.0.0.1:4222 bằng hàm kết nối của bridge (thư viện nats).
 const streamSkip = process.env.STREAM_OPTIONAL ? false : 'đặt STREAM_OPTIONAL=1 sau khi bật profile stream và NATS_URL=nats://nats:4222'
 const NATS = process.env.NATS_TEST_URL ?? 'nats://127.0.0.1:4222'
 const compose = ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'stream']
@@ -171,9 +171,11 @@ const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'numbe
 
 describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', { skip: streamSkip }, () => {
   let natsConnect
-  let jsPublish
   let nc
   const got = []
+  const listen = (conn, subject, fn) => conn.subscribe(subject, { callback: (err, m) => { if (!err) fn(m) } })
+  const jsm = (conn) => conn.jetstreamManager({ checkAPI: false })
+  const lastBySubject = async (conn, subject) => (await jsm(conn).then((m) => m.streams.getMessage('DX', { last_by_subj: subject })).catch(() => null))?.json()
   async function approved(amount) {
     const { publishApp, submit, act, waitStatus } = await import('./lib.js')
     const app = await publishApp(ONE_STEP)
@@ -185,9 +187,9 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
   }
 
   test('STREAM-01 duyệt hồ sơ thì có tin trên chủ đề dx.<tổ chức>.submission.approve, đúng hồ sơ, không chứa dữ liệu biểu mẫu', { timeout: 90_000 }, async () => {
-    ;({ natsConnect, jsPublish } = await import('../services/workflow-bridge/stream.js'))
+    ;({ natsConnect } = await import('../services/workflow-bridge/stream.js'))
     nc = await natsConnect(NATS, READER())
-    nc.subscribe('dx.default.submission.>', (m) => got.push({ subject: m.subject, data: JSON.parse(m.data) }))
+    listen(nc, 'dx.default.submission.>', (m) => got.push({ subject: m.subject, data: m.json() }))
     const id = await approved(7_310_000)
     const msg = await until(() => got.find((m) => m.data.submission_id === id), 'tin sự kiện của hồ sơ vừa duyệt', 30_000)
     assert.equal(msg.subject, 'dx.default.submission.approve')
@@ -197,19 +199,18 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
 
   test('STREAM-02 tin được lưu và phát lại được; phát lại cùng mã sự kiện thì JetStream báo trùng, không thêm tin', { timeout: 60_000 }, async () => {
     const last = got.at(-1)
-    const res = JSON.parse((await nc.request('$JS.API.STREAM.MSG.GET.DX', JSON.stringify({ last_by_subj: last.subject }))).data)
-    assert.equal(JSON.parse(Buffer.from(res.message.data, 'base64').toString()).event_id, last.data.event_id)
-    const info = async () => JSON.parse((await nc.request('$JS.API.STREAM.INFO.DX', '')).data).state.messages
+    assert.equal((await lastBySubject(nc, last.subject)).event_id, last.data.event_id)
+    const info = async () => (await (await jsm(nc)).streams.info('DX')).state.messages
     const before = await info()
     const pub = await natsConnect(NATS, BRIDGE()) // chỉ tài khoản bridge được phát
-    const ack = await jsPublish(pub, last.subject, last.data, `submission_event:${last.data.event_id}`)
-    pub.close()
+    const ack = await pub.jetstream().publish(last.subject, JSON.stringify(last.data), { msgID: `submission_event:${last.data.event_id}` })
+    await pub.close()
     assert.equal(ack.duplicate, true)
     assert.equal(await info(), before)
   })
 
   test('STREAM-03 NATS tắt thì việc duyệt vẫn chạy; bật lại thì tin bù tới (outbox); sai mật khẩu thì không kết nối được', { timeout: 240_000 }, async () => {
-    nc.close()
+    await nc.close()
     run('docker', [...compose, 'stop', 'nats'])
     let id
     try {
@@ -219,19 +220,17 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
     }
     await until(async () => { try { nc = await natsConnect(NATS, READER()); return true } catch { return false } }, 'NATS chạy lại', 60_000)
     // Tin lúc NATS tắt đã nằm trong JetStream (bridge phát bù) dù lúc đó không ai nghe: đọc lại theo chủ đề.
-    await until(async () => {
-      const r = JSON.parse((await nc.request('$JS.API.STREAM.MSG.GET.DX', JSON.stringify({ last_by_subj: 'dx.default.submission.approve' }))).data)
-      return r.message && JSON.parse(Buffer.from(r.message.data, 'base64').toString()).submission_id === id
-    }, 'tin của hồ sơ duyệt lúc NATS tắt được phát bù', 90_000)
-    nc.close()
-    await assert.rejects(natsConnect(NATS, { ...READER(), pass: 'sai-mat-khau' }).then((c) => c.request('$JS.API.INFO', '')), /NATS|ECONNRESET|đóng/)
+    await until(async () => (await lastBySubject(nc, 'dx.default.submission.approve'))?.submission_id === id,
+      'tin của hồ sơ duyệt lúc NATS tắt được phát bù', 90_000)
+    await nc.close()
+    await assert.rejects(natsConnect(NATS, { ...READER(), pass: 'sai-mat-khau' }), /Authorization/i)
   })
 
   test('STREAM-04 giao dịch commit trễ (id nhỏ hơn sự kiện đã phát) vẫn được phát, không bị bỏ sót', { timeout: 120_000 }, async () => {
     const { publishApp, submit, waitStatus, sql } = await import('./lib.js')
     const late = []
     nc = await natsConnect(NATS, READER())
-    nc.subscribe('dx.default.submission.>', (m) => late.push(JSON.parse(m.data)))
+    listen(nc, 'dx.default.submission.>', (m) => late.push(m.json()))
     const app = await publishApp(ONE_STEP)
     const slow = (await submit('staff1', app, { so_tien: 1 })).data.insert_submission_one.id
     await waitStatus('manager1', slow, { current_step: 'truong_phong' })
@@ -246,22 +245,22 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
     const slowMsg = await until(() => late.find((m) => m.submission_id === slow), 'tin của giao dịch commit trễ', 30_000)
     assert.ok(slowMsg.event_id < first.event_id, `sự kiện commit trễ có id nhỏ hơn (${slowMsg.event_id} < ${first.event_id})`)
     assert.ok(Number(sql("SELECT last_id FROM stream_cursor WHERE name = 'submission_event'")) <= Math.max(slowMsg.event_id, first.event_id))
-    nc.close()
+    await nc.close()
   })
 
   test('STREAM-06 (nghịch) bắt buộc TLS với CA riêng; tài khoản reader không phát được tin giả, bridge không nghe được tin', { timeout: 60_000 }, async () => {
-    await assert.rejects(natsConnect(NATS, { ...READER(), ca: '' }), /NATS_CA/)
+    await assert.rejects(natsConnect(NATS, { ...READER(), ca: '' }), /certificate|TLS/i, 'không có CA riêng thì không tin máy chủ')
     const { newCa } = await import('../services/workflow-bridge/pki.js')
-    await assert.rejects(natsConnect(NATS, { ...READER(), ca: newCa('gia').certPem }), /certificate|đóng/, 'CA lạ (máy chủ giả) bị từ chối')
+    await assert.rejects(natsConnect(NATS, { ...READER(), ca: (await newCa('gia')).certPem }), /certificate|TLS/i, 'CA lạ (máy chủ giả) bị từ chối')
     const reader = await natsConnect(NATS, READER())
-    await assert.rejects(jsPublish(reader, 'dx.default.submission.approve', { event_id: -1 }, 'gia:1'), /Permissions|đóng|xác nhận/)
+    await assert.rejects(reader.jetstream({ timeout: 3000 }).publish('dx.default.submission.approve', '{"event_id":-1}', { msgID: 'gia:1' }), /Permissions|TIMEOUT/i)
     const pub = await natsConnect(NATS, BRIDGE())
     const heard = []
-    pub.subscribe('dx.>', (m) => heard.push(m))
-    await assert.rejects(pub.request('$JS.API.STREAM.DELETE.DX', ''), /Permissions|đóng|xác nhận/, 'bridge không xóa được stream')
+    listen(pub, 'dx.>', (m) => heard.push(m))
+    await assert.rejects(pub.request('$JS.API.STREAM.DELETE.DX', '', { timeout: 3000 }), /Permissions|TIMEOUT/i, 'bridge không xóa được stream')
     assert.equal(heard.length, 0)
-    reader.close()
-    pub.close()
+    await reader.close()
+    await pub.close()
   })
 
   test('STREAM-05 chỉ một bản bridge phát: hợp đồng thuê đang có người giữ thì bản khác không lấy được', async () => {

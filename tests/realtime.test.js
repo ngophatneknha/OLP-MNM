@@ -8,10 +8,12 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { connect } from 'node:net'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { GW, WEB, ROOT, login, publishApp, submit, sql, uid, wait, until, SPEC } from './lib.js'
-import { connectPacket, publishPacket, parsePacket } from '../services/workflow-bridge/mqtt.js'
+
+// Thư viện mqtt (MIT) là devDependency của workflow-bridge: chạy `npm ci` trong services/workflow-bridge trước.
+const mqttLib = () => createRequire(new URL('../services/workflow-bridge/package.json', import.meta.url))('mqtt')
 
 /** Mở WebSocket, gửi token (hoặc không), gom tin; trả khi có 'ready' hoặc khi kết nối đóng. */
 function socket(url, token) {
@@ -56,16 +58,9 @@ describe('RT: kênh thời gian thực WebSocket', () => {
   })
 })
 
-/** Thiết bị MQTT tối giản cho kiểm thử: gom gói trả về, biết khi bị đóng. */
-function device(port = 1883) {
-  const sock = connect(port, '127.0.0.1')
-  const got = []
-  let buf = Buffer.alloc(0)
-  const closed = new Promise((ok) => sock.on('close', ok))
-  sock.on('error', () => {})
-  sock.on('data', (c) => { buf = Buffer.concat([buf, c]); for (let q; (q = parsePacket(buf));) { buf = buf.subarray(q.size); got.push(q) } })
-  return { send: (b) => sock.write(b), got, closed, end: () => sock.end() }
-}
+/** Thiết bị MQTT 3.1.1 dùng thư viện mqtt; mật khẩu là token cảm biến. */
+const device = (token) => mqttLib().connectAsync('mqtt://127.0.0.1:1883', {
+  protocolVersion: 4, reconnectPeriod: 0, connectTimeout: 10_000, clientId: `kt-${uid()}`, username: 'thiet-bi', password: token })
 
 const mqttSkip = process.env.MQTT_OPTIONAL ? false : 'đặt MQTT_OPTIONAL=1 sau khi bật profile mqtt'
 describe('RT: thiết bị gửi số đo bằng MQTT', { skip: mqttSkip }, () => {
@@ -81,23 +76,22 @@ describe('RT: thiết bị gửi số đo bằng MQTT', { skip: mqttSkip }, () =
     assert.equal(r.status, 201)
     const { token } = await r.json()
 
-    const d = device()
-    d.send(connectPacket(`kt-${key}`, token))
-    d.send(publishPacket(`telemetry/${key}`, JSON.stringify({ value: 4.5 }), 1, 1))
-    d.send(publishPacket(`telemetry/${key}`, JSON.stringify({ value: 12 }), 1, 2))
-    await until(() => d.got.filter((q) => q.type === 4).length === 2, 'hai PUBACK', 30_000)
-    assert.deepEqual([d.got[0].type, d.got[0].body[1]], [2, 0], 'CONNACK chấp nhận')
+    const d = await device(token) // CONNACK chấp nhận, nếu không connectAsync đã lỗi
+    await d.publishAsync(`telemetry/${key}`, JSON.stringify({ value: 4.5 }), { qos: 1 })
+    await d.publishAsync(`telemetry/${key}`, JSON.stringify({ value: 12 }), { qos: 1 }) // trả về khi có PUBACK
     assert.equal(sql(`select string_agg(value::text, ',' order by value) from sensor_reading where sensor_key = '${key}'`), '4.5,12')
     const open = sql(`select open_submission_id from sensor where key = '${key}'`)
     assert.ok(open, 'vượt ngưỡng phải mở hồ sơ sửa chữa')
     assert.equal(sql(`select data->>'cam_bien' from submission where id = '${open}'`), key)
-    d.end()
+    await d.endAsync()
 
-    const bad = device()
-    bad.send(connectPacket('ke-gian', 'token-sai'))
-    bad.send(publishPacket(`telemetry/${key}`, JSON.stringify({ value: 99 }), 1, 1))
-    await bad.closed
-    assert.ok(!bad.got.some((q) => q.type === 4), 'token sai không được PUBACK')
+    const bad = await device('token-sai')
+    const closed = new Promise((ok) => bad.once('close', ok))
+    let acked = false
+    bad.publish(`telemetry/${key}`, JSON.stringify({ value: 99 }), { qos: 1 }, (err) => { if (!err) acked = true })
+    await closed
+    bad.end(true)
+    assert.equal(acked, false, 'token sai không được PUBACK')
     await wait(500)
     assert.equal(sql(`select count(*) from sensor_reading where sensor_key = '${key}'`), '2')
   })

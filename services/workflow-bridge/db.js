@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Chạy SQL bằng quyền quản trị qua Hasura (bridge không có trình điều khiển PostgreSQL riêng), và ghi thay người dùng qua Hasura.
-import { current, withSpan } from './trace.js'
+import { current, withSpan, traceIdOf } from './trace.js'
 
 const { HASURA_URL, HASURA_ADMIN_SECRET } = process.env
 
@@ -12,7 +12,7 @@ const { HASURA_URL, HASURA_ADMIN_SECRET } = process.env
  *  (token của họ) hoặc gqlAs (quyền của vai trò họ trong Hasura). */
 export function adminHeaders(ctx = current()) {
   const h = { 'x-hasura-admin-secret': HASURA_ADMIN_SECRET, 'content-type': 'application/json', 'x-hasura-dx-actor': 'workflow-bridge' }
-  if (ctx?.span) h['x-hasura-dx-trace-id'] = ctx.span.traceId
+  if (ctx?.span) h['x-hasura-dx-trace-id'] = traceIdOf(ctx.span)
   return h
 }
 

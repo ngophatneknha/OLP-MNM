@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { attachSocket, socketCount, parseFrame, frame } from './ws.js'
+import { attachSocket, socketCount } from './ws.js'
 import { notify } from './events.js'
 
 const open = (port) => new Promise((ok, fail) => {
@@ -43,14 +43,18 @@ test('WebSocket: đường dẫn khác /ws bị từ chối khi bắt tay', asyn
   srv.close()
 })
 
-test('WebSocket: khung không che hoặc quá lớn bị coi là lỗi giao thức; khung che được giải đúng', () => {
-  assert.throws(() => parseFrame(frame(0x1, 'x')), /che/)
-  assert.throws(() => parseFrame(Buffer.from([0x81, 0xff])), /quá lớn/)
-  const mask = Buffer.from([1, 2, 3, 4])
-  const data = Buffer.from('chào').map((b, i) => b ^ mask[i % 4])
-  const f = parseFrame(Buffer.concat([Buffer.from([0x81, 0x80 | data.length]), mask, data]))
-  assert.equal(f.data.toString(), 'chào')
-  assert.equal(parseFrame(Buffer.from([0x81, 0x85, 1, 2])), null, 'chưa đủ byte thì chờ')
+test('WebSocket: tin nhị phân hay quá 16 KB bị đóng kết nối', async () => {
+  const srv = createServer((_, res) => res.end()).listen(0)
+  attachSocket(srv, { verify: async () => {} })
+  const { port } = srv.address()
+  for (const msg of [new Uint8Array([1, 2, 3]), 'x'.repeat(17 * 1024)]) {
+    const { ws } = await open(port)
+    const closed = new Promise((ok) => { ws.onclose = (e) => ok(e.code) })
+    ws.send(msg)
+    assert.ok([1003, 1009].includes(await closed))
+  }
+  assert.equal(socketCount(), 0)
+  srv.close()
 })
 
 test('verifyToken: chỉ nhận token RS256 ký bằng khóa trong JWKS của realm dxlab, còn hạn', async () => {
