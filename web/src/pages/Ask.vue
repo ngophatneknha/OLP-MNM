@@ -53,7 +53,7 @@ async function ask() {
       <p v-if="!enabled" class="mb-2 flex items-center justify-center gap-1.5 text-xs text-pencil" role="status"><span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />{{ t('ask.off') }}</p>
       <form class="card relative p-3 shadow-[0_1px_3px_rgba(0,0,0,0.05)]" @submit.prevent="ask">
         <label class="sr-only" for="q">{{ t('ask.label') }}</label>
-        <textarea id="q" v-model="question" class="block h-[92px] w-full resize-none bg-transparent px-1 text-sm outline-none" maxlength="500" :disabled="!enabled" @keydown.enter.exact.prevent="ask" />
+        <textarea id="q" v-model="question" class="block h-[92px] w-full resize-none rounded-xl border border-line bg-ground px-3 py-2.5 pr-12 text-sm text-ink outline-none transition-colors focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:border-white/25 dark:focus:ring-white/10" maxlength="500" :disabled="!enabled" @keydown.enter.exact.prevent="ask" />
         <button class="absolute bottom-3 right-3 grid size-8 place-items-center rounded-full bg-hover text-pencil transition-colors enabled:bg-zinc-900 enabled:text-white dark:enabled:bg-white dark:enabled:text-zinc-950" :disabled="!enabled || busy || question.trim().length < 2" :aria-label="t('ask.go')">
           <ChevronUp :size="16" aria-hidden="true" />
         </button>
