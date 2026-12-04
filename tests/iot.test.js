@@ -122,7 +122,7 @@ describe('IOT: cảm biến (OT) mở yêu cầu sửa chữa trong quy trình n
   })
 })
 
-// Máy nhận thông báo thử: một container Node nhỏ gắn vào mạng của hệ thống với tên ngsi-sink (khớp NGSI_NOTIFY_ALLOW trong .env.example).
+// Máy nhận thông báo thử: một container Node nhỏ gắn vào mạng của hệ thống với tên ngsi-sink (khớp NGSI_NOTIFY_ALLOW=ngsi-sink:4000 và NGSI_NOTIFY_PRIVATE=ngsi-sink trong .env: .env.example để trống, CI và người chạy kiểm thử tự đặt).
 // Ghi mỗi thông báo nhận được ra stdout; đường dẫn có "fail" thì trả 500 để thử nhánh gửi lỗi.
 const SINK = `ngsi-sink-${uid()}`
 const SINK_JS = "require('http').createServer((q,r)=>{let b='';q.on('data',c=>b+=c);q.on('end',()=>{console.log(JSON.stringify({path:q.url,body:JSON.parse(b||'null')}));r.writeHead(q.url.includes('fail')?500:204).end()})}).listen(4000)"

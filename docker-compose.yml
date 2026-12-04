@@ -6,7 +6,7 @@
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -22,7 +22,7 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0
+    image: quay.io/keycloak/keycloak:26.0.8
     restart: unless-stopped
     # Chế độ production của Keycloak (không phải start-dev). HTTP bật vì TLS do lớp ngoài (reverse proxy) đảm nhiệm khi triển khai thật.
     command: start --import-realm
@@ -44,7 +44,7 @@ services:
     volumes:
       - ./infra/keycloak/realm:/opt/keycloak/data/import:ro
     ports:
-      - "8081:8080"
+      - "${KEYCLOAK_BIND:-127.0.0.1}:${KEYCLOAK_PORT:-8081}:8080"
     healthcheck:
       # Image Keycloak không có curl; gọi /health/ready (cổng quản trị 9000) bằng bash.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q 'HTTP/1.1 200' <&3"]

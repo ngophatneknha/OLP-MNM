@@ -40,6 +40,8 @@ jobs:
       - name: Dựng hệ thống từ đầu
         run: |
           cp .env.example .env
+          # Máy nhận thông báo thử của bộ kiểm thử (IOT-09): .env.example để trống, chỉ CI bật.
+          sed -i 's/^NGSI_NOTIFY_ALLOW=.*/NGSI_NOTIFY_ALLOW=ngsi-sink:4000/; s/^NGSI_NOTIFY_PRIVATE=.*/NGSI_NOTIFY_PRIVATE=ngsi-sink/' .env
           docker compose up -d --build
           node tests/wait-ready.js 900
       - name: Kiểm thử Tầng 1, H-P-D-I và PoF
@@ -71,3 +73,29 @@ jobs:
         run: RESTORE_TEST=1 node --test --test-reporter=spec tests/restore.test.js
       - if: failure()
         run: docker compose -f docker-compose.yml -f docker-compose.optional.yml ps -a && docker compose -f docker-compose.yml -f docker-compose.optional.yml logs --tail=80 workflow-bridge meilisearch
+
+  quet-cve:
+    name: Quét CVE các image dùng trong docker-compose (Trivy, chỉ báo cáo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - postgres:16.16-alpine3.24
+          - quay.io/keycloak/keycloak:26.0.8
+          - hasura/graphql-engine:v2.40.0
+          - curlimages/curl:8.10.1
+          - flowable/flowable-rest:7.2.0
+          - chrislusf/seaweedfs:4.53
+          - clamav/clamav:1.4.3
+          - apache/apisix:3.9.1-debian
+    steps:
+      # Chỉ báo cáo: lỗi của bên thứ ba không làm CI đỏ (exit-code 0), bỏ qua lỗi chưa có bản vá.
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH

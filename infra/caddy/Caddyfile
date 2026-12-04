@@ -24,5 +24,8 @@ https://localhost:9443 {
 
 https://localhost:8444 {
 	import bao_mat
+	# Chặn trang quản trị và các đường quản lý; chỉ để lại đăng nhập SSO (LUAT-09).
+	@quantri path /admin /admin/* /metrics* /health*
+	respond @quantri 404
 	reverse_proxy keycloak:8080
 }
