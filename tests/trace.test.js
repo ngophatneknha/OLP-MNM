@@ -165,7 +165,7 @@ const NATS = process.env.NATS_TEST_URL ?? 'nats://127.0.0.1:4222'
 const compose = ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'stream']
 // Máy kiểm thử nghe bằng tài khoản reader, tin CA riêng của NATS (đọc từ volume natscerts qua container nats).
 const caPem = () => run('docker', [...compose, 'exec', '-T', 'nats', 'cat', '/certs/ca.pem'])
-const READER = () => ({ user: 'reader', pass: process.env.NATS_READER_PASSWORD ?? 'change-me', ca: caPem() })
+const READER = () => ({ user: 'reader', pass: process.env.NATS_READER_PASSWORD ?? 'change-me', ca: caPem(), inboxPrefix: '_INBOX_reader' })
 const BRIDGE = () => ({ user: 'bridge', pass: process.env.NATS_BRIDGE_PASSWORD ?? 'change-me', ca: caPem() })
 const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
 
@@ -175,7 +175,13 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
   const got = []
   const listen = (conn, subject, fn) => conn.subscribe(subject, { callback: (err, m) => { if (!err) fn(m) } })
   const jsm = (conn) => conn.jetstreamManager({ checkAPI: false })
-  const lastBySubject = async (conn, subject) => (await jsm(conn).then((m) => m.streams.getMessage('DX', { last_by_subj: subject })).catch(() => null))?.json()
+  // reader không có quyền STREAM.MSG.GET (đọc thẳng tin của mọi tổ chức): đọc tin cuối của chủ đề bằng consumer tạm (CREATE, MSG.NEXT).
+  const lastBySubject = async (conn, subject) => {
+    const info = await (await jsm(conn)).consumers.add('DX', { filter_subject: subject, deliver_policy: 'last_per_subject', ack_policy: 'none', inactive_threshold: 30e9 }).catch(() => null)
+    if (!info) return null
+    const msg = await (await conn.jetstream().consumers.get('DX', info.name)).next({ expires: 3000 }).catch(() => null)
+    return msg?.json() ?? null
+  }
   async function approved(amount) {
     const { publishApp, submit, act, waitStatus } = await import('./lib.js')
     const app = await publishApp(ONE_STEP)

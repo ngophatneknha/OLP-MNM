@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Cứng hóa vận hành (nhật ký, NATS, migration). Ca tĩnh luôn chạy; ca cần hệ thống thật có điều kiện bật ghi ở từng ca.
+//   M4: tài khoản NATS reader chỉ có quyền tối thiểu (ca tĩnh đọc nats.conf; ca thật cần STREAM_OPTIONAL=1 và profile stream)
 //   M3: Vector không gắn docker.sock, proxy ổ cắm Docker chỉ cho đọc (HARDEN_LOGS=1 sau khi bật profile logs để thử 403 thật)
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { run } from './lib.js'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { run, ROOT } from './lib.js'
 
 const compose = (...profiles) => JSON.parse(run('docker', ['compose', '--env-file', '.env.example', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', ...profiles.flatMap((p) => ['--profile', p]), 'config', '--format', 'json'], { stdio: ['ignore', 'pipe', 'ignore'] })).services
 
@@ -39,5 +42,67 @@ describe('HARDEN M3: Vector đọc nhật ký qua proxy chỉ đọc, không g�
     assert.match(post, /403/)
     const get = code(`printf 'GET /containers/json HTTP/1.0\\r\\n\\r\\n' | nc docker-socket-proxy 2375 | head -1`)
     assert.match(get, /200/)
+  })
+})
+
+describe('HARDEN M4: tài khoản NATS reader quyền tối thiểu', () => {
+  const conf = readFileSync(join(ROOT, 'infra/nats/nats.conf'), 'utf8')
+  const block = (user) => conf.slice(conf.indexOf(`user: ${user}`)).split(/\n\s{4}\}/)[0]
+  const reader = block('reader')
+  test('HARDEN-05 (nghịch) reader không có CONSUMER.DELETE, STREAM.MSG.GET hay CONSUMER.*.DX.> rộng', () => {
+    assert.ok(!/MSG\.GET/.test(reader), 'reader còn đọc thẳng tin của mọi tổ chức')
+    assert.ok(!/CONSUMER\.\*\.DX/.test(reader), 'reader còn ký tự đại diện trên loại lệnh consumer (gồm DELETE)')
+    assert.ok(!/DELETE|PURGE|STREAM\.(CREATE|UPDATE|DELETE)/.test(reader))
+  })
+  test('HARDEN-06 reader có đúng các lệnh consumer cần dùng và hộp thư riêng, không nghe _INBOX.>', () => {
+    for (const need of ['CONSUMER.CREATE.DX', 'CONSUMER.INFO.DX.>', 'CONSUMER.MSG.NEXT.DX.>', 'JS.ACK.DX.>']) assert.ok(reader.includes(need), need)
+    assert.match(reader, /subscribe: \["dx\.>", "_INBOX_reader\.>"\]/)
+    assert.ok(!/"_INBOX\.>"/.test(reader))
+    assert.match(block('bridge'), /"_INBOX\.>"/, 'khối bridge không thuộc mục này, phải giữ nguyên')
+  })
+})
+
+describe('HARDEN M4: reader trên NATS thật', { skip: process.env.STREAM_OPTIONAL ? false : 'đặt STREAM_OPTIONAL=1 sau khi bật profile stream' }, () => {
+  const URL = process.env.NATS_TEST_URL ?? 'nats://127.0.0.1:4222'
+  const compose = ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'stream']
+  const ca = () => run('docker', [...compose, 'exec', '-T', 'nats', 'cat', '/certs/ca.pem'])
+  const account = (user, pass, inboxPrefix) => ({ user, pass, ca: ca(), ...(inboxPrefix ? { inboxPrefix } : {}) })
+  const READER = () => account('reader', process.env.NATS_READER_PASSWORD ?? 'change-me', '_INBOX_reader')
+  const BRIDGE = () => account('bridge', process.env.NATS_BRIDGE_PASSWORD ?? 'change-me')
+  const denied = /Permissions|TIMEOUT|NO_RESPONDERS/i
+
+  test('HARDEN-07 reader tạo và đọc được consumer của mình qua hộp thư riêng', { timeout: 30_000 }, async () => {
+    const { natsConnect } = await import('../services/workflow-bridge/stream.js')
+    const nc = await natsConnect(URL, READER())
+    const jsm = await nc.jetstreamManager({ checkAPI: false })
+    const ci = await jsm.consumers.add('DX', { filter_subject: 'dx.>', ack_policy: 'none', inactive_threshold: 30e9 })
+    assert.ok((await jsm.consumers.info('DX', ci.name)).name)
+    await nc.close()
+  })
+
+  test('HARDEN-08 (nghịch) reader không xóa được consumer của người khác, không gọi được STREAM.MSG.GET', { timeout: 30_000 }, async () => {
+    const { natsConnect } = await import('../services/workflow-bridge/stream.js')
+    const nc = await natsConnect(URL, READER())
+    const jsm = await nc.jetstreamManager({ checkAPI: false })
+    const ci = await jsm.consumers.add('DX', { filter_subject: 'dx.>', ack_policy: 'none', inactive_threshold: 30e9 })
+    await assert.rejects(nc.request(`$JS.API.CONSUMER.DELETE.DX.${ci.name}`, '', { timeout: 3000 }), denied)
+    await assert.rejects(nc.request('$JS.API.STREAM.MSG.GET.DX', JSON.stringify({ last_by_subj: 'dx.default.submission.approve' }), { timeout: 3000 }), denied)
+    assert.ok((await jsm.consumers.info('DX', ci.name)).name, 'consumer vẫn còn')
+    await nc.close()
+  })
+
+  test('HARDEN-09 (nghịch) reader không nghe được trả lời gửi cho bridge (_INBOX.>), và không dùng được hộp thư chung', { timeout: 30_000 }, async () => {
+    const { natsConnect } = await import('../services/workflow-bridge/stream.js')
+    const reader = await natsConnect(URL, READER())
+    const heard = []
+    reader.subscribe('_INBOX.>', { callback: (_e, m) => m && heard.push(m) })
+    const bridge = await natsConnect(URL, BRIDGE())
+    const jsm = await bridge.jetstreamManager({ checkAPI: false })
+    await jsm.streams.info('DX') // trả lời đi vào _INBOX.<mã> của bridge
+    await new Promise((ok) => setTimeout(ok, 500))
+    assert.equal(heard.length, 0, 'reader nghe được trả lời của bridge')
+    const shared = await natsConnect(URL, { ...READER(), inboxPrefix: '_INBOX' })
+    await assert.rejects((await shared.jetstreamManager({ checkAPI: false })).streams.info('DX'), denied)
+    await Promise.all([reader.close(), bridge.close(), shared.close().catch(() => {})])
   })
 })

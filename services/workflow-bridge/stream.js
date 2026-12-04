@@ -33,9 +33,9 @@ const LEASE_S = 30
 const SETTLE = "interval '1 hour'" // sự kiện cũ hơn mức này coi như mọi giao dịch có id nhỏ hơn đã xong
 export const OWNER = `${hostname()}:${process.pid}:${randomBytes(4).toString('hex')}`
 
-/** Kết nối NATS bằng tài khoản và CA riêng (ca là nội dung PEM). Không tự nối lại: vòng outbox tự kết nối lại ở vòng sau. */
-export function natsConnect(url = NATS_URL, { user = NATS_USER, pass = NATS_PASSWORD, ca = NATS_CA && readFileSync(NATS_CA, 'utf8') } = {}) {
-  return connect({ servers: url, name: 'workflow-bridge', timeout: ACK_TIMEOUT_MS, reconnect: false, ...(user ? { user, pass } : {}), ...(ca ? { tls: { ca } } : {}) })
+/** Kết nối NATS bằng tài khoản và CA riêng (ca là nội dung PEM). inboxPrefix: tiền tố hộp thư trả lời riêng của tài khoản (reader dùng "_INBOX_reader"). Không tự nối lại: vòng outbox tự kết nối lại ở vòng sau. */
+export function natsConnect(url = NATS_URL, { user = NATS_USER, pass = NATS_PASSWORD, ca = NATS_CA && readFileSync(NATS_CA, 'utf8'), inboxPrefix } = {}) {
+  return connect({ servers: url, name: 'workflow-bridge', timeout: ACK_TIMEOUT_MS, reconnect: false, ...(user ? { user, pass } : {}), ...(ca ? { tls: { ca } } : {}), ...(inboxPrefix ? { inboxPrefix } : {}) })
 }
 
 /** Tạo stream DX (chủ đề dx.>, lưu đĩa, giữ 30 ngày) nếu chưa có; đã có thì cập nhật cấu hình cho khớp. */
