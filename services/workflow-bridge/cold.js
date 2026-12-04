@@ -163,7 +163,8 @@ export async function auditVerify() {
   const broken = await rowsJson('SELECT id, problem FROM audit_broken()')
   const [[rows]] = await sql('SELECT count(*) FROM audit_log')
   const anchors = await verifyAnchors()
-  return { ok: broken.length === 0 && anchors.ok, rows: Number(rows), broken, ...anchors }
+  // `ok` đặt sau `...anchors`: phần mốc neo cũng có khóa ok, đặt trước thì bị ghi đè và chuỗi bị sửa vẫn báo ok.
+  return { ...anchors, ok: broken.length === 0 && anchors.ok, rows: Number(rows), broken }
 }
 
 /** Xóa tên tổ chức khác khỏi kết quả kiểm cho giám đốc tổ chức không phải `default`: họ chỉ biết ok hay không, không thấy đầu chuỗi của bên khác. */
