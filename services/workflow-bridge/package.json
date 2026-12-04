@@ -9,6 +9,8 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@nats-io/jetstream": "3.5.0",
+    "@nats-io/transport-node": "3.5.0",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/context-async-hooks": "3.1.2",
     "@opentelemetry/core": "3.1.2",
@@ -20,7 +22,6 @@
     "aws4": "1.13.2",
     "clamscan": "2.4.0",
     "jose": "6.2.19",
-    "nats": "2.29.3",
     "reflect-metadata": "0.2.2",
     "ws": "8.23.1"
   },
