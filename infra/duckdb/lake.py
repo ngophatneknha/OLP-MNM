@@ -184,7 +184,19 @@ def cell(field_type, v):
         return v
     if isinstance(v, str):
         return v
-    return str(v) if isinstance(v, (int, Decimal)) and not isinstance(v, bool) else json.dumps(v, ensure_ascii=False, default=str)
+    return str(v) if isinstance(v, (int, Decimal)) and not isinstance(v, bool) else to_json(v)
+
+
+def to_json(v):
+    """json.dumps cho giá trị đọc bằng parse_float=Decimal: số Decimal ghi lại đúng chữ số như tệp gốc (json.dumps không nhận
+    Decimal, còn default=str thì biến số thành chuỗi có ngoặc kép)."""
+    if isinstance(v, Decimal):
+        return str(v)
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{json.dumps(str(k), ensure_ascii=False)}: {to_json(x)}" for k, x in v.items()) + "}"
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(to_json(x) for x in v) + "]"
+    return json.dumps(v, ensure_ascii=False)
 
 
 def ts(v):
@@ -276,7 +288,7 @@ def sync():
                 elif n == "object_key":
                     cols[n].append(key)
                 elif n in ("data", "events"):
-                    cols[n].append(json.dumps(r.get(n), ensure_ascii=False) if r.get(n) is not None else None)
+                    cols[n].append(to_json(r.get(n)) if r.get(n) is not None else None)
                 else:
                     cols[n].append(r.get(n))
         arrow = pa.table({f.name: pa.array(cols[f.name], type=arrow_type(f.field_type)) for f in fields})
