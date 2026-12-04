@@ -28,10 +28,14 @@ for f in "$dir"/*.sql; do
   else
     run() { psql -1 -f - <"$f" 2>&1; }
   fi
-  if ! out=$(run); then
+  # Bridge vẫn ghi trong lúc áp (trigger audit_log), giao dịch của tệp có thể bị PostgreSQL hủy vì khóa chéo (deadlock detected):
+  # giao dịch đã hoàn tác trọn vẹn nên áp lại tệp đó là an toàn, thử tối đa 3 lần.
+  try=1
+  until out=$(run); do
+    case "$out" in *'deadlock detected'*) [ "$try" -lt 3 ] && { try=$((try + 1)); sleep 2; continue; } ;; esac
     printf '%s\n' "$out" >&2
     echo "Lỗi khi áp $(basename "$f"); các tệp sau chưa được áp." >&2
     exit 1
-  fi
+  done
   echo "Đã áp $(basename "$f")"
 done
