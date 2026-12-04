@@ -200,14 +200,17 @@ describe('PoF-4: Cài đặt và dịch từ mã nguồn (10 điểm)', () => {
   })
 })
 
+const NPM_DIRS = ['web', 'services/workflow-bridge'] // các nơi có package.json, cài bằng npm ci
 describe('PoF-5: Thư viện và gói đính kèm (10 điểm)', () => {
-  test('PoF-5.1 có thông tin làm rõ mọi thành phần: mỗi image trong compose và mỗi thư viện web đều có trong THIRD_PARTY.md', () => {
+  test('PoF-5.1 có thông tin làm rõ mọi thành phần: mỗi image trong compose, mỗi thư viện của web và workflow-bridge đều có trong THIRD_PARTY.md', () => {
     const norm = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
     const tp = norm(read('THIRD_PARTY.md'))
     const imgs = [...composeAll().matchAll(/^\s*image:\s*(\S+)/gm)].map((m) => m[1].split(':')[0].split('/').pop())
     for (const i of imgs) assert.ok(tp.includes(norm(i.replace(/-(rest|engine)$/, ''))), `THIRD_PARTY.md thiếu ${i}`)
-    const pkg = JSON.parse(read('web/package.json'))
-    for (const d of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) assert.ok(tp.includes(norm(d)), `THIRD_PARTY.md thiếu ${d}`)
+    for (const dir of NPM_DIRS) {
+      const pkg = JSON.parse(read(`${dir}/package.json`))
+      for (const d of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) assert.ok(tp.includes(norm(d)), `THIRD_PARTY.md thiếu ${d} (${dir})`)
+    }
   })
   test('PoF-5.2 không phát hành kèm gói của dự án khác: không có node_modules, vendor, dist, tệp nhị phân trong kho (không bị -5)', () => {
     for (const f of files) {
@@ -216,28 +219,31 @@ describe('PoF-5: Thư viện và gói đính kèm (10 điểm)', () => {
     }
   })
   test('PoF-5.3 dùng thư viện sẵn có thay vì tự chép: phụ thuộc khai báo trong package.json kèm khóa phiên bản (lockfile có integrity)', () => {
-    const lock = JSON.parse(read('web/package-lock.json'))
-    const pk = Object.entries(lock.packages).filter(([k]) => k)
-    assert.ok(pk.length > 20)
-    assert.ok(pk.every(([, v]) => v.integrity || v.link || v.inBundle), 'gói thiếu mã băm integrity')
-    assert.ok(pk.every(([, v]) => !v.resolved || v.resolved.startsWith('https://registry.npmjs.org/')), 'gói lấy từ nguồn lạ')
+    for (const dir of NPM_DIRS) {
+      const lock = JSON.parse(read(`${dir}/package-lock.json`))
+      const pk = Object.entries(lock.packages).filter(([k]) => k)
+      assert.ok(pk.length > 20, dir)
+      assert.ok(pk.every(([, v]) => v.integrity || v.link || v.inBundle), `${dir}: gói thiếu mã băm integrity`)
+      assert.ok(pk.every(([, v]) => !v.resolved || v.resolved.startsWith('https://registry.npmjs.org/')), `${dir}: gói lấy từ nguồn lạ`)
+    }
   })
   test('PoF-5.4 không sửa mã nguồn của gói đính kèm: không có patch-package, không sed/patch lên thư viện trong Dockerfile hay compose', () => {
-    const joined = read('web/Dockerfile') + composeAll()
+    const joined = NPM_DIRS.map((d) => read(`${d}/Dockerfile`)).join('\n') + composeAll()
     assert.ok(!/patch-package|\bpatch\s+-p|sed -i .*node_modules/.test(joined))
     assert.ok(!files.some((f) => /\.(patch|diff)$/.test(f)))
-    assert.ok(!('patchedDependencies' in JSON.parse(read('web/package.json'))))
+    for (const d of NPM_DIRS) assert.ok(!('patchedDependencies' in JSON.parse(read(`${d}/package.json`))), d)
   })
-  test('PoF-5.5 giấy phép của thư viện web đã cài đều là giấy phép mở tương thích Apache-2.0', () => {
-    if (!existsSync(join(ROOT, 'web/node_modules'))) return
+  test('PoF-5.5 giấy phép của thư viện đã cài (web và workflow-bridge, kể cả gói gián tiếp) đều là giấy phép mở tương thích Apache-2.0', () => {
     const ok = /^(MIT|ISC|Apache-2\.0|BSD-[23]-Clause|0BSD|MPL-2\.0|OFL-1\.1|CC0-1\.0|BlueOak-1\.0\.0|Python-2\.0|\(.*\)|MIT-0|Unlicense)/
-    const lock = JSON.parse(read('web/package-lock.json'))
     const bad = []
-    for (const k of Object.keys(lock.packages).filter(Boolean)) {
-      const p = join(ROOT, 'web', k, 'package.json')
-      if (!existsSync(p)) continue
-      const lic = JSON.parse(readFileSync(p, 'utf8')).license
-      if (typeof lic === 'string' && !ok.test(lic)) bad.push(`${k}: ${lic}`)
+    for (const dir of NPM_DIRS.filter((d) => existsSync(join(ROOT, d, 'node_modules')))) {
+      const lock = JSON.parse(read(`${dir}/package-lock.json`))
+      for (const k of Object.keys(lock.packages).filter(Boolean)) {
+        const p = join(ROOT, dir, k, 'package.json')
+        if (!existsSync(p)) continue
+        const lic = JSON.parse(readFileSync(p, 'utf8')).license
+        if (typeof lic !== 'string' || !ok.test(lic)) bad.push(`${dir}/${k}: ${JSON.stringify(lic)}`)
+      }
     }
     assert.deepEqual(bad, [])
   })
