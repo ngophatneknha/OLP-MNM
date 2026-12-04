@@ -44,7 +44,7 @@ services:
     volumes:
       - ./infra/keycloak/realm:/opt/keycloak/data/import:ro
     ports:
-      - "8081:8080"
+      - "${KEYCLOAK_BIND:-127.0.0.1}:${KEYCLOAK_PORT:-8081}:8080"
     healthcheck:
       # Image Keycloak không có curl; gọi /health/ready (cổng quản trị 9000) bằng bash.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q 'HTTP/1.1 200' <&3"]

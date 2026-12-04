@@ -109,7 +109,7 @@ services:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus
     ports:
-      - "${PROMETHEUS_PORT:-9092}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9092}:9090"
     depends_on:
       - apisix
 
