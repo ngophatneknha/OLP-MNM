@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Bộ gom nhật ký tập trung (profile logs): Vector đọc nhật ký mọi container của dự án qua Docker API (socket chỉ đọc),
+# Bộ gom nhật ký tập trung (profile logs): Vector đọc nhật ký mọi container của dự án qua Docker API (docker-socket-proxy chỉ cho GET containers và events, DOCKER_HOST=tcp://docker-socket-proxy:2375; không gắn docker.sock),
 # tách dòng JSON (APISIX, workflow-bridge) thành trường, che PII rồi gửi vào VictoriaLogs.
 # Tìm theo mã truy vết: curl "http://127.0.0.1:9428/select/logsql/query" -d 'query=request_id:"<mã>"'
 # Đây là ghép nhật ký theo mã (log correlation), chưa phải truy vết phân tán (distributed tracing: span, traceparent W3C, OpenTelemetry).
