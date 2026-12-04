@@ -6,7 +6,7 @@
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -22,7 +22,7 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0
+    image: quay.io/keycloak/keycloak:26.0.8
     restart: unless-stopped
     # Chế độ production của Keycloak (không phải start-dev). HTTP bật vì TLS do lớp ngoài (reverse proxy) đảm nhiệm khi triển khai thật.
     command: start --import-realm

@@ -210,6 +210,15 @@ describe('T1-HL: Headless — lõi không có giao diện người dùng', () =>
     const y = readFileSync(`${ROOT}/infra/apisix/apisix.yaml`, 'utf8')
     assert.ok(!/http_x_forwarded_for|http_x_real_ip/i.test(y.replace(/#.*$/gm, '')), 'khóa giới hạn còn lấy từ tiêu đề')
   })
+  test('T1-GW-14 mọi image trong compose và Dockerfile ghim số phiên bản cụ thể, không :latest', () => {
+    const doc = ['docker-compose.yml', 'docker-compose.optional.yml', 'infra/coraza/Dockerfile', 'infra/extractor/Dockerfile', 'infra/duckdb/Dockerfile', 'services/workflow-bridge/Dockerfile', 'web/Dockerfile']
+    for (const f of doc) {
+      const refs = [...readFileSync(`${ROOT}/${f}`, 'utf8').matchAll(/^\s*(?:image:\s*|FROM\s+)(\S+)/gm)].map((m) => m[1])
+      for (const ref of refs) assert.match(ref.split(':').slice(1).join(':'), /\d+\.\d+/, `${f}: ${ref} không ghim phiên bản`)
+      for (const ref of refs) assert.ok(!/:latest$|^[^:]+$/.test(ref), `${f}: ${ref} dùng latest hoặc không thẻ`)
+    }
+    for (const f of ['docker-compose.yml', 'docker-compose.optional.yml']) for (const m of readFileSync(`${ROOT}/${f}`, 'utf8').matchAll(/image:\s*(\S*(?:postgres|keycloak):\S+)/g)) assert.match(m[1], /:\d+\.\d+\.\d+|:\d+\.\d+-alpine\d/, m[1])
+  })
   test('T1-HL-02 Hasura, PostgreSQL, S3, Flowable không tới được từ ngoài', async () => {
     // Cổng 8080 trên máy chủ có thể thuộc chương trình khác của người dùng; việc không công bố cổng đã kiểm ở T1-HL-01.
     for (const port of [5432, 8333, 8888, 9333, 7333]) assert.equal(await open(port), false, `cổng ${port} đang mở`)

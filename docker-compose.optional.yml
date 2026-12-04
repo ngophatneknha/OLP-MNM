@@ -37,7 +37,7 @@ services:
 
   # Sao lưu CSDL theo lịch vào ./backups (mặc định mỗi 24 giờ, giữ 7 bản). Kho tệp S3: dùng scripts/backup.sh.
   backup:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     profiles: ["backup"]
     restart: unless-stopped
     entrypoint: ["sh", "/backup-loop.sh"]
@@ -149,7 +149,7 @@ services:
   # Tải mô hình mặc định một lần vào volume: bản lượng tử int8 chính thức của MiniLM (118 MB), kiểm sha256 từng tệp.
   # Dịch vụ nhúng tự tải chỉ lấy được bản fp32; bản int8 đã đo: cùng độ đúng 33/39, RAM 0,48 GB thay vì 0,96 GB, nhanh hơn (cần CPU có AVX2).
   embedder-model:
-    image: alpine:3.21 # MIT; wget của BusyBox (GPL-2.0), chỉ chạy, không phân phối lại
+    image: alpine:3.21.10 # MIT; wget của BusyBox (GPL-2.0), chỉ chạy, không phân phối lại
     profiles: ["vector"]
     volumes:
       - embedmodel:/model
@@ -174,7 +174,7 @@ services:
         LIST
 
   embedder:
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9 # Text Embeddings Inference, Apache-2.0
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4 # Text Embeddings Inference, Apache-2.0
     profiles: ["vector"]
     restart: unless-stopped
     depends_on:
