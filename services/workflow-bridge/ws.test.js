@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { attachSocket, socketCount } from './ws.js'
+import { attachSocket, socketCount, clientIp } from './ws.js'
 import { notify } from './events.js'
 
 const open = (port) => new Promise((ok, fail) => {
@@ -94,4 +94,41 @@ test('WebSocket: đóng kết nối 4401 đúng lúc token hết hạn', async (
   assert.equal(await closed, 4401)
   await until(() => socketCount() === 0)
   srv.close()
+})
+
+test('WebSocket (nghịch): kết nối chưa xác thực cũng bị đếm, quá giới hạn thì 503; giới hạn theo IP', async () => {
+  const srv = createServer((_, res) => res.end()).listen(0)
+  attachSocket(srv, { verify: async () => {}, maxClients: 3, maxPerIp: 2 })
+  const { port } = srv.address()
+  const a = await open(port)
+  const b = await open(port) // cả hai chưa gửi token: vẫn chiếm chỗ
+  assert.equal(socketCount(), 0, 'chưa ai xác thực')
+  await assert.rejects(open(port), 'IP này đã có 2 kết nối chờ: kết nối thứ 3 bị từ chối 503')
+  a.ws.close()
+  let c
+  for (let i = 0; i < 50 && !c; i++) { c = await open(port).catch(() => null); if (!c) await new Promise((ok) => setTimeout(ok, 20)) } // chỗ của a được trả lại sau khi đóng
+  assert.ok(c, 'chỗ của kết nối đã đóng phải được trả lại')
+  c.ws.close(); b.ws.close()
+  srv.close()
+})
+
+test('WebSocket: tổng số kết nối (kể cả chưa xác thực) không vượt maxClients', async () => {
+  const srv = createServer((_, res) => res.end()).listen(0)
+  attachSocket(srv, { verify: async () => {}, maxClients: 2, maxPerIp: 100 })
+  const { port } = srv.address()
+  const a = await open(port)
+  const b = await open(port)
+  await assert.rejects(open(port))
+  a.ws.close(); b.ws.close()
+  srv.close()
+})
+
+test('clientIp: X-Forwarded-For chỉ được tin khi kết nối đến từ proxy tin cậy', () => {
+  const req = (peer, xff) => ({ socket: { remoteAddress: peer }, headers: xff ? { 'x-forwarded-for': xff } : {} })
+  const none = () => false
+  const apisix = (ip) => ip === '172.20.0.5'
+  assert.equal(clientIp(req('::ffff:10.0.0.9', '1.2.3.4'), none), '10.0.0.9', 'không tin tiêu đề từ nguồn bất kỳ')
+  assert.equal(clientIp(req('172.20.0.9', '1.2.3.4'), apisix), '172.20.0.9', 'peer không phải proxy tin cậy')
+  assert.equal(clientIp(req('172.20.0.5', '6.6.6.6, 1.2.3.4'), apisix), '1.2.3.4', 'lấy mục cuối do proxy ghi')
+  assert.equal(clientIp(req('172.20.0.5'), apisix), '172.20.0.5')
 })

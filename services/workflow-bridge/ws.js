@@ -7,9 +7,11 @@
 // tin đầu tiên phải là {"token": "<access token Keycloak>"} trong 5 giây; bridge kiểm chữ ký RS256 bằng khóa công khai (JWKS)
 // của realm dxlab và hạn dùng (auth.js). Token không nằm trên URL nên không lọt vào nhật ký truy cập.
 import { WebSocketServer } from 'ws'
+import { BlockList, isIP } from 'node:net'
 import { verifyToken } from './auth.js'
 
-const MAX_CLIENTS = 500
+// Giới hạn tính cả kết nối đang chờ xác thực (kẻ tấn công mở rồi không gửi token vẫn chiếm chỗ tới hết AUTH_MS), và theo từng IP.
+const { WS_MAX_CLIENTS = '500', WS_MAX_PER_IP = '20', WS_TRUSTED_PROXIES = '' } = process.env
 const MAX_MESSAGE = 16 * 1024 // tin xác thực ngắn; trình duyệt không gửi dữ liệu qua kênh này
 const AUTH_MS = 5000
 const PING_MS = 15_000
@@ -22,13 +24,47 @@ export function broadcast() {
 }
 export const socketCount = () => clients.size
 
+/** Danh sách proxy tin cậy (IP hoặc mạng IPv4 dạng a.b.c.d/n, cách nhau bằng dấu phẩy) -> hàm kiểm địa chỉ. */
+function trustList(text) {
+  const list = new BlockList()
+  for (const item of String(text).split(',').map((x) => x.trim()).filter(Boolean)) {
+    const [addr, bits] = item.split('/')
+    if (isIP(addr) !== 4) continue
+    if (bits === undefined) list.addAddress(addr, 'ipv4')
+    else list.addSubnet(addr, Number(bits), 'ipv4')
+  }
+  return (ip) => isIP(ip) === 4 && list.check(ip, 'ipv4')
+}
+const plain = (ip) => String(ip ?? '').replace(/^::ffff:/, '')
+
+/**
+ * IP thật của người gọi: địa chỉ của kết nối TCP. Tiêu đề X-Forwarded-For chỉ được tin khi kết nối đến từ proxy tin cậy
+ * (APISIX, cấu hình WS_TRUSTED_PROXIES); khi đó lấy mục cuối, tức địa chỉ mà chính proxy đã thấy.
+ */
+export function clientIp(req, isTrusted) {
+  const peer = plain(req.socket.remoteAddress)
+  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean).at(-1)
+  return isTrusted(peer) && fwd ? plain(fwd) : peer
+}
+
 /** Gắn WebSocket vào máy chủ HTTP: mọi yêu cầu nâng cấp (upgrade) tới /ws. verify thay được khi kiểm thử. */
-export function attachSocket(server, { verify: check = verifyToken } = {}) {
+export function attachSocket(server, { verify: check = verifyToken, maxClients = Number(WS_MAX_CLIENTS), maxPerIp = Number(WS_MAX_PER_IP), trustedProxies = WS_TRUSTED_PROXIES } = {}) {
+  const isTrusted = trustList(trustedProxies)
+  const open = new Set() // mọi kết nối đã bắt tay, kể cả chưa xác thực
+  const perIp = new Map()
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE })
   server.on('upgrade', (req, sock, head) => {
     sock.on('error', () => {})
     if (new URL(req.url, 'http://x').pathname !== '/ws') return sock.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n')
-    if (clients.size >= MAX_CLIENTS) return sock.end('HTTP/1.1 503 Service Unavailable\r\nretry-after: 10\r\nconnection: close\r\n\r\n')
+    const ip = clientIp(req, isTrusted)
+    if (open.size >= maxClients || (perIp.get(ip) ?? 0) >= maxPerIp) return sock.end('HTTP/1.1 503 Service Unavailable\r\nretry-after: 10\r\nconnection: close\r\n\r\n')
+    open.add(sock)
+    perIp.set(ip, (perIp.get(ip) ?? 0) + 1)
+    sock.once('close', () => {
+      open.delete(sock)
+      if ((perIp.get(ip) ?? 1) <= 1) perIp.delete(ip)
+      else perIp.set(ip, perIp.get(ip) - 1)
+    })
     wss.handleUpgrade(req, sock, head, (ws) => {
       const timer = setTimeout(() => ws.close(4401, 'auth timeout'), AUTH_MS)
       let pending = false
