@@ -199,9 +199,10 @@ RETURNING id`
 export const claimNotifySql = (subId) => `UPDATE ngsi_subscription SET last_notification = now() WHERE id = ${lit(subId)}
   AND (throttling IS NULL OR last_notification IS NULL OR last_notification < now() - make_interval(secs => throttling)) RETURNING id`
 
-/** Như sql() nhưng mang phiên người dùng (người làm ghi vào audit_log là họ, qua bridge), cho việc cần giao dịch nhiều câu. */
+/** Như sql() nhưng mang phiên người dùng (người làm ghi vào audit_log là họ, qua bridge), cho việc cần giao dịch nhiều câu.
+ *  Không gửi x-hasura-role: run_sql chỉ chạy với vai trò admin, đổi vai trò thì Hasura từ chối (access-denied). */
 async function sqlAs(claims, org, query) {
-  const headers = { ...adminHeaders(), 'x-hasura-role': 'director', 'x-hasura-user-id': String(claims.sub ?? ''), 'x-hasura-org-id': org }
+  const headers = { ...adminHeaders(), 'x-hasura-user-id': String(claims.sub ?? ''), 'x-hasura-org-id': org }
   const res = await fetch(`${process.env.HASURA_URL}/v2/query`, { method: 'POST', headers, body: JSON.stringify({ type: 'run_sql', args: { source: 'default', sql: query } }) })
   const json = await res.json()
   if (!res.ok || json.error) throw new Error(`run_sql: ${JSON.stringify(json)}`)
