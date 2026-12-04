@@ -4,7 +4,9 @@
 # Trạm HSM (profile hsm): SoftHSM2 (BSD-2-Clause, dự án OpenDNSSEC) nói chuẩn PKCS#11; python-pkcs11 và asn1crypto (MIT) gọi PKCS#11.
 # Token nằm trong volume /var/lib/softhsm/tokens (chỉ trạm này gắn). Chỉ mạng nội bộ của compose, không công bố cổng.
 FROM python:3.12.13-slim
+# apt-get upgrade: lấy bản vá bảo mật của Debian lúc dựng (image nền ghim phiên bản nhưng gói bên trong có thể đã có CVE được vá).
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends softhsm2 \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir python-pkcs11==0.10.1 asn1crypto==1.5.1 \

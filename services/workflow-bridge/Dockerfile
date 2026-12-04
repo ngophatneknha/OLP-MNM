@@ -8,7 +8,11 @@
 FROM node:22.19.0-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+# Lấy bản vá bảo mật của hệ điều hành lúc dựng (image nền ghim theo phiên bản nhưng gói bên trong có thể đã có CVE được vá),
+# và bỏ npm, corepack sau khi cài: chỉ cần lúc dựng, giữ lại thì mang theo lỗ hổng của tar, cross-spawn... đi kèm npm.
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force \
+ && apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /root/.npm
 COPY *.js ./
 USER node
 CMD ["node", "bridge.js"]

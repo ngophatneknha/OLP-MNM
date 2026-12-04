@@ -32,6 +32,7 @@ Bản vá bảo mật cho 2.6.0, các lỗi tìm ra khi chạy toàn bộ kiểm
 - NGSI-LD: chặn thêm IPv6 Teredo `2001::/32` và NAT64 `64:ff9b:1::/48` khi gửi thông báo.
 - Ghim đủ ba số phiên bản cho mọi image (postgres 16.16-alpine3.24, keycloak 26.0.8, alpine 3.21.10, text-embeddings-inference cpu-1.9.4, caddy 2.11.4 cho ảnh Coraza, python 3.12.13-slim). Ca T1-GW-14. CI quét CVE image bằng Trivy (`aquasecurity/trivy-action` v0.36.0, chỉ báo cáo, không chặn); không còn đẩy thẻ `latest` lên ghcr.
 - `.env.example` không còn đặt `ngsi-sink`: `NGSI_NOTIFY_ALLOW` và `NGSI_NOTIFY_PRIVATE` để trống (CI tự đặt khi chạy kiểm thử).
+- Image tự dựng (workflow-bridge, opcua, web, hsm) cài bản vá bảo mật của hệ điều hành lúc dựng (`apk upgrade`, `apt-get upgrade`); workflow-bridge và opcua bỏ npm, npx, corepack sau khi cài thư viện (npm đi kèm image node mang theo lỗ hổng của tar, cross-spawn, minimatch). Trivy: không còn lỗ hổng HIGH/CRITICAL đã có bản vá; image hsm còn các lỗ hổng Debian chưa có bản vá.
 - Thêm `SECURITY.md`: cách báo lỗ hổng, phiên bản được hỗ trợ, phạm vi.
 
 ### Changed
