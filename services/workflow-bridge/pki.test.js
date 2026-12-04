@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { X509Certificate } from 'node:crypto'
-import { newCa, newLeaf, canonicalPayload, signPayload, verifySignature, encryptKey, decryptKey, fingerprint } from './pki.js'
+import { newCa, newLeaf, canonicalPayload, signPayload, verifySignature, encryptKey, decryptKey, decryptStored, fingerprint, pkiConfigError, ensureLeaf, store } from './pki.js'
 // Chứng thư có hiệu lực từ lúc cấp, nên thời điểm ký thử phải là bây giờ (không được cố định ngày).
 const NOW = new Date().toISOString()
 
@@ -56,4 +56,68 @@ test('khóa riêng mã hóa khi lưu: giải mã đúng khóa chủ, sai khóa c
   assert.throws(() => decryptKey(stored, 'sai'))
   const parts = stored.split(':'); parts[4] = Buffer.from('xx').toString('base64')
   assert.throws(() => decryptKey(parts.join(':'), 'khoa-chu'))
+})
+
+test('khóa chủ PKI: bắt buộc có, không được trùng HASURA_ADMIN_SECRET', () => {
+  assert.match(pkiConfigError({ HASURA_ADMIN_SECRET: 'a' }), /Thiếu PKI_MASTER_KEY/)
+  assert.match(pkiConfigError({ PKI_MASTER_KEY: '', HASURA_ADMIN_SECRET: 'a' }), /Thiếu PKI_MASTER_KEY/)
+  assert.match(pkiConfigError({ PKI_MASTER_KEY: 'a', HASURA_ADMIN_SECRET: 'a' }), /không được trùng/)
+  assert.equal(pkiConfigError({ PKI_MASTER_KEY: 'b', HASURA_ADMIN_SECRET: 'a' }), null)
+})
+
+test('khóa lưu bằng khóa cũ (HASURA_ADMIN_SECRET hay PKI_MASTER_KEY_PREVIOUS) vẫn đọc được; khóa lạ thì không', async () => {
+  const saved = { ...process.env }
+  Object.assign(process.env, { PKI_MASTER_KEY: 'khoa-moi', HASURA_ADMIN_SECRET: 'bi-mat-hasura', PKI_MASTER_KEY_PREVIOUS: 'khoa-truoc-do' })
+  try {
+    const { leaf } = await setup()
+    for (const old of ['bi-mat-hasura', 'khoa-truoc-do']) assert.equal(decryptStored(encryptKey(leaf.keyPem, old)), leaf.keyPem, old)
+    assert.equal(decryptStored(encryptKey(leaf.keyPem)), leaf.keyPem, 'ghi mới dùng PKI_MASTER_KEY')
+    assert.throws(() => decryptStored(encryptKey(leaf.keyPem, 'khoa-la')))
+    delete process.env.PKI_MASTER_KEY
+    assert.throws(() => encryptKey(leaf.keyPem), /Thiếu PKI_MASTER_KEY/, 'thiếu khóa chủ thì không mã hóa bằng khóa mặc định nào khác')
+  } finally {
+    for (const k of ['PKI_MASTER_KEY', 'HASURA_ADMIN_SECRET', 'PKI_MASTER_KEY_PREVIOUS']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k] }
+  }
+})
+
+/** Kho khóa giả trong bộ nhớ, cùng ngữ nghĩa chỉ-thêm với bảng pki_key. */
+const fakeStore = () => {
+  const rows = []
+  Object.assign(store, {
+    latest: async (subject) => rows.filter((r) => r.subject === subject || r.subject.startsWith(`${subject}#`)).at(-1) ?? null,
+    renewals: async (subject) => rows.filter((r) => r.subject.startsWith(`${subject}#`)).length,
+    insert: async (subject, _org, _kind, certPem, keyEnc) => { if (!rows.some((r) => r.subject === subject)) rows.push({ subject, certPem, keyEnc }) },
+  })
+  return rows
+}
+
+test('chứng thư người ký sắp hết hạn thì được cấp lại, chứng thư cũ vẫn giữ và chữ ký cũ vẫn kiểm được', async () => {
+  const saved = { ...process.env }
+  Object.assign(process.env, { PKI_MASTER_KEY: 'khoa-moi', HASURA_ADMIN_SECRET: 'bi-mat-hasura' })
+  const rows = fakeStore()
+  try {
+    const day = 86_400_000
+    const t0 = Date.now()
+    const first = await ensureLeaf('default', 'u1', 'Nguyễn Văn Á', t0)
+    assert.equal(rows.length, 2, 'CA và chứng thư người ký')
+    assert.equal((await ensureLeaf('default', 'u1', 'Nguyễn Văn Á', t0 + 200 * day)).certPem, first.certPem, 'còn trên 30 ngày: dùng lại')
+    assert.equal(rows.length, 2)
+    const payload = canonicalPayload(ev, 'a'.repeat(64))
+    const oldSignature = signPayload(payload, first.keyPem)
+    const renewed = await ensureLeaf('default', 'u1', 'Nguyễn Văn Á', t0 + 340 * day) // còn 25 ngày
+    assert.notEqual(renewed.certPem, first.certPem)
+    assert.equal(rows.length, 3, 'thêm dòng mới, không sửa dòng cũ')
+    assert.ok(rows.some((r) => r.certPem === first.certPem), 'chứng thư cũ vẫn còn')
+    assert.equal(rows.at(-1).subject, 'user:default:u1#1')
+    assert.ok(Date.parse(new X509Certificate(renewed.certPem).validTo) > t0 + 340 * day + 300 * day)
+    assert.equal((await ensureLeaf('default', 'u1', 'Nguyễn Văn Á', t0 + 341 * day)).certPem, renewed.certPem, 'sau khi cấp lại dùng bản mới')
+    assert.equal(rows.length, 3)
+    const ca = (await store.latest('ca:default')).certPem
+    assert.equal(verifySignature({ payload, signature: oldSignature, certPem: first.certPem, caPem: ca, signedAt: new Date(t0).toISOString() }).valid, true, 'chữ ký cũ vẫn hợp lệ với chứng thư cũ')
+    const expired = await ensureLeaf('default', 'u1', 'Nguyễn Văn Á', t0 + 340 * day + 400 * day) // bản thứ hai cũng đã hết hạn
+    assert.notEqual(expired.certPem, renewed.certPem, 'chứng thư đã hết hạn cũng được cấp lại thay vì báo lỗi')
+    assert.equal(rows.at(-1).subject, 'user:default:u1#2')
+  } finally {
+    for (const k of ['PKI_MASTER_KEY', 'HASURA_ADMIN_SECRET']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k] }
+  }
 })
