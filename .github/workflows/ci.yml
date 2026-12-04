@@ -35,8 +35,11 @@ jobs:
       - name: Cài thư viện của workflow-bridge (ca kiểm thử đơn vị và RT-03 dùng cả devDependencies)
         run: npm ci --no-audit --no-fund
         working-directory: services/workflow-bridge
+      - name: Cài thư viện của cổng OPC UA (kiểm thử đơn vị dựng máy chủ OPC UA thật trong tiến trình)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: services/opcua-gateway
       - name: Kiểm thử đơn vị (web cần vue đã cài ở bước trên)
-        run: node --test services/workflow-bridge/*.test.js web/src/*.test.js
+        run: node --test services/workflow-bridge/*.test.js services/opcua-gateway/*.test.js web/src/*.test.js
       - name: Dựng hệ thống từ đầu
         run: |
           cp .env.example .env
@@ -63,6 +66,8 @@ jobs:
         run: |
           docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile mqtt up -d --wait mqtt
           MQTT_OPTIONAL=1 node --test --test-reporter=spec tests/realtime.test.js
+      - name: Thiết bị nói OPC UA qua cổng OPC UA và nhà máy giả lập (thành phần tùy chọn; bộ kiểm thử tự dựng hai dịch vụ)
+        run: OPCUA_OPTIONAL=1 node --test --test-reporter=spec tests/opcua.test.js
       - name: Khóa ký số trong HSM (SoftHSM2 qua PKCS#11, thành phần tùy chọn)
         run: |
           # Bí mật riêng cho lần chạy này; .env.example để HSM_URL trống (khóa phần mềm).
@@ -80,7 +85,7 @@ jobs:
       - name: Sao lưu và khôi phục thảm họa
         run: RESTORE_TEST=1 HSM_OPTIONAL=1 node --test --test-reporter=spec tests/restore.test.js
       - if: failure()
-        run: docker compose -f docker-compose.yml -f docker-compose.optional.yml ps -a && docker compose -f docker-compose.yml -f docker-compose.optional.yml logs --tail=80 workflow-bridge meilisearch hsm
+        run: docker compose -f docker-compose.yml -f docker-compose.optional.yml ps -a && docker compose -f docker-compose.yml -f docker-compose.optional.yml logs --tail=80 workflow-bridge meilisearch hsm opcua opcua-sim
 
   quet-cve:
     name: Quét CVE các image dùng trong docker-compose (Trivy, chỉ báo cáo)
