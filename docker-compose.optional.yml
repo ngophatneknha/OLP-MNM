@@ -31,6 +31,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       # Số ngày giữ ảnh chụp Iceberg (lake.sh expire); ảnh chụp cũ vẫn chứa dữ liệu cá nhân đã sửa, xóa.
       LAKE_SNAPSHOT_DAYS: ${LAKE_SNAPSHOT_DAYS:-30}
+      LAKE_DECIMAL_SCALE: ${LAKE_DECIMAL_SCALE:-4}
     depends_on:
       seaweedfs:
         condition: service_healthy

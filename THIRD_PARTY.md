@@ -104,7 +104,7 @@ workflow-bridge dùng thư viện nguồn mở cho mọi giao thức và định
 | @opentelemetry/exporter-trace-otlp-http | 0.302.0 | Apache-2.0 | gửi span OTLP/HTTP JSON tới Jaeger | `trace.js` |
 | mqtt | 5.17.0 | MIT | chỉ để kiểm thử (devDependency, không vào image) | `mqtt.test.js`, `tests/realtime.test.js` |
 
-Cây phụ thuộc chạy thật (số gói và tỷ lệ giấy phép dưới đây đo ngày 04/12/2026 trước khi thay `nats`; sau khi thay thêm `@nats-io/nats-core`, `@nats-io/nkeys`, `@nats-io/nuid`, đều Apache-2.0 theo `npm view`, cần đếm lại từ `package-lock.json` khi khóa mới được chốt) gồm 63 gói: 42 MIT, 14 Apache-2.0, 3 ISC, 2 BSD-3-Clause (`asn1js`, `ieee754`), 1 0BSD (`tslib`) và 1 Unlicense (`tweetnacl`, do `@nats-io/nkeys` dùng để ký nkey). Tất cả đều là giấy phép được OSI công nhận và tương thích Apache-2.0; `tests/pof.test.js` (PoF-5.5) kiểm lại giấy phép của từng gói đã cài, `search-guard.test.js` chặn mã nhập gói chưa khai báo hay chưa ghim phiên bản. Không gói nào bị sửa mã (PoF-5.4).
+Cây phụ thuộc chạy thật (đo ngày 04/12/2026 từ `services/workflow-bridge/package-lock.json`, sau khi thay `nats` bằng `@nats-io/*`) gồm 66 gói: 42 MIT, 17 Apache-2.0, 3 ISC, 2 BSD-3-Clause (`asn1js`, `ieee754`), 1 0BSD (`tslib`) và 1 Unlicense (`tweetnacl`, do `@nats-io/nkeys` dùng để ký nkey). Tất cả đều là giấy phép được OSI công nhận và tương thích Apache-2.0; `tests/pof.test.js` (PoF-5.5) kiểm lại giấy phép của từng gói đã cài, `search-guard.test.js` chặn mã nhập gói chưa khai báo hay chưa ghim phiên bản. Không gói nào bị sửa mã (PoF-5.4).
 
 ## Tùy chọn
 
