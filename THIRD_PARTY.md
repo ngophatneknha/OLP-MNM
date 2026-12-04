@@ -81,6 +81,21 @@ Toàn bộ cây phụ thuộc cài lúc build (khoảng 80 gói) chỉ gồm cá
 - Mã tự viết của dự án phát hành theo Apache-2.0; phông chữ OFL-1.1 được phép đóng gói kèm miễn là không bán riêng, và dự án không làm vậy.
 - Dự án không phát hành cùng gói đính kèm của dự án khác và không chỉnh sửa mã của bất kỳ gói nào.
 
+## Thư viện hệ thống và phần tự viết trong workflow-bridge
+
+workflow-bridge chỉ dùng thư viện chuẩn có sẵn của Node.js 22 (`node:http`, `node:crypto`, `node:tls`, `node:net`, `node:dns`, `fetch`), không cài gói npm nào. Mật mã (ký, kiểm chữ ký RS256, SHA-256, AES, TLS) đều do OpenSSL bên trong Node.js thực hiện, dự án không tự cài thuật toán. Phần tự viết chỉ là lớp giao thức mỏng, mỗi phần có kiểm thử đơn vị và ca chạy thật:
+
+| Phần | Tệp | Vì sao không thêm thư viện | Thư viện thay thế nếu cần đủ chuẩn |
+|---|---|---|---|
+| Khung WebSocket RFC 6455 (chỉ máy chủ, tin văn bản) | `ws.js` | khoảng 130 dòng, chỉ đẩy nhịp rỗng | `ws` (MIT) |
+| Cổng MQTT 3.1.1 (CONNECT, PUBLISH QoS 0/1, PINGREQ) | `mqtt.js` | chỉ chuyển số đo sang `POST /telemetry`, không cần broker đầy đủ | Eclipse Mosquitto (EPL-2.0/EDL-1.0), `aedes` (MIT) |
+| Máy khách NATS (PUB, JetStream ack, TLS) | `stream.js` | chỉ phát sự kiện | `nats` (Apache-2.0) |
+| Kiểm token Keycloak (RS256, JWKS) | `ws.js` | `crypto.verify` của Node.js | `jose` (MIT) |
+| Chứng thư X.509 cho PKI và NATS (mã hóa DER) | `pki.js` | ký bằng `crypto.sign` của Node.js | `pkijs` (BSD-3-Clause) |
+| Gửi span OpenTelemetry (OTLP/HTTP JSON) | `trace.js` | chỉ cần gửi span của bridge, SDK chính thức kéo theo nhiều gói con | `@opentelemetry/sdk-node` (Apache-2.0) |
+
+Lý do chung: image của bridge không có cây phụ thuộc cần theo dõi lỗ hổng và giấy phép (kiểm bằng `search-guard.test.js`). Thay sang thư viện ở cột cuối không đổi giao diện của các tệp này.
+
 ## Tùy chọn
 
 Trợ lý AI là **tùy chọn** và không đính kèm mô hình hay thư viện nào: hệ thống chỉ gọi một địa chỉ HTTP tương thích OpenAI do người triển khai cấu hình (khuyến nghị Ollama, giấy phép MIT, với mô hình trọng số mở chạy nội bộ). Người dùng tự chịu trách nhiệm về giấy phép của mô hình mà họ chọn.

@@ -18,6 +18,8 @@ SPDX-License-Identifier: Apache-2.0
 
 ### Changed
 - `tests/hpdi.test.js`: Z-09 và Z-10 không còn là `todo`; bộ kiểm thử không còn ca `todo` nào.
+- `workflow-bridge`, cổng `mqtt` và `nats-certs` chạy từ image dựng bằng `services/workflow-bridge/Dockerfile` thay vì gắn thẳng thư mục mã vào container: hệ thống không phụ thuộc thư mục mã khi chạy; đổi mã thì `docker compose up -d --build`.
+- `THIRD_PARTY.md` liệt kê phần giao thức tự viết trong workflow-bridge (WebSocket, MQTT, NATS, kiểm JWT, X.509, OTLP), lý do không thêm thư viện và thư viện thay thế.
 - `scripts/gitops.sh` chạy từ bản sao của chính nó (apply đổi cả tệp này khi đang chạy) và đưa thư mục về đúng mã commit đã triển khai (detached HEAD) thay vì `merge --ff-only`.
 
 ### Fixed
