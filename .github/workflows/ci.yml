@@ -63,6 +63,14 @@ jobs:
         run: |
           docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile mqtt up -d --wait mqtt
           MQTT_OPTIONAL=1 node --test --test-reporter=spec tests/realtime.test.js
+      - name: Khóa ký số trong HSM (SoftHSM2 qua PKCS#11, thành phần tùy chọn)
+        run: |
+          # Bí mật riêng cho lần chạy này; .env.example để HSM_URL trống (khóa phần mềm).
+          sed -i "s|^HSM_URL=.*|HSM_URL=http://hsm:8100|; s|^HSM_TOKEN=.*|HSM_TOKEN=$(openssl rand -hex 16)|; s|^HSM_PIN=.*|HSM_PIN=$(openssl rand -hex 16)|; s|^HSM_SO_PIN=.*|HSM_SO_PIN=$(openssl rand -hex 16)|" .env
+          docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile hsm up -d --build --wait hsm
+          docker compose -f docker-compose.yml -f docker-compose.optional.yml up -d --no-deps workflow-bridge
+          node tests/wait-ready.js 300
+          HSM_OPTIONAL=1 node --test --test-reporter=spec tests/pki.test.js
       - name: Tự phục hồi khi dịch vụ gặp sự cố
         run: RECOVERY_TEST=1 node --test --test-reporter=spec tests/recovery.test.js
       - name: Dữ liệu mẫu cho bản demo cho điểm hợp lý
@@ -70,9 +78,9 @@ jobs:
           docker compose exec -T workflow-bridge node seed.js --force
           node --test --test-reporter=spec tests/demo.check.js
       - name: Sao lưu và khôi phục thảm họa
-        run: RESTORE_TEST=1 node --test --test-reporter=spec tests/restore.test.js
+        run: RESTORE_TEST=1 HSM_OPTIONAL=1 node --test --test-reporter=spec tests/restore.test.js
       - if: failure()
-        run: docker compose -f docker-compose.yml -f docker-compose.optional.yml ps -a && docker compose -f docker-compose.yml -f docker-compose.optional.yml logs --tail=80 workflow-bridge meilisearch
+        run: docker compose -f docker-compose.yml -f docker-compose.optional.yml ps -a && docker compose -f docker-compose.yml -f docker-compose.optional.yml logs --tail=80 workflow-bridge meilisearch hsm
 
   quet-cve:
     name: Quét CVE các image dùng trong docker-compose (Trivy, chỉ báo cáo)
