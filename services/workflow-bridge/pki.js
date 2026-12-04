@@ -94,6 +94,11 @@ async function storeKey(subject, org, kind, k) {
 export async function ensureCa(org) {
   return (await loadKey(`ca:${org}`)) ?? storeKey(`ca:${org}`, org, 'ca', await newCa(org))
 }
+/** Khóa ký mốc neo chuỗi băm (anchor.js): một CA riêng của nền tảng (subject `anchor`), không trùng CA của tổ chức nào,
+ *  để khóa ký chữ ký người duyệt không ký được mốc neo và ngược lại. */
+export async function ensureAnchorKey() {
+  return (await loadKey('anchor')) ?? storeKey('anchor', 'default', 'ca', await newCa('anchor'))
+}
 export async function ensureLeaf(org, actorId, actorName) {
   const subject = `user:${org}:${actorId}`
   const have = await loadKey(subject)

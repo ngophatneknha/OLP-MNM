@@ -7,7 +7,7 @@
 -- Chạy lại được (IF NOT EXISTS): áp vào CSDL đang chạy bằng
 --   docker compose exec -T postgres psql -U dxlab -d dxlab < infra/postgres/init/06-pki.sql
 CREATE TABLE IF NOT EXISTS pki_key (
-  subject    text PRIMARY KEY, -- 'ca:<tổ chức>' hoặc 'user:<tổ chức>:<mã người dùng>'
+  subject    text PRIMARY KEY, -- 'ca:<tổ chức>', 'anchor' (khóa ký mốc neo) hoặc 'user:<tổ chức>:<mã người dùng>'
   org_id     text NOT NULL REFERENCES org,
   kind       text NOT NULL CHECK (kind IN ('ca', 'user')),
   cert_pem   text NOT NULL,
