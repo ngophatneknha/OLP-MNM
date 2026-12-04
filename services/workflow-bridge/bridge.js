@@ -26,13 +26,14 @@ import { serveTraced, current, withSpan, traceIdOfHeader } from './trace.js'
 import { handleIngest } from './ingest.js'
 import { handleSensors } from './sensors.js'
 import { handleFill } from './fill.js'
-import { handlePki, signEvent } from './pki.js'
+import { handlePki, signEvent, pkiConfigError } from './pki.js'
 import { handleNgsi } from './ngsi.js'
 import { handleOrgs } from './orgs.js'
 import { sql, lit, adminHeaders } from './db.js'
 import { maskPii } from './pii.js'
 import { startRelay } from './stream.js'
 import { attachSocket } from './ws.js'
+import { authenticate } from './auth.js'
 import { handleSearch, syncIndex } from './search.js'
 import { opine, ensureAutonomy, ensureAllAutonomy } from './probation.js'
 
@@ -40,6 +41,8 @@ const { BRIDGE_SECRET, FLOWABLE_URL, FLOWABLE_USER, FLOWABLE_PASSWORD, HASURA_UR
 for (const name of ['BRIDGE_SECRET', 'FLOWABLE_URL', 'FLOWABLE_USER', 'FLOWABLE_PASSWORD', 'HASURA_URL', 'HASURA_ADMIN_SECRET']) {
   if (!process.env[name]) throw new Error(`Thiếu biến môi trường ${name}`)
 }
+const pkiError = pkiConfigError()
+if (pkiError) throw new Error(pkiError)
 const flowableAuth = 'Basic ' + Buffer.from(`${FLOWABLE_USER}:${FLOWABLE_PASSWORD}`).toString('base64')
 
 async function flowable(method, path, body) {
@@ -208,6 +211,10 @@ setInterval(() => withSpan('archive daily', { root: true }, archiveAll).catch((e
 
 async function route(req, res) {
   accessLog(req, res)
+  // Cổng 3000 mở cho mọi container cùng mạng: không tin phần giữa của JWT nếu chưa kiểm chữ ký (H1).
+  try { await authenticate(req) } catch (err) {
+    return res.writeHead(err.status ?? 401, { 'content-type': 'application/json' }).end(JSON.stringify({ message: err.message }))
+  }
   if (req.url.startsWith('/events')) return handleEvents(req, res)
   if (req.url.startsWith('/archive') || req.url.startsWith('/lineage') || req.url.startsWith('/audit')) return handleCold(req, res)
   if (req.url.startsWith('/ingest')) return handleIngest(req, res)

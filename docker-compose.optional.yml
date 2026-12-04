@@ -285,6 +285,8 @@ services:
     command: node mqtt.js
     environment:
       BRIDGE_URL: http://workflow-bridge:3000
+      MQTT_MAX_PER_IP: ${MQTT_MAX_PER_IP:-20}
+      MQTT_KEEPALIVE_MAX: ${MQTT_KEEPALIVE_MAX:-300}
     ports:
       - "${MQTT_BIND:-127.0.0.1}:1883:1883"
     healthcheck:

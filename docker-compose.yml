@@ -116,6 +116,13 @@ services:
     restart: unless-stopped
     environment:
       BRIDGE_SECRET: ${BRIDGE_SECRET}
+      # Kiểm token ở bridge: người phát hành (iss) và client (azp) được nhận.
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL}
+      JWT_EXTRA_ISSUERS: ${JWT_EXTRA_ISSUERS:-}
+      JWT_ALLOWED_CLIENTS: ${JWT_ALLOWED_CLIENTS:-dxlab-app,dxlab-cli}
+      WS_MAX_CLIENTS: ${WS_MAX_CLIENTS:-500}
+      WS_MAX_PER_IP: ${WS_MAX_PER_IP:-20}
+      WS_TRUSTED_PROXIES: ${WS_TRUSTED_PROXIES:-172.16.0.0/12}
       FLOWABLE_URL: http://flowable:8080/flowable-rest/service
       FLOWABLE_USER: ${FLOWABLE_USER}
       FLOWABLE_PASSWORD: ${FLOWABLE_PASSWORD}
@@ -123,8 +130,9 @@ services:
       S3_URL: http://seaweedfs:8333
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
-      # Khóa mã hóa khóa riêng của CA/người ký (chữ ký số); trống thì dùng HASURA_ADMIN_SECRET.
+      # Khóa mã hóa khóa riêng của CA/người ký (chữ ký số): bắt buộc, khác HASURA_ADMIN_SECRET; PKI_MASTER_KEY_PREVIOUS chỉ để đọc khóa đã lưu bằng khóa cũ.
       PKI_MASTER_KEY: ${PKI_MASTER_KEY:-}
+      PKI_MASTER_KEY_PREVIOUS: ${PKI_MASTER_KEY_PREVIOUS:-}
       # Quản trị người dùng của tổ chức (Keycloak Admin API); xem docs/VAN_HANH.md, mục Nhiều tổ chức.
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}

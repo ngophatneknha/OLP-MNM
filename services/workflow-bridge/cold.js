@@ -20,10 +20,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const sha = (data) => createHash('sha256').update(data).digest('hex')
 export const entryHash = (prev, objectSha, rows, key) => sha(`${prev}:${objectSha}:${rows}:${key}`)
 
-/** Nội dung token (chữ ký đã được cổng API xác thực; bridge không mở ra ngoài cổng). Token hỏng thì trả {}. */
-export function claimsOf(req) {
-  try { return JSON.parse(Buffer.from(req.headers.authorization.split('.')[1], 'base64url').toString()) } catch { return {} }
-}
+/** Nội dung token đã được bridge kiểm chữ ký ở đầu yêu cầu (auth.js: authenticate); chưa xác thực thì không có claim nào. */
+export const claimsOf = (req) => req.claims ?? {}
 export const rolesOf = (req) => claimsOf(req).realm_access?.roles ?? []
 const ORG = /^[a-z][a-z0-9_-]{1,30}$/
 /** Tổ chức của người gọi, lấy từ token (cùng nguồn với x-hasura-org-id); thiếu claim thì là tổ chức mặc định. */

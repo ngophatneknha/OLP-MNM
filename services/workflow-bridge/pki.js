@@ -6,7 +6,7 @@
 //  - Mỗi người duyệt có chứng thư riêng do CA của tổ chức cấp ở lần ký đầu tiên (hiệu lực 1 năm).
 //  - Mỗi hành động duyệt/từ chối được ký ECDSA-SHA256 trên bản tóm tắt chuẩn hóa (hồ sơ, bước, hành động, ghi chú, người ký, mã băm dữ liệu hồ sơ).
 //  - GET /signatures/verify?submission=<id> kiểm từng chữ ký theo chuỗi chứng thư tới CA; GET /pki/ca tải chứng thư CA của tổ chức mình.
-// shortcut: PKI phần mềm. Khóa riêng nằm trong CSDL, mã hóa AES-256-GCM bằng khóa chủ PKI_MASTER_KEY (chưa đặt thì dùng HASURA_ADMIN_SECRET),
+// shortcut: PKI phần mềm. Khóa riêng nằm trong CSDL, mã hóa AES-256-GCM bằng khóa chủ PKI_MASTER_KEY (bắt buộc, khác HASURA_ADMIN_SECRET),
 // ký thay người dùng ngay tại máy chủ sau khi họ đăng nhập và duyệt. Chưa có HSM, chưa thu hồi chứng thư (CRL/OCSP), chưa có dấu thời gian
 // của bên thứ ba. Cần giá trị pháp lý cao thì ký ở thiết bị người dùng và giữ khóa CA trong HSM hoặc két (OpenBao transit).
 import { createPrivateKey, createPublicKey, randomBytes, scryptSync, createCipheriv, createDecipheriv, sign, verify, X509Certificate, webcrypto } from 'node:crypto'
@@ -16,9 +16,24 @@ import { HttpError, asUser } from './files.js'
 import { claimsOf, orgOf } from './cold.js'
 import { sql, lit } from './db.js'
 
-const MASTER = () => process.env.PKI_MASTER_KEY || process.env.HASURA_ADMIN_SECRET
+/** Lỗi cấu hình khóa chủ (null nếu ổn): bắt buộc có PKI_MASTER_KEY riêng, không dùng chung bí mật quản trị Hasura. bridge.js gọi lúc khởi động. */
+export function pkiConfigError(env = process.env) {
+  if (!env.PKI_MASTER_KEY) return 'Thiếu PKI_MASTER_KEY: đặt một khóa riêng để mã hóa khóa riêng của chữ ký số (xem .env.example)'
+  if (env.PKI_MASTER_KEY === env.HASURA_ADMIN_SECRET) return 'PKI_MASTER_KEY không được trùng HASURA_ADMIN_SECRET: lộ bí mật quản trị sẽ lộ luôn khóa ký số'
+  return null
+}
+const MASTER = () => {
+  const error = pkiConfigError()
+  if (error) throw new Error(error)
+  return process.env.PKI_MASTER_KEY
+}
+/** Khóa chủ cũ còn giải mã được các dòng pki_key đã lưu (bảng này chỉ thêm, không sửa được): PKI_MASTER_KEY_PREVIOUS (cách nhau bằng
+ *  dấu phẩy) và HASURA_ADMIN_SECRET, giá trị mặc định cũ khi PKI_MASTER_KEY còn trống. Chỉ để ĐỌC; ghi mới luôn dùng PKI_MASTER_KEY. */
+const legacySecrets = () => [...(process.env.PKI_MASTER_KEY_PREVIOUS ?? '').split(','), process.env.HASURA_ADMIN_SECRET]
+  .map((x) => (x ?? '').trim()).filter((x) => x && x !== process.env.PKI_MASTER_KEY)
 const CA_YEARS = 10
 const LEAF_YEARS = 1
+const LEAF_RENEW_MS = 30 * 86_400_000 // chứng thư người ký còn dưới 30 ngày thì cấp lại ở lần ký kế tiếp
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const EC = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' }
 const UID = '0.9.2342.19200300.100.1.1'
@@ -61,47 +76,76 @@ export function decryptKey(stored, secret = MASTER()) {
   return Buffer.concat([decipher.update(Buffer.from(body, 'base64')), decipher.final()]).toString('utf8')
 }
 
-const years = (n) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() + n); return d }
+/** Giải mã khóa đã lưu bằng khóa chủ hiện tại; không được thì thử các khóa cũ (dòng lưu trước khi có PKI_MASTER_KEY riêng). */
+export function decryptStored(stored) {
+  try {
+    return decryptKey(stored)
+  } catch (err) {
+    for (const secret of legacySecrets()) { try { return decryptKey(stored, secret) } catch { /* thử khóa kế */ } }
+    throw err
+  }
+}
+
+const years = (n, from = new Date()) => { const d = new Date(from); d.setUTCFullYear(d.getUTCFullYear() + n); return d }
 export const fingerprint = (certPem) => new X509Certificate(certPem).fingerprint256.replaceAll(':', '').toLowerCase()
 
 // Tên chủ thể của CA chỉ dùng mã tổ chức (không đổi). Người ký: O = tổ chức, UID = mã người dùng, CN = họ tên.
 const caName = (org) => [{ O: [org] }, { CN: [`DX-Lab CA ${org}`] }]
 
 export async function newCa(org, now = new Date()) {
-  return buildCert({ subject: caName(org), keys: await keyPair(), isCa: true, notBefore: new Date(now - 60_000), notAfter: years(CA_YEARS) })
+  return buildCert({ subject: caName(org), keys: await keyPair(), isCa: true, notBefore: new Date(now - 60_000), notAfter: years(CA_YEARS, now) })
 }
 export async function newLeaf(ca, org, actorId, actorName, now = new Date()) {
   return buildCert({ subject: [{ O: [org] }, { [UID]: [actorId] }, { CN: [actorName || actorId] }], keys: await keyPair(), isCa: false,
-    ...(await caSigner(ca)), notBefore: new Date(now - 60_000), notAfter: years(LEAF_YEARS) })
+    ...(await caSigner(ca)), notBefore: new Date(now - 60_000), notAfter: years(LEAF_YEARS, now) })
 }
 
 // ---- Kho khóa và chứng thư trong CSDL ----
 /** Chứng thư máy chủ TLS do CA `ca` cấp cho các tên máy, địa chỉ trong `dns` (dùng cho NATS: natscert.js). */
 export async function newServerCert(ca, org, dns, now = new Date()) {
   return buildCert({ subject: [{ O: [org] }, { CN: [dns[0]] }], keys: await keyPair(), isCa: false, ...(await caSigner(ca)),
-    notBefore: new Date(now - 60_000), notAfter: years(LEAF_YEARS * 5), dns })
+    notBefore: new Date(now - 60_000), notAfter: years(LEAF_YEARS * 5, now), dns })
 }
 
-async function loadKey(subject) {
-  const row = (await sql(`SELECT cert_pem, key_enc FROM pki_key WHERE subject = ${lit(subject)}`))[0]
-  return row ? { certPem: row[0], keyPem: decryptKey(row[1]) } : null
+// Bảng pki_key chỉ thêm (trigger cấm sửa, xóa) nên cấp lại chứng thư là thêm dòng mới 'user:<tổ chức>:<mã>#<số thứ tự>'; dòng cũ giữ nguyên
+// để kiểm các chữ ký cũ. Dòng mới nhất (created_at lớn nhất) là chứng thư đang dùng. Lưu trữ gói trong `store` để kiểm thử thay được.
+export const store = {
+  /** Dòng mới nhất của subject (kể cả các bản cấp lại), hoặc null. */
+  async latest(subject) {
+    const row = (await sql(`SELECT cert_pem, key_enc FROM pki_key WHERE subject = ${lit(subject)} OR starts_with(subject, ${lit(`${subject}#`)}) ORDER BY created_at DESC, subject DESC LIMIT 1`))[0]
+    return row ? { certPem: row[0], keyEnc: row[1] } : null
+  },
+  /** Chỉ chứng thư công khai của subject (không đụng tới cột khóa riêng), hoặc null. */
+  async cert(subject) {
+    return (await sql(`SELECT cert_pem FROM pki_key WHERE subject = ${lit(subject)}`))[0]?.[0] ?? null
+  },
+  async renewals(subject) {
+    return Number((await sql(`SELECT count(*) FROM pki_key WHERE starts_with(subject, ${lit(`${subject}#`)})`))[0][0])
+  },
+  async insert(subject, org, kind, certPem, keyEnc) {
+    await sql(`INSERT INTO pki_key (subject, org_id, kind, cert_pem, key_enc) VALUES (${lit(subject)}, ${lit(org)}, ${lit(kind)}, ${lit(certPem)}, ${lit(keyEnc)}) ON CONFLICT DO NOTHING`)
+  },
 }
-async function storeKey(subject, org, kind, k) {
-  // Hai tiến trình cùng lần ký đầu tiên: bên đến sau không ghi đè, rồi dùng bản của bên đến trước.
-  await sql(`INSERT INTO pki_key (subject, org_id, kind, cert_pem, key_enc) VALUES (${lit(subject)}, ${lit(org)}, ${lit(kind)}, ${lit(k.certPem)}, ${lit(encryptKey(k.keyPem))}) ON CONFLICT DO NOTHING`)
-  return loadKey(subject)
+async function loadKey(subject) {
+  const row = await store.latest(subject)
+  return row ? { certPem: row.certPem, keyPem: decryptStored(row.keyEnc) } : null
+}
+async function storeKey(subject, org, kind, k, base = subject) {
+  // Hai tiến trình cùng lần ký đầu tiên (hay cùng lần cấp lại): bên đến sau không ghi đè, rồi dùng bản của bên đến trước.
+  await store.insert(subject, org, kind, k.certPem, encryptKey(k.keyPem))
+  return loadKey(base)
 }
 export async function ensureCa(org) {
   return (await loadKey(`ca:${org}`)) ?? storeKey(`ca:${org}`, org, 'ca', await newCa(org))
 }
-export async function ensureLeaf(org, actorId, actorName) {
-  const subject = `user:${org}:${actorId}`
-  const have = await loadKey(subject)
-  if (have && new X509Certificate(have.certPem).validTo && Date.parse(new X509Certificate(have.certPem).validTo) > Date.now() + 86_400_000) return have
-  if (have) throw new Error('Chứng thư người ký đã hết hạn; cần cấp lại')
+/** Chứng thư người ký đang dùng; sắp hết hạn (dưới 30 ngày) hoặc đã hết thì cấp lại (thêm dòng mới, giữ dòng cũ). */
+export async function ensureLeaf(org, actorId, actorName, now = Date.now()) {
+  const base = `user:${org}:${actorId}`
+  const have = await loadKey(base)
+  if (have && Date.parse(new X509Certificate(have.certPem).validTo) > now + LEAF_RENEW_MS) return have
   const ca = await ensureCa(org)
-  const k = await newLeaf(ca, org, actorId, actorName)
-  return storeKey(subject, org, 'user', k)
+  const k = await newLeaf(ca, org, actorId, actorName, new Date(now))
+  return storeKey(have ? `${base}#${(await store.renewals(base)) + 1}` : base, org, 'user', k, base)
 }
 
 // ---- Ký và kiểm ----
@@ -168,8 +212,10 @@ export async function handlePki(req, res) {
     if (!claimsOf(req).sub) throw new HttpError(401, 'Thiếu thông tin đăng nhập')
     if (req.method === 'GET' && url.pathname === '/signatures/verify') return json(res, 200, await verifySubmission(req, url.searchParams.get('submission')))
     if (req.method === 'GET' && url.pathname === '/pki/ca') {
-      const ca = await ensureCa(orgOf(req))
-      return res.writeHead(200, { 'content-type': 'application/x-pem-file', 'content-disposition': 'attachment; filename="ca.pem"' }).end(ca.certPem)
+      // Chỉ đọc chứng thư công khai: không tạo CA, không giải mã khóa riêng. CA được tạo ở lần ký đầu tiên của tổ chức (signEvent).
+      const certPem = await store.cert(`ca:${orgOf(req)}`)
+      if (!certPem) throw new HttpError(404, 'Tổ chức chưa có CA (CA được tạo ở lần ký số đầu tiên)')
+      return res.writeHead(200, { 'content-type': 'application/x-pem-file', 'content-disposition': 'attachment; filename="ca.pem"' }).end(certPem)
     }
     throw new HttpError(404, 'Không tìm thấy')
   } catch (err) {
