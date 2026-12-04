@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Cứng hóa vận hành (nhật ký, NATS, migration). Ca tĩnh luôn chạy; ca cần hệ thống thật có điều kiện bật ghi ở từng ca.
+//   L8: scripts/migrate.sh chạy mỗi tệp trong một giao dịch (ca thật dùng psql cục bộ khi đặt MIGRATE_TEST_PG=1 và PGHOST/PGPORT/PGUSER)
 //   L11: cổng giám sát NATS 8222 chỉ trong container
 //   M4: tài khoản NATS reader chỉ có quyền tối thiểu (ca tĩnh đọc nats.conf; ca thật cần STREAM_OPTIONAL=1 và profile stream)
 //   M3: Vector không gắn docker.sock, proxy ổ cắm Docker chỉ cho đọc (HARDEN_LOGS=1 sau khi bật profile logs để thử 403 thật)
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { run, ROOT } from './lib.js'
 
 const compose = (...profiles) => JSON.parse(run('docker', ['compose', '--env-file', '.env.example', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', ...profiles.flatMap((p) => ['--profile', p]), 'config', '--format', 'json'], { stdio: ['ignore', 'pipe', 'ignore'] })).services
@@ -116,5 +119,73 @@ describe('HARDEN M4: reader trên NATS thật', { skip: process.env.STREAM_OPTIO
     const shared = await natsConnect(URL, { ...READER(), inboxPrefix: '_INBOX' })
     await assert.rejects((await shared.jetstreamManager({ checkAPI: false })).streams.info('DX'), denied)
     await Promise.all([reader.close(), bridge.close(), shared.close().catch(() => {})])
+  })
+})
+
+describe('HARDEN L8: migrate.sh chạy mỗi tệp SQL trong một giao dịch', () => {
+  const script = readFileSync(join(ROOT, 'scripts/migrate.sh'), 'utf8')
+  test('HARDEN-11 migrate.sh dùng psql -1 và ON_ERROR_STOP cho từng tệp', () => {
+    assert.match(script, /ON_ERROR_STOP=1/)
+    assert.match(script, /psql -1 -f -/)
+  })
+  test('HARDEN-12 (nghịch) mọi tệp migration 05 trở đi chạy được trong giao dịch: không có lệnh bị cấm trong giao dịch', () => {
+    const dir = join(ROOT, 'infra/postgres/init')
+    const banned = /\b(CREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY|DROP\s+INDEX\s+CONCURRENTLY|CREATE\s+DATABASE|DROP\s+DATABASE|ALTER\s+SYSTEM|VACUUM|REINDEX\s+(DATABASE|SYSTEM)|CREATE\s+TABLESPACE|ALTER\s+TYPE\s+\S+\s+ADD\s+VALUE)\b/i
+    for (const f of readdirSync(dir).filter((n) => n >= '05' && n.endsWith('.sql'))) {
+      const code = readFileSync(join(dir, f), 'utf8').split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
+      const hasMarker = /^-- migrate: no-transaction/m.test(readFileSync(join(dir, f), 'utf8').split('\n').slice(0, 5).join('\n'))
+      assert.ok(!banned.test(code) || hasMarker, `${f} có lệnh không chạy được trong giao dịch mà thiếu dòng "-- migrate: no-transaction"`)
+    }
+  })
+})
+
+// Ca thật: PostgreSQL cục bộ qua psql (docker giả chuyển "compose exec postgres" sang psql trên máy), CSDL tạm, không đụng CSDL đang dùng.
+describe('HARDEN L8: tệp SQL hỏng giữa chừng không để lại thay đổi nửa vời', { skip: process.env.MIGRATE_TEST_PG ? false : 'đặt MIGRATE_TEST_PG=1 và PGHOST, PGPORT, PGUSER trỏ tới một PostgreSQL thử' }, () => {
+  let t
+  let db
+  const psql = (...args) => spawnSync('psql', ['-d', db, '-v', 'ON_ERROR_STOP=1', '-q', '-At', ...args], { encoding: 'utf8' })
+  const q = (sqlText) => psql('-c', sqlText).stdout.trim()
+  const migrate = (dir) => spawnSync('sh', ['scripts/migrate.sh'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, PATH: `${join(t, 'bin')}:${process.env.PATH}`, MIGRATE_DIR: dir, POSTGRES_USER: process.env.PGUSER ?? 'postgres', POSTGRES_DB: db } })
+  const files = (dir, map) => { mkdirSync(dir, { recursive: true }); for (const [n, c] of Object.entries(map)) writeFileSync(join(dir, n), c) }
+  const base = { '05-ok.sql': 'CREATE TABLE IF NOT EXISTS mig_ok (id int);\nINSERT INTO mig_ok VALUES (1);\n' }
+
+  test('HARDEN-13 (nghịch) tệp hỏng ở lệnh thứ ba: hai lệnh đầu của chính tệp đó bị hoàn tác, tệp trước đó vẫn giữ, dừng ở tệp hỏng', () => {
+    t = mkdtempSync(join(tmpdir(), 'migrate-'))
+    db = `mig_${Date.now().toString(36)}`
+    mkdirSync(join(t, 'bin'))
+    // "docker compose up -d --wait ..." thành công; "docker compose exec -T postgres sh -c <lệnh> sh <đối số>" chạy lệnh ngay trên máy này.
+    writeFileSync(join(t, 'bin', 'docker'), '#!/bin/sh\ncase "$*" in *"up -d --wait"*) exit 0 ;; esac\nshift 4\nexec "$@"\n')
+    chmodSync(join(t, 'bin', 'docker'), 0o755)
+    assert.equal(spawnSync('psql', ['-d', 'postgres', '-c', `CREATE DATABASE ${db}`], { encoding: 'utf8' }).status, 0)
+    try {
+      q('CREATE TABLE submission_event (id int)')
+      const dir = join(t, 'sql')
+      files(dir, { ...base, '06-hong.sql': 'CREATE TABLE mig_nua_voi (id int);\nINSERT INTO mig_nua_voi VALUES (1);\nINSERT INTO bang_khong_co VALUES (1);\nCREATE TABLE mig_sau_loi (id int);\n', '07-sau.sql': 'CREATE TABLE mig_07 (id int);\n' })
+      const r = migrate(dir)
+      assert.equal(r.status, 1, r.stdout + r.stderr)
+      assert.match(r.stderr, /Lỗi khi áp 06-hong\.sql/)
+      assert.equal(q("SELECT to_regclass('mig_ok') IS NOT NULL"), 't', 'tệp 05 đã áp xong phải còn')
+      assert.equal(q("SELECT to_regclass('mig_nua_voi') IS NULL AND to_regclass('mig_sau_loi') IS NULL"), 't', 'thay đổi nửa vời của tệp hỏng phải bị hoàn tác')
+      assert.equal(q("SELECT to_regclass('mig_07') IS NULL"), 't', 'tệp sau tệp hỏng chưa được áp')
+    } catch (err) { rmSync(t, { recursive: true, force: true }); throw err }
+  })
+
+  test('HARDEN-14 tệp đã sửa thì áp lại đầy đủ; tệp có dòng no-transaction chạy ngoài giao dịch (CREATE INDEX CONCURRENTLY)', () => {
+    try {
+      const dir = join(t, 'sql2')
+      files(dir, { ...base, '06-sua.sql': 'CREATE TABLE IF NOT EXISTS mig_nua_voi (id int);\n', '07-chi-muc.sql': '-- migrate: no-transaction (CREATE INDEX CONCURRENTLY không chạy được trong giao dịch)\nCREATE INDEX CONCURRENTLY IF NOT EXISTS mig_ok_idx ON mig_ok (id);\n' })
+      const r = migrate(dir)
+      assert.equal(r.status, 0, r.stdout + r.stderr)
+      assert.equal(q("SELECT to_regclass('mig_nua_voi') IS NOT NULL AND to_regclass('mig_ok_idx') IS NOT NULL"), 't')
+      // Không có dòng đánh dấu thì CREATE INDEX CONCURRENTLY phải bị từ chối (chứng minh -1 đang có hiệu lực).
+      const dir2 = join(t, 'sql3')
+      files(dir2, { '05-khong-danh-dau.sql': 'CREATE INDEX CONCURRENTLY IF NOT EXISTS mig_ok_idx2 ON mig_ok (id);\n' })
+      const bad = migrate(dir2)
+      assert.equal(bad.status, 1)
+      assert.match(bad.stderr, /cannot run inside a transaction block/)
+    } finally {
+      spawnSync('psql', ['-d', 'postgres', '-c', `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`], { encoding: 'utf8' })
+      rmSync(t, { recursive: true, force: true })
+    }
   })
 })
