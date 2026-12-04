@@ -19,6 +19,21 @@ export const WEB = process.env.WEB_URL ?? 'http://localhost:3000'
 const TOKEN_URL = `${KC}/realms/dxlab/protocol/openid-connect/token`
 export const PASSWORD = 'dxlab-dev'
 
+/**
+ * Gọi cổng API như một máy khách đúng mực: bị giới hạn tần suất (429) thì chờ hết cửa sổ theo `X-RateLimit-Reset` rồi gọi lại.
+ * Giới hạn mỗi tuyến tính theo địa chỉ IP và dành cho một người dùng; các tệp kiểm thử chạy song song từ cùng một IP nên cộng dồn
+ * có thể vượt (vd. tuyến /audit, /lineage, /archive, /sensors, /ingest: 60 lần mỗi phút). Ca nào cần thấy 429 (T1-GW-12) gọi fetch trực tiếp.
+ */
+export async function gwFetch(url, init = {}) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, init)
+    if (res.status !== 429 || attempt >= 3) return res
+    await res.arrayBuffer()
+    const reset = Number(res.headers.get('x-ratelimit-reset'))
+    await new Promise((ok) => setTimeout(ok, ((reset > 0 && reset <= 60 ? reset : 60) + 1) * 1000))
+  }
+}
+
 export const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, ...opts })
 
 /** Chạy SQL trong container PostgreSQL bằng quyền chủ sở hữu CSDL (để đối chứng độc lập với lớp API). */

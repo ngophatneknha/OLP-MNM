@@ -7,11 +7,11 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { GW, ROOT, ROLE, login, gqlRaw, publishApp, submit, act, waitStatus, as, sql, uid, b64u, until } from './lib.js'
+import { GW, ROOT, ROLE, login, gqlRaw, publishApp, submit, act, waitStatus, as, sql, uid, b64u, until, gwFetch } from './lib.js'
 
 const REPAIR = JSON.parse(readFileSync(join(ROOT, 'library/iot/sua_chua.json'), 'utf8')).spec
 const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
-const call = async (user, path, init = {}) => fetch(`${GW}${path}`, {
+const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, {
   ...init,
   headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], 'content-type': 'application/json', ...init.headers },
 })

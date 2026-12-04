@@ -11,14 +11,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { ROOT, GW, ROLE, login, until, uid, run } from './lib.js'
+import { ROOT, GW, ROLE, login, until, uid, run, gwFetch } from './lib.js'
 
 const LOGS = process.env.LOGS_URL ?? 'http://127.0.0.1:9428'
 const read = (p) => readFileSync(join(ROOT, p), 'utf8')
 const logsSkip = process.env.LOGS_OPTIONAL ? false : 'đặt LOGS_OPTIONAL=1 sau khi bật profile logs'
 const logs = async (query) => (await (await fetch(`${LOGS}/select/logsql/query`, { method: 'POST', body: new URLSearchParams({ query }) })).text())
   .split('\n').filter(Boolean).map((l) => JSON.parse(l))
-const call = async (user, path, headers = {}) => fetch(`${GW}${path}`, { headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...headers } })
+const call = async (user, path, headers = {}) => gwFetch(`${GW}${path}`, { headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...headers } })
 
 describe('TRACE: nhật ký tập trung và mã truy vết (Z-11)', () => {
   test('TRACE-01 cổng API gắn mã truy vết cho mọi yêu cầu, giữ mã đúng dạng do bên gọi gửi, trả lại trong phản hồi (kể cả khi bị từ chối 401)', async () => {

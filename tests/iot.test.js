@@ -8,10 +8,10 @@ import { describe, test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { GW, ROOT, login, publishApp, act, waitStatus, sql, uid, run, wait } from './lib.js'
+import { GW, ROOT, login, publishApp, act, waitStatus, sql, uid, run, wait, gwFetch } from './lib.js'
 
 const REPAIR = JSON.parse(readFileSync(join(ROOT, 'library/iot/sua_chua.json'), 'utf8')).spec
-const call = async (user, path, init = {}) => fetch(`${GW}${path}`, {
+const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, {
   ...init,
   headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': user.replace(/\d/g, ''), 'content-type': 'application/json', ...init.headers },
 })

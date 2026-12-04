@@ -5,9 +5,9 @@
 // Mã ca: AUDIT-xx (ai sửa gì, lúc nào, chống sửa lén), LINEAGE-xx (dữ liệu đi đâu, từ khi nào).
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ROOT, GW, ROLE, SPEC, login, as, sql, until, uid, publishApp, submit, act, waitStatus, run, wait } from './lib.js'
+import { ROOT, GW, ROLE, SPEC, login, as, sql, until, uid, publishApp, submit, act, waitStatus, run, wait, gwFetch } from './lib.js'
 
-const call = async (user, path, init = {}) => fetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
+const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
 const rows = (q) => sql(q).split('\n').filter(Boolean)
 const userId = async (user) => JSON.parse(Buffer.from((await login(user)).split('.')[1], 'base64url')).sub
 /** Giữ khóa của MỘT chuỗi băm (cùng khóa trigger audit_row dùng: hashtext('dxlab-audit:<chuỗi>')) trong một phiên psql riêng: các lần ghi

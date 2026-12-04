@@ -6,10 +6,10 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { X509Certificate, createVerify } from 'node:crypto'
-import { GW, ROLE, login, publishApp, submit, act, waitStatus, until, as, sql } from './lib.js'
+import { GW, ROLE, login, publishApp, submit, act, waitStatus, until, as, sql, gwFetch } from './lib.js'
 
 const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
-const call = async (user, path, init = {}) => fetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
+const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
 
 describe('PKI: chữ ký số cho phê duyệt', () => {
   let subA

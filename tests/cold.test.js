@@ -5,9 +5,9 @@
 // Chạy trên hệ thống thật qua cổng API. Mã ca: COLD-xx, LIN-xx, ING-xx.
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GW, login, publishApp, submit, act, waitStatus, sql, run } from './lib.js'
+import { GW, login, publishApp, submit, act, waitStatus, sql, run, gwFetch } from './lib.js'
 
-const call = async (user, path, init = {}) => fetch(`${GW}${path}`, {
+const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, {
   ...init,
   headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': user.replace(/\d/g, ''), ...init.headers },
 })
