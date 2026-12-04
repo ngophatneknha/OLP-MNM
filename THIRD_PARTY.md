@@ -20,7 +20,7 @@ Các thành phần chạy dưới dạng **container độc lập, không sửa 
 | SeaweedFS | 4.53 | Apache-2.0 | `LICENSE` trong github.com/seaweedfs/seaweedfs | ☑ |
 | Flowable (REST) | 7.2.0 | Apache-2.0 | `LICENSE` trong github.com/flowable/flowable-engine | ☑ |
 | ClamAV (trạm kiểm dịch mã độc) | 1.4.3 | GPL-2.0 | `COPYING.txt` trong github.com/Cisco-Talos/clamav (GitHub báo GPL-2.0) | ☑ |
-| Caddy (TLS tại biên, tùy chọn; image `caddy`, và nền của ảnh Coraza dựng từ `infra/coraza`) | 2.8.4 (profile `tls`), 2.11.3 (ảnh Coraza) | Apache-2.0 | `LICENSE` trong github.com/caddyserver/caddy | ☑ |
+| Caddy (TLS tại biên, tùy chọn; image `caddy`, và nền của ảnh Coraza dựng từ `infra/coraza`) | 2.8.4 (profile `tls`), 2.11.4 (ảnh Coraza) | Apache-2.0 | `LICENSE` trong github.com/caddyserver/caddy | ☑ |
 | Coraza + coraza-caddy (tường lửa ứng dụng, tùy chọn) | 2.6.2 | Apache-2.0 | `LICENSE` trong github.com/corazawaf/coraza-caddy | ☑ |
 | OWASP Core Rule Set (bộ luật của Coraza, tùy chọn) | đi kèm coraza-caddy | Apache-2.0 | `LICENSE` trong github.com/coreruleset/coreruleset | ☑ |
 | OpenBao (két bí mật, tùy chọn) | 2.1.0 | MPL-2.0 | `LICENSE` trong github.com/openbao/openbao | ☑ |
