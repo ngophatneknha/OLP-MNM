@@ -57,10 +57,11 @@ test('WebSocket: tin nhị phân hay quá 16 KB bị đóng kết nối', async 
   srv.close()
 })
 
-test('verifyToken: chỉ nhận token RS256 ký bằng khóa trong JWKS của realm dxlab, còn hạn', async () => {
+test('verifyToken: chỉ nhận token RS256 ký bằng khóa trong JWKS của realm dxlab, còn hạn', async (t) => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const other = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
   const jwks = createServer((_, res) => res.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }] }))).listen(0)
+  t.after(() => { jwks.closeAllConnections(); jwks.close() })
   process.env.KEYCLOAK_INTERNAL_URL = `http://127.0.0.1:${jwks.address().port}`
   const { verifyToken } = await import(`./auth.js?jwks=${Date.now()}`)
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -68,12 +69,29 @@ test('verifyToken: chỉ nhận token RS256 ký bằng khóa trong JWKS của re
     const data = `${b64(header)}.${b64(claims)}`
     return `${data}.${sign('sha256', Buffer.from(data), key).toString('base64url')}`
   }
-  const good = { sub: 'u1', iss: 'http://localhost:8081/realms/dxlab', exp: Math.floor(Date.now() / 1000) + 60 }
+  const good = { sub: 'u1', iss: 'http://localhost:8081/realms/dxlab', azp: 'dxlab-app', exp: Math.floor(Date.now() / 1000) + 60 }
   assert.equal((await verifyToken(jwt(good))).sub, 'u1')
   await assert.rejects(verifyToken(jwt(good, other)), /chữ ký/)
   await assert.rejects(verifyToken(jwt({ ...good, exp: 1 })), /hết hạn/)
   await assert.rejects(verifyToken(jwt({ ...good, iss: 'http://x/realms/master' })), /realm/)
+  await assert.rejects(verifyToken(jwt({ ...good, iss: 'http://evil/realms/dxlab' })), /iss lạ/, 'đuôi /realms/dxlab không đủ, iss phải nằm trong danh sách')
+  await assert.rejects(verifyToken(jwt({ ...good, azp: 'client-la' })), /azp lạ/)
+  await assert.rejects(verifyToken(jwt({ ...good, azp: undefined })), /azp lạ/)
+  process.env.JWT_EXTRA_ISSUERS = 'https://localhost:8444/realms/dxlab/'
+  assert.equal((await verifyToken(jwt({ ...good, iss: 'https://localhost:8444/realms/dxlab' }))).sub, 'u1', 'issuer thêm qua .env')
+  delete process.env.JWT_EXTRA_ISSUERS
   await assert.rejects(verifyToken(jwt(good, privateKey, { alg: 'none', kid: 'k1' })), /thuật toán/)
   await assert.rejects(verifyToken('abc'), /sai dạng/)
-  jwks.close()
+})
+
+test('WebSocket: đóng kết nối 4401 đúng lúc token hết hạn', async () => {
+  const srv = createServer((_, res) => res.end()).listen(0)
+  attachSocket(srv, { verify: async () => ({ exp: Date.now() / 1000 + 0.4 }) })
+  const { ws, got } = await open(srv.address().port)
+  const closed = new Promise((ok) => { ws.onclose = (e) => ok(e.code) })
+  ws.send(JSON.stringify({ token: 'x' }))
+  await until(() => got.includes('ready'))
+  assert.equal(await closed, 4401)
+  await until(() => socketCount() === 0)
+  srv.close()
 })

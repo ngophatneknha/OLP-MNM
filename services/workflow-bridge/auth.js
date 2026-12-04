@@ -2,10 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Kiểm access token Keycloak dùng chung cho HTTP (bridge.js) và WebSocket (ws.js): chữ ký RS256 theo khóa công khai (JWKS)
-// của realm dxlab, hạn dùng, người phát hành (iss). Thư viện `jose` (MIT).
+// của realm dxlab, hạn dùng, người phát hành (iss), client cấp token (azp). Thư viện `jose` (MIT).
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 
 const KC = process.env.KEYCLOAK_INTERNAL_URL ?? 'http://keycloak:8080'
+// Người phát hành (iss) được nhận: mặc định là địa chỉ công khai của Keycloak (KEYCLOAK_PUBLIC_URL) cộng JWT_EXTRA_ISSUERS (cách nhau
+// bằng dấu phẩy, ví dụ địa chỉ HTTPS của profile tls). Client (azp) được nhận: JWT_ALLOWED_CLIENTS, mặc định hai client của realm.
+const list = (v) => String(v ?? '').split(',').map((x) => x.trim().replace(/\/+$/, '')).filter(Boolean)
+const allowedIssuers = () => [
+  ...(process.env.JWT_ALLOWED_ISSUERS ? list(process.env.JWT_ALLOWED_ISSUERS) : [`${list(process.env.KEYCLOAK_PUBLIC_URL || 'http://localhost:8081')[0]}/realms/dxlab`]),
+  ...list(process.env.JWT_EXTRA_ISSUERS),
+]
+const allowedClients = () => list(process.env.JWT_ALLOWED_CLIENTS || 'dxlab-app,dxlab-cli')
+
 const jwks = createRemoteJWKSet(new URL(`${KC}/realms/dxlab/protocol/openid-connect/certs`))
 
 /** Kiểm access token Keycloak: RS256, đúng khóa của realm dxlab, còn hạn. Trả claims; sai thì ném. */
@@ -19,8 +28,9 @@ export async function verifyToken(token) {
     if (err.code === 'ERR_JOSE_ALG_NOT_ALLOWED') throw new Error('thuật toán ký không được nhận')
     throw new Error(`chữ ký token sai (${err.code ?? err.message})`)
   }
-  // Keycloak ghi iss theo địa chỉ công khai, bridge tải JWKS theo địa chỉ nội bộ: chỉ so phần realm.
-  if (!String(payload.iss ?? '').endsWith('/realms/dxlab')) throw new Error('token không thuộc realm dxlab')
+  // Keycloak ghi iss theo địa chỉ công khai (khác địa chỉ nội bộ bridge tải JWKS): so với danh sách cho phép, không chỉ đuôi realm.
+  if (!allowedIssuers().includes(String(payload.iss ?? ''))) throw new Error('token không thuộc realm dxlab (iss lạ)')
+  if (!allowedClients().includes(String(payload.azp ?? ''))) throw new Error('token của client không được phép (azp lạ)')
   return payload
 }
 

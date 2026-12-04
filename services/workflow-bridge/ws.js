@@ -40,9 +40,14 @@ export function attachSocket(server, { verify: check = verifyToken } = {}) {
         pending = true
         let token
         try { token = JSON.parse(data.toString()).token } catch { return ws.close(4400, 'bad auth message') }
-        check(token).then(() => {
+        check(token).then((claims) => {
           if (ws.readyState !== ws.OPEN) return
           clearTimeout(timer)
+          // Cắt kết nối đúng lúc token hết hạn (mã 4401); trình duyệt nối lại bằng token mới.
+          if (claims?.exp) {
+            const expiry = setTimeout(() => ws.close(4401, 'token expired'), Math.min(Math.max(claims.exp * 1000 - Date.now(), 0), 2 ** 31 - 1))
+            ws.on('close', () => clearTimeout(expiry))
+          }
           clients.add(ws)
           ws.send('ready')
           beat ??= setInterval(() => { for (const c of clients) c.ping() }, PING_MS).unref()

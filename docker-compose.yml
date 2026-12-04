@@ -116,6 +116,10 @@ services:
     restart: unless-stopped
     environment:
       BRIDGE_SECRET: ${BRIDGE_SECRET}
+      # Kiểm token ở bridge: người phát hành (iss) và client (azp) được nhận.
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL}
+      JWT_EXTRA_ISSUERS: ${JWT_EXTRA_ISSUERS:-}
+      JWT_ALLOWED_CLIENTS: ${JWT_ALLOWED_CLIENTS:-dxlab-app,dxlab-cli}
       FLOWABLE_URL: http://flowable:8080/flowable-rest/service
       FLOWABLE_USER: ${FLOWABLE_USER}
       FLOWABLE_PASSWORD: ${FLOWABLE_PASSWORD}

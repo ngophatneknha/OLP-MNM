@@ -48,6 +48,9 @@ test('authenticate (nghịch): token tự viết, tự ký bằng khóa lạ, al
     await assert.rejects(authenticate(req), (err) => err.status === 401, name)
     assert.ok(!rolesOf(req).includes('director'), `${name}: không được có vai trò giám đốc`)
   }
+  for (const [name, extra] of Object.entries({ 'iss lạ': { iss: 'http://evil.example/realms/dxlab' }, 'azp lạ': { azp: 'client-la' }, 'thiếu azp': { azp: undefined } })) {
+    await assert.rejects(authenticate(reqOf(jwt({ ...forged, ...extra }))), (err) => err.status === 401, name)
+  }
   const basic = { headers: { authorization: 'Basic YTpi' } }
   await assert.rejects(authenticate(basic), (err) => err.status === 401)
 })
