@@ -80,7 +80,7 @@ Kết quả rà soát 1.2.1: cài sạch từ bản phát hành 1.2.0 giải né
 | OPS-07 | Cho tiến trình chính của web và kho S3 thoát đột ngột: Docker tự chạy lại và dịch vụ khỏe trở lại (chạy bằng `RECOVERY_TEST=1`; `docker kill` là dừng thủ công nên không dùng) |
 | D-04b | Trưởng phòng và giám đốc đọc đủ nhật ký của hồ sơ họ được xem, người không liên quan không thấy; hồ sơ đã xong qua đúng quy trình có nhật ký đủ |
 | DEMO | Sau `seed.js`, điểm H-P-D-I tính riêng trên các quy trình mẫu hợp lý, `tam_ung` có phiên bản 2 (`tests/demo.check.js`) |
-| OPS-RESTORE | Sao lưu, xóa bảng và thêm hồ sơ mới, khôi phục: hồ sơ trở về đúng lúc sao lưu, tệp đính kèm giống từng byte (chạy bằng `RESTORE_TEST=1`) |
+| OPS-RESTORE | Sao lưu, xóa bảng và thêm hồ sơ mới, khôi phục: hồ sơ trở về đúng lúc sao lưu, tệp đính kèm giống từng byte (chạy bằng `RESTORE_TEST=1`). Thêm `HSM_OPTIONAL=1`: bản sao lưu có token HSM, xóa token rồi khôi phục vẫn ký được bằng đúng khóa cũ |
 | OPS-BACKUP | Dịch vụ `backup` (profile `backup`) chạy được: ra ba cơ sở dữ liệu kèm mã băm hợp lệ, đọc lại được |
 | OPS-GITOPS | `scripts/gitops.sh check` xác nhận compose, metadata Hasura, tuyến cổng API trong kho hợp lệ |
 
@@ -168,6 +168,10 @@ Tệp `tests/pki.test.js`. Mỗi hành động duyệt/từ chối của ngườ
 | PKI-05 | Người ngoài tổ chức không đọc được chữ ký | GraphQL, `/signatures/verify` |
 | PKI-06 | Không token bị chặn tại biên; mã hồ sơ sai bị từ chối | cổng API |
 | PKI-07 | Hành động của AI không bị ký thay người | SQL |
+| HSM-01 | Bật HSM rồi duyệt: CA mới và chứng thư người ký mới có khóa trong SoftHSM2; CSDL chỉ giữ nhãn; khóa mang cờ `sensitive`, không `extractable` (đọc từ token) | `HSM_OPTIONAL=1`, profile `hsm` |
+| HSM-02 | Chữ ký do HSM ký kiểm hợp lệ theo chuỗi chứng thư; chữ ký cũ (khóa phần mềm, CA cũ) vẫn hợp lệ; `/pki/ca` trả CA hiện tại | `GET /signatures/verify` |
+| HSM-03 | (nghịch) Trạm HSM: thiếu, sai token bị 401; không có lệnh xuất khóa; container web không tới được trạm; không công bố cổng | `docker compose exec` |
+| HSM-04 | Mốc neo chuỗi băm ký bằng khóa neo trong HSM; `/audit/verify` vẫn khớp, mốc cũ (khóa phần mềm, trước lúc thay) vẫn hợp lệ | `POST /audit/anchor` |
 
 Giới hạn nói thẳng: mã ứng dụng (`app.key`) vẫn duy nhất toàn hệ thống, nên tổ chức khác dùng trùng mã sẽ bị báo trùng (lộ việc mã đó đã tồn tại); tên đăng nhập duy nhất toàn realm; chỉ mục tìm kiếm Meilisearch dùng chung nhưng mọi kết quả đều được kiểm quyền qua Hasura trước khi trả về; tài khoản mẫu của tổ chức B không bắt OTP trên API (cùng cách `dxlab-cli` của các tài khoản khác).
 
@@ -201,7 +205,7 @@ Giới hạn nói thẳng: mã ứng dụng (`app.key`) vẫn duy nhất toàn h
 
 | Mã | Thiếu | Ghi chú |
 |---|---|---|
-| Z-07 | HSM giữ khóa, thu hồi chứng thư (CRL/OCSP), ký ở trình duyệt | Chữ ký số PKI phần mềm đã có (PKI-01 đến PKI-07); khóa nằm trong CSDL (mã hóa), ký phía máy chủ |
+| Z-07 | **HSM giữ khóa ký số** (profile `hsm`): SoftHSM2 qua PKCS#11, khóa CA, người ký và khóa neo sinh trong token, không xuất được; CSDL chỉ giữ nhãn; khóa phần mềm có sẵn tự chuyển sang HSM ở lần ký sau, chữ ký cũ vẫn hợp lệ | PKI-01 đến PKI-07, HSM-01 đến HSM-04 (`tests/pki.test.js`), `hsm.test.js`, OPS-RESTORE (sao lưu và trả token HSM). Chưa có HSM phần cứng có chứng nhận, thu hồi chứng thư (CRL/OCSP), ký ở trình duyệt; ký phía máy chủ |
 
 ## Zero-Trust: các ca đã làm (nguyên lý iv của đề)
 
@@ -261,7 +265,7 @@ Kiểm thử đơn vị của workflow-bridge (`services/workflow-bridge/*.test.
 | Vận hành: sao lưu theo lịch, GitOps | Đạt: dịch vụ `backup`; bộ điều khiển `scripts/gitops.sh` tự hoàn tác, sửa lệch, rollout nhiều máy (cho Docker Compose, không phải ArgoCD/Flux) | OPS-BACKUP, OPS-GITOPS, GITOPS-01 đến GITOPS-04 |
 | Nhiều tổ chức: quản trị người dùng, BI riêng, đường nâng cấp | Đạt; còn `app.key` duy nhất toàn hệ thống | ORG-12 đến ORG-16, UPG-01 |
 | Nguyên lý (iii): phả hệ dữ liệu | Đạt: lấy tự động từ danh mục PostgreSQL, thêm luồng xuống kho lạnh và số liệu | LIN-01 |
-| Chứng thư số (PKI) cho chữ ký phê duyệt | Đạt ở mức PKI phần mềm: mỗi duyệt/từ chối được ký bằng chứng thư X.509 do CA của tổ chức cấp. **Chưa** có HSM, CRL/OCSP; không phải chữ ký số có giá trị pháp lý theo luật | PKI-01 đến PKI-07; nói thẳng khi trình bày |
+| Chứng thư số (PKI) cho chữ ký phê duyệt | Đạt: mỗi duyệt/từ chối được ký bằng chứng thư X.509 do CA của tổ chức cấp; bật profile `hsm` thì khóa nằm trong SoftHSM2 (PKCS#11). **Chưa** có HSM phần cứng, CRL/OCSP; không phải chữ ký số có giá trị pháp lý theo luật | PKI-01 đến PKI-07, HSM-01 đến HSM-04; nói thẳng khi trình bày |
 
 Điều khoản của Thể lệ và Đề thi ngoài bảng điểm (hạn nộp, kho công khai, giấy phép OSI, không bí mật trong lịch sử, bản phát hành...) do nhóm `LUAT` kiểm. Hạn nộp trong Đề ghi năm 2025 trong khi cuộc thi là 2026: cần hỏi Ban tổ chức xác nhận.
 

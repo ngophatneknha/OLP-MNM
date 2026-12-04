@@ -154,7 +154,7 @@ Mọi yêu cầu đi qua APISIX (cổng 9080), nơi kiểm JWT, giới hạn t�
 Những điều dưới đây chưa làm hoặc làm chưa hết. Chúng được khai ra để người triển khai biết đường tự bảo vệ, không phải để tô hồng. Chi tiết từng mục nằm ở [VAN_HANH.md](VAN_HANH.md); báo cáo kiểm thử đánh dấu chúng là `todo` hoặc ghi ở cột giới hạn. Mô tả ngắn cách báo lỗ hổng: [SECURITY.md](../SECURITY.md).
 
 **Chữ ký số và khóa**
-- Chưa có HSM thật. Khóa ký số lưu trong CSDL, mã hóa bằng `PKI_MASTER_KEY`; ai giữ cả CSDL lẫn khóa này (hoặc kiểm soát máy chủ) ký thay được. Hướng đi: SoftHSM2 qua PKCS#11 để khóa riêng không rời thiết bị. Chưa có CRL/OCSP, CA tự cấp nên không có giá trị pháp lý theo luật chữ ký số.
+- Mặc định khóa ký số lưu trong CSDL, mã hóa bằng `PKI_MASTER_KEY`; ai giữ cả CSDL lẫn khóa này ký thay được. Bật profile `hsm` thì khóa sinh và nằm trong SoftHSM2 (PKCS#11, không xuất được), CSDL chỉ giữ nhãn ([VAN_HANH.md](VAN_HANH.md#khóa-ký-số-trong-hsm-profile-hsm)). SoftHSM2 là HSM bằng phần mềm: không chống can thiệp vật lý, không có chứng nhận FIPS 140; ai có volume token và `HSM_PIN` vẫn dùng được khóa. Dù có HSM, ký vẫn diễn ra phía máy chủ nên ai kiểm soát bridge vẫn nhờ HSM ký được (chỉ không lấy được khóa ra). Chưa có CRL/OCSP, CA tự cấp nên không có giá trị pháp lý theo luật chữ ký số.
 - Đổi `PKI_MASTER_KEY` không mã hóa lại khóa cũ (bảng `pki_key` cấm UPDATE): phải giữ khóa cũ trong `PKI_MASTER_KEY_PREVIOUS`.
 
 **Chống sửa lén dữ liệu**

@@ -349,4 +349,25 @@ Mỗi hành động duyệt hoặc từ chối của người được ký bằn
 - Khóa riêng được mã hóa AES-256-GCM (khóa dẫn xuất bằng scrypt từ `PKI_MASTER_KEY`) và không mở qua Hasura. `PKI_MASTER_KEY` **bắt buộc** và phải khác `HASURA_ADMIN_SECRET`; trống hay trùng thì bridge không khởi động. **Đặt khóa riêng trước khi triển khai thật.** Muốn đổi sau khi đã ký: đặt khóa mới ở `PKI_MASTER_KEY` và đưa khóa cũ vào `PKI_MASTER_KEY_PREVIOUS` (cách nhau bằng dấu phẩy); bridge đọc được khóa đã lưu bằng khóa cũ. Bảng `pki_key` cấm UPDATE nên dòng cũ **không được mã hóa lại** và vẫn cần khóa cũ: chỉ khóa mới sinh dùng khóa mới, nên không được bỏ `PKI_MASTER_KEY_PREVIOUS` khi còn dòng cũ.
 - Chứng thư người ký còn dưới 30 ngày thì tự cấp lại (giữ bản cũ để kiểm chữ ký đã ký). `GET /pki/ca` chỉ đọc chứng thư CA, tổ chức chưa có CA thì trả 404 (không tự tạo CA khi chỉ đọc). Khóa ký mốc neo là một CA riêng (`anchor`) của nền tảng.
 - Nâng cấp CSDL đang chạy: `docker compose exec -T postgres psql -U dxlab -d dxlab < infra/postgres/init/06-pki.sql`, rồi nạp lại metadata Hasura (`docker compose up -d --force-recreate hasura-init`) và khởi động lại bridge, cổng API.
-- Giới hạn (shortcut): ký phía máy chủ nên ai kiểm soát máy chủ có thể ký thay; không có HSM (khóa nằm trong CSDL, mã hóa bằng `PKI_MASTER_KEY`; hướng đi là SoftHSM2 qua PKCS#11), không có CRL/OCSP; CA tự cấp nên không có giá trị pháp lý theo luật chữ ký số. Xem [Giới hạn đã biết](KY_THUAT.md#giới-hạn-đã-biết).
+- Giới hạn (shortcut): ký phía máy chủ nên ai kiểm soát máy chủ có thể ký thay (kể cả khi bật HSM: HSM giữ khóa không bị lấy ra, nhưng vẫn ký cho bridge); không có CRL/OCSP; CA tự cấp nên không có giá trị pháp lý theo luật chữ ký số. Xem [Giới hạn đã biết](KY_THUAT.md#giới-hạn-đã-biết).
+
+### Khóa ký số trong HSM (profile `hsm`)
+
+Mặc định khóa riêng nằm trong CSDL (mã hóa). Bật HSM thì khóa riêng của CA, của người ký và khóa neo được **sinh ngay trong HSM** và không bao giờ ra khỏi đó: CSDL chỉ giữ nhãn (`key_enc = 'hsm:<nhãn>'`), bridge gửi dữ liệu cần ký và nhận lại chữ ký. Ai lấy được cả CSDL lẫn `PKI_MASTER_KEY` cũng không còn khóa để ký giả.
+
+Trạm `hsm` (`infra/hsm`) là SoftHSM2 nói chuẩn PKCS#11 (chuẩn chung của mọi HSM), bọc bởi một dịch vụ HTTP nhỏ chỉ có ba lệnh: sinh khóa, ký, đọc khóa công khai và cờ bảo vệ. Không có lệnh xuất hay xóa khóa. Khóa ECDSA P-256 mang cờ `CKA_SENSITIVE`, `CKA_EXTRACTABLE = false`. Trạm nằm trên mạng nội bộ `hsmnet` (chỉ workflow-bridge vào được), không công bố cổng, đòi `HSM_TOKEN`.
+
+```bash
+# .env: đặt bốn giá trị (mỗi giá trị ít nhất 8 ký tự, khác change-me)
+HSM_URL=http://hsm:8100
+HSM_TOKEN=...   # bridge dùng để gọi trạm
+HSM_PIN=...     # PIN người dùng của token: mở khóa trong token
+HSM_SO_PIN=...  # PIN quản trị token (chỉ dùng lúc tạo token)
+docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile hsm up -d --build
+```
+
+- **Chuyển từ khóa phần mềm sang HSM** tự động, không phải làm tay: ở lần ký kế tiếp, mỗi CA, người ký và khóa neo còn khóa phần mềm được thay bằng khóa mới sinh trong HSM (dòng mới `ca:<tổ chức>#1`, `user:...#1`, `anchor#1`; bảng `pki_key` chỉ thêm nên dòng cũ giữ nguyên). Chữ ký cũ vẫn kiểm đúng với CA cũ. Mốc neo mới phải ký bằng khóa neo mới: mốc ghi giờ sau lúc thay khóa mà ký bằng khóa cũ bị `/audit/verify` từ chối, nên ai còn giữ khóa phần mềm cũ không ký giả được mốc mới.
+- **Sao lưu:** khi `HSM_URL` được đặt, `scripts/backup.sh` lưu thêm `hsmtokens.tar.gz` (token SoftHSM2, khóa trong đó được mã hóa bằng `HSM_PIN`) và `scripts/restore.sh` trả lại token cùng lúc với CSDL. **Giữ `HSM_PIN` ở nơi khác bản sao lưu.** Mất token mà không có bản sao lưu thì không ký tiếp bằng các khóa cũ được (chữ ký đã có vẫn kiểm được vì chứng thư nằm trong CSDL).
+- **Tắt HSM** (xóa `HSM_URL`) sau khi đã chuyển: bridge lại sinh khóa phần mềm mới cho người chưa có; khóa trong HSM không dùng được nữa. Chỉ làm khi bỏ hẳn HSM.
+- **Đổi sang HSM thật** (thiết bị USB, HSM mạng, CloudHSM): cài thư viện PKCS#11 của hãng vào ảnh `infra/hsm` và đặt `HSM_MODULE` tới tệp `.so` đó; mã không đổi.
+- Giới hạn (shortcut): SoftHSM2 là HSM bằng phần mềm. Khóa nằm trong tệp trên volume `hsmtokens` (mã hóa bằng PIN), không chống can thiệp vật lý, không có chứng nhận FIPS 140-2/3 hay Common Criteria; ai có cả volume lẫn `HSM_PIN` vẫn dùng được khóa. Nó tách khóa khỏi CSDL và khỏi bridge, chứ chưa bằng HSM phần cứng. Trạm phục vụ tuần tự (một phiên PKCS#11), đủ cho nhịp duyệt của người; ký hàng loạt thì cần nhiều phiên. Ca HSM-01 đến HSM-04 (`tests/pki.test.js`), kiểm thử đơn vị `services/workflow-bridge/hsm.test.js`.

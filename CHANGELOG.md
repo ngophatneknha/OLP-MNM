@@ -9,6 +9,16 @@ SPDX-License-Identifier: Apache-2.0
 
 ## [Unreleased]
 
+### Added
+- Z-07 khóa ký số trong HSM: profile `hsm` chạy trạm `infra/hsm` (SoftHSM2 2.6.1 qua PKCS#11, python-pkcs11 0.10.1): khóa ECDSA P-256 của CA từng tổ chức, của người ký và khóa neo chuỗi băm được sinh trong token với `CKA_SENSITIVE`, `CKA_EXTRACTABLE = false`; bridge (`hsm.js`) chỉ gửi dữ liệu cần ký và nhận chữ ký, CSDL chỉ giữ nhãn `hsm:<nhãn>`. Trạm chỉ có lệnh sinh khóa, ký, đọc khóa công khai; đòi `HSM_TOKEN`, nằm trên mạng nội bộ `hsmnet`, không công bố cổng. Bật bằng `HSM_URL`, `HSM_TOKEN`, `HSM_PIN`, `HSM_SO_PIN`. Khóa phần mềm có sẵn tự chuyển sang HSM ở lần ký sau (dòng mới `...#1`, dòng cũ giữ nguyên); chữ ký cũ vẫn kiểm đúng với CA cũ (CA cũ và mới cùng tên nên chọn CA bằng cách kiểm chữ ký của chứng thư, không chỉ so tên); mốc neo ghi sau lúc thay khóa mà ký bằng khóa neo cũ bị từ chối. `backup.sh`, `restore.sh` lưu và trả token HSM. Ca HSM-01 đến HSM-04, OPS-RESTORE với `HSM_OPTIONAL=1`, kiểm thử đơn vị `hsm.test.js`; CI chạy thêm bước HSM.
+
+### Changed
+- `pki_key.key_enc` nhận thêm nhãn khóa HSM (`hsm:<nhãn>`), vẫn không bao giờ nhận khóa trần (`06-pki.sql` chạy lại được).
+- Mạng `hsmnet` khai báo ở `docker-compose.yml` để `docker compose up -d` chỉ với tệp lõi (`restore.sh`, `gitops.sh`) không tạo lại bridge thiếu đường tới HSM.
+
+### Fixed
+- `docs/VAN_HANH.md` ghi đúng thuật toán ký là ECDSA P-256 (trước ghi nhầm RSA-2048).
+
 ## [2.6.0] - 2026-12-04
 
 ### Added
