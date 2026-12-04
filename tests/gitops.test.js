@@ -227,4 +227,18 @@ describe('GITOPS-SIGN: kiểm chữ ký commit trước khi triển khai (M8)', 
     assert.match(r.stderr, /Không đọc được tệp GITOPS_ALLOWED_SIGNERS/)
     assert.equal(builds(), before)
   })
+
+  test('SIGN-06 (nghịch) GITOPS_ALLOWED_SIGNERS đặt trong .env của kho cũng có hiệu lực', () => {
+    const may = join(t, 'may')
+    writeFileSync(join(may, '.env'), `GITOPS_ALLOWED_SIGNERS="${signers}"\n`)
+    commit('env-chua-ky', null)
+    const before = builds()
+    const r = run(may)
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /chưa ký hoặc ký bằng khóa ngoài danh sách/)
+    assert.doesNotMatch(r.stderr, /CẢNH BÁO/)
+    assert.equal(builds(), before)
+    commit('env-da-ky', 1)
+    assert.equal(run(may).status, 0)
+  })
 })

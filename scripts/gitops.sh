@@ -17,7 +17,7 @@
 #   GITOPS_HEALTH   lệnh kiểm sức khỏe sau triển khai (mặc định: node tests/wait-ready.js 300)
 #   GITOPS_HOSTS    danh sách máy cho rollout, cách nhau bởi khoảng trắng: "local" hoặc "người@máy:/đường/dẫn/kho"
 #   GITOPS_SSH      lệnh ssh dùng cho rollout (mặc định: ssh -o BatchMode=yes)
-#   GITOPS_ALLOWED_SIGNERS  tệp allowed_signers của SSH (đường dẫn tuyệt đối, hoặc tương đối với thư mục kho). Có biến này thì mỗi bản
+#   GITOPS_ALLOWED_SIGNERS  (cũng đọc từ .env của kho nếu không đặt biến môi trường) tệp allowed_signers của SSH (đường dẫn tuyệt đối, hoặc tương đối với thư mục kho). Có biến này thì mỗi bản
 #                   mới phải có chữ ký SSH hợp lệ của một khóa trong tệp (git verify-commit) mới được triển khai; không thì bị từ chối và
 #                   ghi nhật ký, hệ thống giữ bản cũ. Trống: chạy KHÔNG kiểm chữ ký và in cảnh báo mỗi vòng. Chỉ kiểm commit đầu nhánh
 #                   (commit cha không được kiểm riêng).
@@ -38,6 +38,11 @@ case "$0" in "${TMPDIR:-/tmp}"/*) rm -f "$0" ;; esac  # sh đã mở tệp, xóa
 cd "$GITOPS_ROOT"
 unset GITOPS_ROOT  # lệnh con (watch, rollout) tự sao chép lại từ đầu
 GIT_DIR="$(git rev-parse --git-dir)"
+# Biến môi trường thắng; không có thì lấy dòng GITOPS_ALLOWED_SIGNERS= trong .env của kho (cùng nơi đặt mọi cấu hình khác).
+if [ -z "${GITOPS_ALLOWED_SIGNERS:-}" ] && [ -f .env ]; then
+  GITOPS_ALLOWED_SIGNERS="$(sed -n 's/^GITOPS_ALLOWED_SIGNERS=//p' .env | tail -n 1 | tr -d '\r"'"'")"
+  export GITOPS_ALLOWED_SIGNERS
+fi
 STATE="$GIT_DIR/gitops-applied"
 BAD="$GIT_DIR/gitops-bad"
 STATUS="$GIT_DIR/gitops-status"
