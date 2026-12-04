@@ -142,7 +142,10 @@ describe('IOT NGSI-LD ghi và thuê bao (D-06)', () => {
   const patch = (user, value, eid = id) => call(user, `/ngsi-ld/v1/entities/${encodeURIComponent(eid)}/attrs`, { method: 'PATCH', headers: ld, body: JSON.stringify({ value: { type: 'Property', value } }) })
   before(() => {
     const bridge = run('docker', ['compose', 'ps', '-q', 'workflow-bridge']).trim()
-    const net = run('docker', ['inspect', bridge, '--format', '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}']).trim()
+    // bridge nối nhiều mạng (default và hsmnet nội bộ cho HSM): máy nhận thông báo chỉ vào mạng default của compose.
+    const nets = run('docker', ['inspect', bridge, '--format', '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}\n{{end}}']).split('\n').filter(Boolean)
+    const net = nets.find((n) => run('docker', ['network', 'inspect', n, '--format', '{{index .Labels "com.docker.compose.network"}}']).trim() === 'default')
+    assert.ok(net, `không thấy mạng default của bridge trong ${nets.join(', ')}`)
     run('docker', ['run', '-d', '--rm', '--name', SINK, '--network', net, '--network-alias', 'ngsi-sink', 'node:22.19.0-alpine', 'node', '-e', SINK_JS])
   })
   after(() => { try { run('docker', ['rm', '-f', SINK]) } catch { /* đã dừng */ } })
