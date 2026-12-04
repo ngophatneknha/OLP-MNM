@@ -133,6 +133,9 @@ services:
       # Khóa mã hóa khóa riêng của CA/người ký (chữ ký số): bắt buộc, khác HASURA_ADMIN_SECRET; PKI_MASTER_KEY_PREVIOUS chỉ để đọc khóa đã lưu bằng khóa cũ.
       PKI_MASTER_KEY: ${PKI_MASTER_KEY:-}
       PKI_MASTER_KEY_PREVIOUS: ${PKI_MASTER_KEY_PREVIOUS:-}
+      # Khóa ký số trong HSM (profile hsm ở docker-compose.optional.yml): HSM_URL=http://hsm:8100 và HSM_TOKEN; trống là khóa phần mềm.
+      HSM_URL: ${HSM_URL:-}
+      HSM_TOKEN: ${HSM_TOKEN:-}
       # Mốc neo chuỗi băm audit_log (ký số, cất ngoài CSDL). ANCHOR_S3_URL trống thì dùng kho S3 của hệ thống; triển khai thật đặt kho riêng ở máy khác.
       ANCHOR_INTERVAL_S: ${ANCHOR_INTERVAL_S:-60}
       ANCHOR_S3_BUCKET: ${ANCHOR_S3_BUCKET:-dxlab-anchor}
@@ -178,6 +181,11 @@ services:
       AI_MODEL: ${AI_MODEL:-}
     volumes:
       - ./library:/library:ro
+    # hsmnet: mạng riêng tới trạm HSM (profile hsm). Khai báo ở tệp lõi để `docker compose up -d` chỉ với tệp này (restore.sh, gitops.sh)
+    # không tạo lại bridge mà thiếu mạng, làm mất đường tới HSM. Chưa bật HSM thì mạng trống, không tốn gì.
+    networks:
+      - default
+      - hsmnet
     healthcheck:
       test: ["CMD-SHELL", "wget -S --spider http://127.0.0.1:3000/ 2>&1 | grep -q HTTP/"]
       interval: 15s
@@ -261,6 +269,10 @@ services:
       start_period: 10s
     depends_on:
       - apisix
+
+networks:
+  hsmnet:
+    internal: true # chỉ workflow-bridge và hsm (docker-compose.optional.yml); không có đường ra Internet
 
 volumes:
   pgdata:
