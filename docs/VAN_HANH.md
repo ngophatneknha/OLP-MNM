@@ -343,7 +343,7 @@ Giới hạn nói thẳng: mã ứng dụng (`app.key`) vẫn duy nhất toàn h
 
 ## Chữ ký số (PKI)
 
-Mỗi hành động duyệt hoặc từ chối của người được ký bằng chứng thư X.509 (RSA-2048, SHA-256). Mỗi tổ chức có một CA riêng (tự cấp, hiệu lực 10 năm); chứng thư người ký hiệu lực 1 năm và tự cấp khi người đó duyệt lần đầu. Chữ ký nằm ở bảng `event_signature` (chỉ thêm), gồm nội dung được ký (hành động, bước, người, giờ, mã băm dữ liệu hồ sơ), chữ ký và chứng thư.
+Mỗi hành động duyệt hoặc từ chối của người được ký bằng chứng thư X.509 (ECDSA P-256, SHA-256). Mỗi tổ chức có một CA riêng (tự cấp, hiệu lực 10 năm); chứng thư người ký hiệu lực 1 năm và tự cấp khi người đó duyệt lần đầu. Chữ ký nằm ở bảng `event_signature` (chỉ thêm), gồm nội dung được ký (hành động, bước, người, giờ, mã băm dữ liệu hồ sơ), chữ ký và chứng thư.
 
 - Kiểm chứng: trang chi tiết hồ sơ có mục "Chữ ký số"; hoặc `GET /signatures/verify?submission=<id>`; tải chứng thư CA: `GET /pki/ca`.
 - Khóa riêng được mã hóa AES-256-GCM (khóa dẫn xuất bằng scrypt từ `PKI_MASTER_KEY`) và không mở qua Hasura. `PKI_MASTER_KEY` **bắt buộc** và phải khác `HASURA_ADMIN_SECRET`; trống hay trùng thì bridge không khởi động. **Đặt khóa riêng trước khi triển khai thật.** Muốn đổi sau khi đã ký: đặt khóa mới ở `PKI_MASTER_KEY` và đưa khóa cũ vào `PKI_MASTER_KEY_PREVIOUS` (cách nhau bằng dấu phẩy); bridge đọc được khóa đã lưu bằng khóa cũ. Bảng `pki_key` cấm UPDATE nên dòng cũ **không được mã hóa lại** và vẫn cần khóa cũ: chỉ khóa mới sinh dùng khóa mới, nên không được bỏ `PKI_MASTER_KEY_PREVIOUS` khi còn dòng cũ.
