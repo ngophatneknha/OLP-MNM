@@ -27,7 +27,7 @@ Các thành phần chạy dưới dạng **container độc lập, không sửa 
 | Meilisearch Community Edition (tìm kiếm toàn văn và ngữ nghĩa, tùy chọn; image `getmeili/meilisearch`) | 1.57.0 | MIT | `LICENSE`, `LICENSE-MIT`, `LICENSE-EE` và `Dockerfile` trong github.com/meilisearch/meilisearch, thẻ v1.57.0 | ☑ |
 | Qdrant (kho véc-tơ cho tìm ngữ nghĩa, tùy chọn, profile `vector`; image `qdrant/qdrant`) | 1.20.2 | Apache-2.0 | `LICENSE` trong github.com/qdrant/qdrant | ☑ |
 | Text Embeddings Inference (dịch vụ nhúng chạy CPU, tùy chọn, profile `vector`; image `ghcr.io/huggingface/text-embeddings-inference`) | cpu-1.9.4 (bản cpu) | Apache-2.0 | `LICENSE` trong github.com/huggingface/text-embeddings-inference | ☑ |
-| Alpine Linux (tải mô hình nhúng một lần bằng `wget` của BusyBox, tùy chọn, profile `vector`; image `alpine`) | 3.21.10 | MIT (image), GPL-2.0 (BusyBox) | `LICENSE` trong gitlab.alpinelinux.org/alpine/docker-alpine; `LICENSE` trong busybox.net | ☑ |
+| Alpine Linux (tải mô hình nhúng một lần bằng `wget` của BusyBox, tùy chọn, profile `vector`; image `alpine`) | 3.24.4 | MIT (image), GPL-2.0 (BusyBox) | `LICENSE` trong gitlab.alpinelinux.org/alpine/docker-alpine; `LICENSE` trong busybox.net | ☑ |
 | Ollama (mô hình AI chạy tại chỗ, tùy chọn) | 0.5.7 | MIT | `LICENSE` trong github.com/ollama/ollama | ☑ |
 | Prometheus (giám sát, tùy chọn) | 2.55.1 | Apache-2.0 | `LICENSE` trong github.com/prometheus/prometheus | ☑ |
 | poppler-utils (`pdftotext`, `pdftoppm`; trạm đọc chữ, tùy chọn) | gói Debian của image `python:3.12.13-slim` | GPL-2.0-or-later | `COPYING` trong gitlab.freedesktop.org/poppler/poppler | ☑ |
@@ -48,7 +48,7 @@ Các thành phần chạy dưới dạng **container độc lập, không sửa 
 | Natural Earth 1:10m (dữ liệu ranh giới cho nền bản đồ `web/public/basemap-vn.json`, đã rút gọn) | 5.1.2 | Public domain | `LICENSE.md` trong github.com/nvkelso/natural-earth-vector, thẻ v5.1.2 | ☑ |
 | Python (image `python:3.12.13-slim`, nền của ảnh DuckDB, trạm đọc chữ và trạm HSM) | 3.12.13 | PSF-2.0 | `LICENSE` trong github.com/python/cpython | ☑ |
 | Node.js (image `node`) | 22.19.0 | MIT | `LICENSE` trong github.com/nodejs/node | ☑ |
-| nginx (image phục vụ tệp tĩnh) | 1.28.0 | BSD-2-Clause | `LICENSE` trong github.com/nginx/nginx | ☑ |
+| nginx (image phục vụ tệp tĩnh) | 1.30.8 | BSD-2-Clause | `LICENSE` trong github.com/nginx/nginx | ☑ |
 | curl (image `curlimages/curl`, nạp cấu hình Hasura) | 8.10.1 | giấy phép curl (kiểu MIT) | `COPYING` trong github.com/curl/curl | ☑ |
 | Trivy action (quét CVE image trong CI, chỉ báo cáo, không vào sản phẩm; `aquasecurity/trivy-action`) | v0.36.0 | Apache-2.0 | `LICENSE` trong github.com/aquasecurity/trivy-action, thẻ v0.36.0 | ☑ |
 
