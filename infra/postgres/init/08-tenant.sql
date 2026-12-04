@@ -26,6 +26,8 @@ BEGIN
     END IF;
   END LOOP;
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'bi') THEN
+    -- Cùng khóa với toViewSql (compile.js): bridge xuất bản ứng dụng song song thì chờ nhau, không lỗi "tuple concurrently updated".
+    PERFORM pg_advisory_xact_lock(hashtext('dxlab-bi-grant'));
     FOR a IN SELECT key, org_id FROM app WHERE to_regclass('bi.app_' || key) IS NOT NULL LOOP
       EXECUTE format('GRANT USAGE ON SCHEMA bi TO %I', 'bi_' || a.org_id);
       EXECUTE format('GRANT SELECT ON bi.%I TO %I', 'app_' || a.key, 'bi_' || a.org_id);

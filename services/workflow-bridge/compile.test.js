@@ -53,6 +53,8 @@ test('view phẳng ép kiểu số', () => {
   assert.throws(() => toViewSql('x; drop', spec))
   assert.throws(() => toViewSql('tam_ung', spec, "x'; drop"))
   assert.match(toViewSql('tam_ung', spec, 'orgb'), /GRANT SELECT ON bi\.app_tam_ung TO "bi_orgb"/)
+  // khóa chung với 08-tenant.sql phải đứng trước mọi lệnh sửa lược đồ bi và quyền của nó
+  assert.match(sql, /^SELECT pg_advisory_xact_lock\(hashtext\('dxlab-bi-grant'\)\);\nCREATE SCHEMA IF NOT EXISTS bi;/)
 })
 
 test('mọi quy trình trong kho mẫu library/ đều hợp lệ và biên dịch được', () => {
