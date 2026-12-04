@@ -171,7 +171,7 @@ Những điều dưới đây chưa làm hoặc làm chưa hết. Chúng đượ
 - `/ws` sau một proxy ngoài (ví dụ nginx của người dùng) dùng chung hạn mức 120 yêu cầu mỗi phút, vì `remote_addr` là IP của proxy; APISIX không tin `X-Forwarded-For` từ bên ngoài.
 - Quyền NATS `CONSUMER.CREATE.DX.>` của tài khoản `reader` chưa thu hẹp theo tiền tố tên consumer; tài khoản theo từng tổ chức phải thêm tay vào `infra/nats/nats.conf`.
 - Docker-socket-proxy vẫn đọc được nhật ký mọi container trên máy.
-- MQTT chưa có TLS, thiết bị chỉ gửi lên; chưa có OPC UA.
+- MQTT chưa có TLS, thiết bị chỉ gửi lên. Cổng OPC UA chỉ đọc, phải khai từng nút, hàng đợi khi bridge sập chỉ nằm trong bộ nhớ.
 
 **Kho lạnh và bảng Iceberg**
 - Số thập phân đến sau khi cột đã là `long` làm cả tệp đó bị bỏ qua. Tệp hỏng hoặc trái kiểu không tự thử lại; sửa nguồn rồi chạy `sync` lại.

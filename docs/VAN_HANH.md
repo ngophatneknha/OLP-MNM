@@ -82,6 +82,34 @@ mosquitto_pub -h localhost -p 1883 -u bom_1 -P '<token thiết bị>' -q 1 -t te
 
 **Tên người dùng bắt buộc là mã cảm biến** (ở ví dụ là `bom_1`), mật khẩu là token thiết bị cấp khi đăng ký cảm biến (`POST /sensors`). Cổng kiểm cặp này ngay lúc CONNECT (bridge có tuyến nội bộ `POST /telemetry/<mã>/auth`), sai thì từ chối; thiết bị chỉ được gửi vào đúng `telemetry/<mã của mình>`, vào chủ đề của cảm biến khác thì bị ngắt. Thiết bị cũ dùng tên người dùng tùy ý phải cấu hình lại. Keepalive 0 (không giới hạn) bị từ chối, keepalive tối đa `MQTT_KEEPALIVE_MAX` giây (mặc định 300), mỗi IP tối đa `MQTT_MAX_PER_IP` kết nối (mặc định 20; đặt sau proxy TCP thì mọi thiết bị chung IP của proxy, hãy nâng giá trị này). Chủ đề `telemetry/<mã cảm biến>`; nội dung giống thân `POST /telemetry/<mã>` (một số đo hoặc một mảng). QoS 1 chỉ được xác nhận sau khi số đo đã ghi. Token sai, nội dung sai hay chủ đề lạ thì cổng ngắt kết nối. Cổng chỉ mở trên 127.0.0.1; cho thiết bị trong mạng nội bộ gửi vào thì đặt `MQTT_BIND=0.0.0.0` trong `.env`. Chưa có TLS: khi đưa ra Internet, đặt sau một proxy TCP có TLS (Caddy layer4, stunnel) hoặc VPN. Thiết bị chỉ gửi lên, không đăng ký nhận tin.
 
+## Thiết bị nói OPC UA (PLC, SCADA)
+
+Ở nhà máy, PLC và SCADA thường không gửi HTTP hay MQTT mà mở một **máy chủ OPC UA** cho người khác hỏi. Cổng `opcua` (profile `opcua`, mã ở `services/opcua-gateway`) là **máy khách** OPC UA: nó nối tới PLC, đăng ký theo dõi các nút đã khai (subscription, PLC chỉ báo khi giá trị đổi) và chuyển mỗi số đo thành `POST /telemetry/<mã cảm biến>` kèm token thiết bị. Từ đó số đo đi chung đường với HTTP và MQTT: kiểm token, ghi `sensor_reading`, vượt ngưỡng thì mở hồ sơ sửa chữa.
+
+1. Đăng ký cảm biến như thường (`POST /sensors`, giám đốc), giữ token thiết bị trả về một lần.
+2. Khai trong `.env` (mỗi nút một dòng của mảng JSON):
+
+```bash
+OPCUA_ENDPOINT=opc.tcp://192.168.10.5:4840/UA/plc1
+OPCUA_MAP=[{"node":"ns=2;s=Lo_hoi_1.Nhiet_do","sensor":"lo_hoi_1","token":"<token thiết bị>"}]
+OPCUA_USER=...        # nếu PLC đòi tên và mật khẩu; trống là ẩn danh
+OPCUA_PASSWORD=...
+docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile opcua up -d --build
+```
+
+3. **Tin nhau bằng chứng thư (hai chiều):** OPC UA dùng chứng thư X.509 ở cả hai đầu. Cổng tự sinh chứng thư ở lần chạy đầu (volume `opcuapki`, `urn:dxlab:opcua-gateway`); người vận hành đưa chứng thư đó vào danh sách tin cậy của PLC (`docker compose ... cp opcua:/pki/own/certs/client_certificate.pem .`). Ngược lại, đưa chứng thư của PLC cho cổng: `docker compose ... cp plc.der opcua:/pki/trusted/certs/` rồi khởi động lại `opcua`. Cổng **không tự tin** chứng thư lạ (lỗi `BadCertificateUntrusted` trong nhật ký), nên kẻ giả PLC trong mạng không chen số đo vào được.
+4. Kiểm trạng thái: `docker compose ... exec opcua node -e "fetch('http://127.0.0.1:8090/healthz').then(r=>r.text()).then(console.log)"` (đã nối chưa, số nút theo dõi, số đo đã chuyển, bị từ chối, lỗi gần nhất).
+
+Chỉ nhận kênh mã hóa và ký (`SignAndEncrypt`, mặc định `Basic256Sha256`; đổi bằng `OPCUA_SECURITY_POLICY` sang `Aes128_Sha256_RsaOaep` hoặc `Aes256_Sha256_RsaPss`). PLC chỉ mở kênh `None` hay chính sách cũ (`Basic128Rsa15`, `Basic256`, đã bị OPC Foundation bỏ vì yếu) thì cổng không nối, không lùi về kênh trần. Bridge không trả lời thì số đo được giữ trong bộ nhớ (tối đa 1000 mỗi cảm biến) và gửi bù; bridge từ chối (token sai) thì bỏ và ghi vào trạng thái. Nút khai sai chỉ làm hỏng nút đó, các nút khác vẫn chạy. Cổng không công bố cổng mạng nào: nó tự gọi ra.
+
+Chạy thử không cần PLC: thêm `--profile opcua-sim` để có nhà máy giả lập (`opc.tcp://opcua-sim:4840/UA/dxlab`, nút `ns=1;s=lo_hoi_1.nhiet_do` quanh 60°C và `ns=1;s=tu_lanh_1.nhiet_do` quanh 4°C). Nó chép chứng thư của mình sang volume `opcuatrust` nên cổng tin nó ngay; đổi giá trị bằng tay để thử vượt ngưỡng:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile opcua-sim exec opcua-sim wget -qO- --post-data '{"node":"ns=1;s=lo_hoi_1.nhiet_do","value":95}' http://127.0.0.1:8091/set
+```
+
+Giới hạn (shortcut): cổng chỉ đọc (không ghi xuống PLC, không gọi method); phải khai từng nút, chưa tự duyệt (browse) cây nút; hàng đợi khi bridge sập chỉ nằm trong bộ nhớ (cổng khởi động lại thì mất phần chưa gửi); chưa có cảnh báo OPC UA (Alarms & Conditions) hay lịch sử (HistoryRead). Máy giả lập tự nhận mọi chứng thư máy khách, chỉ dùng để chạy thử.
+
 ### Nâng cấp từ 2.5.0 lên 2.6.0
 
 1. Sao lưu trước (`sh scripts/backup.sh`, xem mục Sao lưu và khôi phục ở đầu tài liệu).

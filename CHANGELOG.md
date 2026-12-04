@@ -12,8 +12,12 @@ SPDX-License-Identifier: Apache-2.0
 ### Added
 - Z-07 khóa ký số trong HSM: profile `hsm` chạy trạm `infra/hsm` (SoftHSM2 2.6.1 qua PKCS#11, python-pkcs11 0.10.1): khóa ECDSA P-256 của CA từng tổ chức, của người ký và khóa neo chuỗi băm được sinh trong token với `CKA_SENSITIVE`, `CKA_EXTRACTABLE = false`; bridge (`hsm.js`) chỉ gửi dữ liệu cần ký và nhận chữ ký, CSDL chỉ giữ nhãn `hsm:<nhãn>`. Trạm chỉ có lệnh sinh khóa, ký, đọc khóa công khai; đòi `HSM_TOKEN`, nằm trên mạng nội bộ `hsmnet`, không công bố cổng. Bật bằng `HSM_URL`, `HSM_TOKEN`, `HSM_PIN`, `HSM_SO_PIN`. Khóa phần mềm có sẵn tự chuyển sang HSM ở lần ký sau (dòng mới `...#1`, dòng cũ giữ nguyên); chữ ký cũ vẫn kiểm đúng với CA cũ (CA cũ và mới cùng tên nên chọn CA bằng cách kiểm chữ ký của chứng thư, không chỉ so tên); mốc neo ghi sau lúc thay khóa mà ký bằng khóa neo cũ bị từ chối. `backup.sh`, `restore.sh` lưu và trả token HSM. Ca HSM-01 đến HSM-04, OPS-RESTORE với `HSM_OPTIONAL=1`, kiểm thử đơn vị `hsm.test.js`; CI chạy thêm bước HSM.
 
+- Z-09 OPC UA: profile `opcua` chạy cổng `services/opcua-gateway` (node-opcua 2.189.0, MIT), máy khách OPC UA nối PLC/SCADA, theo dõi các nút khai trong `OPCUA_MAP` và chuyển số đo thành `POST /telemetry/<mã>` kèm token thiết bị, nên kiểm token, mở hồ sơ sửa chữa và thông báo giống HTTP, MQTT. Chỉ kênh `SignAndEncrypt` (mặc định Basic256Sha256), không lùi về `None`; chỉ tin chứng thư máy chủ đã đặt sẵn; tên và mật khẩu OPC UA tùy chọn; `applicationUri` cố định để chứng thư đã lưu vẫn khớp khi tạo lại container. Bridge sập thì giữ số đo trong bộ nhớ và gửi bù; nút khai sai chỉ làm hỏng nút đó. Profile `opcua-sim` là nhà máy giả lập để chạy thử. Ca OPC-01 đến OPC-04 (`tests/opcua.test.js`), kiểm thử đơn vị `gateway.test.js` với máy chủ OPC UA thật trong tiến trình; CI chạy cả hai.
+
 ### Changed
 - `pki_key.key_enc` nhận thêm nhãn khóa HSM (`hsm:<nhãn>`), vẫn không bao giờ nhận khóa trần (`06-pki.sql` chạy lại được).
+- PoF-5 kiểm cả thư viện của cổng OPC UA; hai gói không khai trường `license` (`dequeue`, `precond`) được kiểm bằng chính tệp giấy phép của gói.
+- Kiểm thử gọi cổng API qua `gwFetch`: gặp 429 thì chờ hết cửa sổ giới hạn tần suất rồi gọi lại (các tệp chạy song song từ một IP).
 - Mạng `hsmnet` khai báo ở `docker-compose.yml` để `docker compose up -d` chỉ với tệp lõi (`restore.sh`, `gitops.sh`) không tạo lại bridge thiếu đường tới HSM.
 
 ### Fixed

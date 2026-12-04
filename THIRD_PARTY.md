@@ -110,6 +110,18 @@ workflow-bridge dùng thư viện nguồn mở cho mọi giao thức và định
 
 Cây phụ thuộc chạy thật (đo ngày 04/12/2026 từ `services/workflow-bridge/package-lock.json`, sau khi thay `nats` bằng `@nats-io/*`) gồm 66 gói: 42 MIT, 17 Apache-2.0, 3 ISC, 2 BSD-3-Clause (`asn1js`, `ieee754`), 1 0BSD (`tslib`) và 1 Unlicense (`tweetnacl`, do `@nats-io/nkeys` dùng để ký nkey). Tất cả đều là giấy phép được OSI công nhận và tương thích Apache-2.0; `tests/pof.test.js` (PoF-5.5) kiểm lại giấy phép của từng gói đã cài, `search-guard.test.js` chặn mã nhập gói chưa khai báo hay chưa ghim phiên bản. Không gói nào bị sửa mã (PoF-5.4).
 
+## Thư viện của cổng OPC UA
+
+Cổng OPC UA và nhà máy giả lập (`services/opcua-gateway`, profile `opcua`, `opcua-sim`) là image riêng để workflow-bridge không mang node-opcua. Phụ thuộc ghim trong `package.json`, khóa bằng `package-lock.json`, cài bằng `npm ci --ignore-scripts` trong `services/opcua-gateway/Dockerfile`. Xác minh ngày 05/12/2026 từ chính gói đã cài.
+
+| Thư viện | Phiên bản | Giấy phép | Dùng cho | Tệp |
+|---|---|---|---|---|
+| node-opcua-client | 2.189.0 | MIT | máy khách OPC UA (kênh an toàn, subscription) | `gateway.js` |
+| node-opcua-certificate-manager | 2.189.0 | MIT | chứng thư của cổng, danh sách chứng thư được tin | `gateway.js`, `sim.js` |
+| node-opcua-server | 2.189.0 | MIT | máy chủ OPC UA của nhà máy giả lập (chạy thử, kiểm thử) | `sim.js` |
+
+Cây phụ thuộc gồm 140 gói: 131 MIT, 2 BSD-3-Clause (`asn1js`, `bcrypt-pbkdf`), 2 0BSD (`tslib`), 1 ISC (`semver`), 1 Apache-2.0 (`reflect-metadata`), 1 Unlicense (`tweetnacl`) và hai gói không khai trường `license` nên đọc tệp của chính gói: `dequeue` 1.0.5 (`LICENSE`: BSD-2-Clause) và `precond` 0.2.3 (`README.md`: MIT). PoF-5.5 kiểm lại cả hai bằng chính tệp đó. Tất cả tương thích Apache-2.0, không có copyleft.
+
 ## Tùy chọn
 
 Trợ lý AI là **tùy chọn** và không đính kèm mô hình hay thư viện nào: hệ thống chỉ gọi một địa chỉ HTTP tương thích OpenAI do người triển khai cấu hình (khuyến nghị Ollama, giấy phép MIT, với mô hình trọng số mở chạy nội bộ). Người dùng tự chịu trách nhiệm về giấy phép của mô hình mà họ chọn.
