@@ -163,3 +163,22 @@ DROP TRIGGER IF EXISTS lake_event_immutable ON lake_event;
 CREATE TRIGGER lake_event_immutable BEFORE UPDATE OR DELETE ON lake_event FOR EACH ROW EXECUTE FUNCTION forbid_change();
 DROP TRIGGER IF EXISTS lake_event_no_truncate ON lake_event;
 CREATE TRIGGER lake_event_no_truncate BEFORE TRUNCATE ON lake_event FOR EACH STATEMENT EXECUTE FUNCTION forbid_change();
+
+-- Mốc neo các chuỗi băm (services/workflow-bridge/anchor.js): bản tra cứu nhanh của các mốc đã ký và cất ra ngoài CSDL
+-- (kho S3 mốc neo, stream NATS DX_ANCHOR cấm xóa). Kiểm chứng luôn dựa vào bản ở ngoài; bảng này chỉ để xem lịch sử và để phát hiện
+-- stream NATS bị xóa (nats_seq tụt). Chỉ thêm, không sửa hay xóa. Chạy lại được (IF NOT EXISTS, DROP TRIGGER IF EXISTS).
+CREATE TABLE IF NOT EXISTS chain_anchor (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at         timestamptz NOT NULL,
+  doc        text NOT NULL,
+  doc_sha256 text NOT NULL CHECK (doc_sha256 ~ '^[0-9a-f]{64}$'),
+  signature  text NOT NULL,
+  cert_pem   text NOT NULL,
+  s3_key     text NOT NULL,
+  nats_seq   bigint,
+  incidents  integer NOT NULL DEFAULT 0 -- số sự cố chưa được giám đốc xác nhận tại mốc này
+);
+DROP TRIGGER IF EXISTS chain_anchor_immutable ON chain_anchor;
+CREATE TRIGGER chain_anchor_immutable BEFORE UPDATE OR DELETE ON chain_anchor FOR EACH ROW EXECUTE FUNCTION forbid_change();
+DROP TRIGGER IF EXISTS chain_anchor_no_truncate ON chain_anchor;
+CREATE TRIGGER chain_anchor_no_truncate BEFORE TRUNCATE ON chain_anchor FOR EACH STATEMENT EXECUTE FUNCTION forbid_change();

@@ -125,6 +125,12 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       # Khóa mã hóa khóa riêng của CA/người ký (chữ ký số); trống thì dùng HASURA_ADMIN_SECRET.
       PKI_MASTER_KEY: ${PKI_MASTER_KEY:-}
+      # Mốc neo chuỗi băm audit_log (ký số, cất ngoài CSDL). ANCHOR_S3_URL trống thì dùng kho S3 của hệ thống; triển khai thật đặt kho riêng ở máy khác.
+      ANCHOR_INTERVAL_S: ${ANCHOR_INTERVAL_S:-60}
+      ANCHOR_S3_BUCKET: ${ANCHOR_S3_BUCKET:-dxlab-anchor}
+      ANCHOR_S3_URL: ${ANCHOR_S3_URL:-}
+      ANCHOR_S3_ACCESS_KEY: ${ANCHOR_S3_ACCESS_KEY:-}
+      ANCHOR_S3_SECRET_KEY: ${ANCHOR_S3_SECRET_KEY:-}
       # Quản trị người dùng của tổ chức (Keycloak Admin API); xem docs/VAN_HANH.md, mục Nhiều tổ chức.
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}

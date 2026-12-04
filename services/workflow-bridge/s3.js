@@ -13,12 +13,13 @@ export function sign({ method, url, headers = {}, body, accessKey, secretKey, re
     { accessKeyId: accessKey, secretAccessKey: secretKey }).headers
 }
 
-/** fetch tới kho S3 với chữ ký; path dạng `/dxlab/khóa`. Thiếu khóa truy cập thì gửi không ký (kho phải tự chặn). */
-export function s3fetch(path, { method = 'GET', body, signal } = {}) {
-  const url = `${S3_URL}${path}`
-  if (!(S3_ACCESS_KEY && S3_SECRET_KEY)) return fetch(url, { method, body, signal })
-  const signed = sign({ method, url, body, headers: body === undefined ? {} : { 'content-type': 'application/octet-stream' },
-    accessKey: S3_ACCESS_KEY, secretKey: S3_SECRET_KEY, region: S3_REGION })
+/** fetch tới kho S3 với chữ ký; path dạng `/dxlab/khóa`. Thiếu khóa truy cập thì gửi không ký (kho phải tự chặn).
+ *  `target` đổi sang một kho S3 khác (ví dụ kho giữ mốc neo ở máy khác, khóa riêng): { url, accessKey, secretKey, region }. */
+export function s3fetch(path, { method = 'GET', body, signal, target = {} } = {}) {
+  const { url: base = S3_URL, accessKey = S3_ACCESS_KEY, secretKey = S3_SECRET_KEY, region = S3_REGION } = target
+  const url = `${base}${path}`
+  if (!(accessKey && secretKey)) return fetch(url, { method, body, signal })
+  const signed = sign({ method, url, body, headers: body === undefined ? {} : { 'content-type': 'application/octet-stream' }, accessKey, secretKey, region })
   const { Host, 'Content-Length': _length, ...headers } = signed // fetch tự đặt Host và độ dài; giá trị đã nằm trong chữ ký
   return fetch(url, { method, body, headers, signal })
 }

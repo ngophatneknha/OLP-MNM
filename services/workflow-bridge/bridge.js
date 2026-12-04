@@ -21,7 +21,8 @@ import { validateSpec, toBpmn, toViewSql, simulate } from './compile.js'
 import { generateApp } from './ai.js'
 import { handleFiles } from './files.js'
 import { handleEvents, notify } from './events.js'
-import { handleCold, archiveAll, anchorAudit, claimsOf } from './cold.js'
+import { handleCold, archiveAll, claimsOf } from './cold.js'
+import { startAnchoring } from './anchor.js'
 import { serveTraced, current, withSpan, traceIdOfHeader } from './trace.js'
 import { handleIngest } from './ingest.js'
 import { handleSensors } from './sensors.js'
@@ -200,8 +201,9 @@ setInterval(async () => {
 // Trục sự kiện NATS (profile stream): chỉ chạy khi đặt NATS_URL.
 startRelay()
 
-// Neo dòng cuối của audit_log ra kho S3 định kỳ, để xóa lén dòng cuối cũng bị /audit/verify phát hiện (cold.js).
-setInterval(() => anchorAudit().catch((err) => console.error('Neo nhật ký kiểm toán:', err.message)), Number(process.env.AUDIT_ANCHOR_MINUTES ?? 5) * 60_000).unref()
+// Neo đầu các chuỗi băm (audit_log, sổ cái kho lạnh, nhật ký duyệt) định kỳ: ký số và cất ngoài CSDL, để sửa hay xóa lén
+// ở cuối chuỗi cũng bị /audit/verify phát hiện (anchor.js, chu kỳ ANCHOR_INTERVAL_S).
+startAnchoring()
 
 // Mỗi ngày đẩy hồ sơ đã kết thúc quá ARCHIVE_AFTER_DAYS (mặc định 90) xuống kho lạnh.
 setInterval(() => withSpan('archive daily', { root: true }, archiveAll).catch((err) => console.error('Xuất kho lạnh:', err.message)), 24 * 3600 * 1000).unref()
