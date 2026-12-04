@@ -5,7 +5,7 @@
 // Mã ca: AUDIT-xx (ai sửa gì, lúc nào, chống sửa lén), LINEAGE-xx (dữ liệu đi đâu, từ khi nào).
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ROOT, GW, ROLE, SPEC, login, as, sql, until, uid, publishApp, submit, act, waitStatus, run, wait, b64u } from './lib.js'
+import { ROOT, GW, ROLE, SPEC, login, as, sql, until, uid, publishApp, submit, act, waitStatus, run, wait } from './lib.js'
 
 const call = async (user, path, init = {}) => fetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
 const rows = (q) => sql(q).split('\n').filter(Boolean)
@@ -45,8 +45,8 @@ const inBridge = (script) => run('docker', ['compose', 'exec', '-T', 'workflow-b
 const S3 = `import { s3fetch } from '/app/s3.js'
   const target = process.env.ANCHOR_S3_URL ? { url: process.env.ANCHOR_S3_URL, accessKey: process.env.ANCHOR_S3_ACCESS_KEY, secretKey: process.env.ANCHOR_S3_SECRET_KEY } : {}
   const bucket = process.env.ANCHOR_S3_BUCKET || 'dxlab-anchor'`
-// Token giám đốc dựng tay cho lời gọi từ trong container (bridge không đứng sau cổng ở đó; cùng cách ca COLD-03).
-const directorToken = `Bearer x.${b64u({ realm_access: { roles: ['director'] } })}.y`
+// Token thật của giám đốc cho lời gọi từ trong container: bridge kiểm chữ ký ở mọi yêu cầu, token dựng tay bị 401 (BAUTH-01).
+const directorToken = async () => `Bearer ${await login('director1')}`
 const tamper = (set, where) => sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; UPDATE audit_log SET ${set} WHERE ${where}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
 
 describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
@@ -164,7 +164,7 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
         body.heads.audit_log[${JSON.stringify(chain)}].hash = ${JSON.stringify(forgedHash)}
         forged.doc = JSON.stringify(body)
         await s3fetch(path, { method: 'PUT', body: JSON.stringify(forged), target })
-        try { console.log(JSON.stringify(await (await fetch('http://localhost:3000/audit/verify', { headers: { authorization: ${JSON.stringify(directorToken)} } })).json())) }
+        try { console.log(JSON.stringify(await (await fetch('http://localhost:3000/audit/verify', { headers: { authorization: ${JSON.stringify(await directorToken())} } })).json())) }
         finally { await s3fetch(path, { method: 'PUT', body: original, target }) }`))
       assert.equal(v2.ok, false)
       assert.ok(v2.problems.some((p) => p.includes(anchor.s3_key) && /chữ ký mốc neo không khớp nội dung/.test(p)), `mốc bị ghi đè phải lộ chữ ký sai: ${JSON.stringify(v2.problems)}`)
@@ -185,7 +185,7 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
       const path = '/' + bucket + '/${anchor.s3_key}'
       const original = await (await s3fetch(path, { target })).text()
       await s3fetch(path, { method: 'DELETE', target })
-      try { console.log(JSON.stringify(await (await fetch('http://localhost:3000/audit/verify', { headers: { authorization: ${JSON.stringify(directorToken)} } })).json())) }
+      try { console.log(JSON.stringify(await (await fetch('http://localhost:3000/audit/verify', { headers: { authorization: ${JSON.stringify(await directorToken())} } })).json())) }
       finally { await s3fetch(path, { method: 'PUT', body: original, target }) }`))
     assert.equal(v.ok, false)
     assert.ok(v.problems.some((p) => /kho S3 mốc neo: thiếu mốc mới nhất/.test(p)), JSON.stringify(v.problems))

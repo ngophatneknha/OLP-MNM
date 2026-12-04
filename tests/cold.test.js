@@ -58,7 +58,7 @@ describe('COLD: kho dữ liệu lạnh (hồ sơ đã kết thúc xuống kho S3
       const path = '/dxlab-cold/${key}'
       const original = Buffer.from(await (await s3fetch(path)).arrayBuffer())
       await s3fetch(path, { method: 'PUT', body: Buffer.from('bi sua') })
-      const tampered = await (await fetch('http://localhost:3000/archive/verify', { headers: { authorization: 'Bearer x.' + Buffer.from(JSON.stringify({ realm_access: { roles: ['director'] } })).toString('base64url') + '.y' } })).json()
+      const tampered = await (await fetch('http://localhost:3000/archive/verify', { headers: { authorization: ${JSON.stringify(`Bearer ${await login('director1')}`)} } })).json()
       await s3fetch(path, { method: 'PUT', body: original })
       console.log(JSON.stringify(tampered))`
     const tampered = JSON.parse(run('docker', ['compose', 'exec', '-T', 'workflow-bridge', 'node', '--input-type=module', '-e', script]).trim())
