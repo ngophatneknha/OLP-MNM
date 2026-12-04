@@ -117,9 +117,9 @@ routes:
       limit-count:
         count: 120
         time_window: 60
-        # Trình duyệt đi qua nginx của web: tính theo địa chỉ gốc (X-Forwarded-For) để mọi người dùng không chung một hạn mức.
-        key_type: var_combination
-        key: "$remote_addr $http_x_forwarded_for"
+        # Tính theo địa chỉ nối trực tiếp tới cổng, không theo X-Forwarded-For (người gọi tự đặt được, đổi tiêu đề là có hạn mức mới).
+        key_type: var
+        key: remote_addr
         rejected_code: 429
     upstream:
       type: roundrobin

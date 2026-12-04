@@ -185,6 +185,31 @@ describe('T1-HL: Headless — lõi không có giao diện người dùng', () =>
     const ports = [...new Set(rows.flatMap((r) => (r.Publishers ?? []).filter((p) => p.PublishedPort > 0).map((p) => p.PublishedPort)))].sort((a, b) => a - b)
     assert.deepEqual(ports, [3000, 8081, 9080])
   })
+  test('T1-HL-01b Keycloak chỉ lắng nghe trên 127.0.0.1 (mặc định), không mở trên mọi địa chỉ', () => {
+    const rows = run('docker', ['compose', 'ps', '--format', 'json']).trim().split('\n').map((l) => JSON.parse(l))
+    const kc = rows.flatMap((r) => r.Publishers ?? []).filter((p) => p.PublishedPort === 8081)
+    assert.ok(kc.length > 0, 'không thấy cổng 8081')
+    if (!/^KEYCLOAK_BIND=(?!127\.0\.0\.1$)/m.test(readFileSync(`${ROOT}/.env`, 'utf8'))) for (const p of kc) assert.equal(p.URL, '127.0.0.1', `Keycloak gắn vào ${p.URL}`)
+  })
+  test('T1-HL-01c qua cổng API: /auth/admin bị chặn, đường đăng nhập SSO vẫn dùng được', async () => {
+    for (const p of ['/auth/admin/master/console/', '/auth/admin/', '/auth/metrics', '/auth/health/ready']) {
+      const r = await fetch(`${GW}${p}`, { redirect: 'manual' })
+      assert.ok([403, 404].includes(r.status), `${p} → ${r.status}`)
+    }
+    const ok = await fetch(`${GW}/auth/realms/dxlab/.well-known/openid-configuration`)
+    assert.equal(ok.status, 200)
+  })
+  test('T1-HL-01d cấu hình APISIX: tuyến /auth không còn chuyển mọi đường dẫn tới Keycloak', () => {
+    const y = readFileSync(`${ROOT}/infra/apisix/apisix.yaml`, 'utf8')
+    assert.ok(!/uris: \["\/auth\/\*"\]/.test(y), 'tuyến /auth/* chuyển mọi đường dẫn')
+    assert.match(y, /\/auth\/realms\/\*/)
+    assert.match(y, /\/auth\/admin/)
+    assert.match(readFileSync(`${ROOT}/infra/caddy/Caddyfile`, 'utf8'), /respond @quantri 404/)
+  })
+  test('T1-GW-13 giới hạn tần suất không dựa vào tiêu đề do người gọi đặt (X-Forwarded-For)', () => {
+    const y = readFileSync(`${ROOT}/infra/apisix/apisix.yaml`, 'utf8')
+    assert.ok(!/http_x_forwarded_for|http_x_real_ip/i.test(y.replace(/#.*$/gm, '')), 'khóa giới hạn còn lấy từ tiêu đề')
+  })
   test('T1-HL-02 Hasura, PostgreSQL, S3, Flowable không tới được từ ngoài', async () => {
     // Cổng 8080 trên máy chủ có thể thuộc chương trình khác của người dùng; việc không công bố cổng đã kiểm ở T1-HL-01.
     for (const port of [5432, 8333, 8888, 9333, 7333]) assert.equal(await open(port), false, `cổng ${port} đang mở`)
