@@ -160,7 +160,7 @@ describe('TRACE-OTEL: truy vết phân tán OpenTelemetry với Jaeger (Z-11)', 
   })
 })
 
-// Trục sự kiện: máy kiểm thử nghe NATS qua cổng 127.0.0.1:4222 bằng hàm kết nối của bridge (thư viện nats).
+// Trục sự kiện: máy kiểm thử nghe NATS qua cổng 127.0.0.1:4222 bằng hàm kết nối của bridge (thư viện @nats-io).
 const streamSkip = process.env.STREAM_OPTIONAL ? false : 'đặt STREAM_OPTIONAL=1 sau khi bật profile stream và NATS_URL=nats://nats:4222'
 const NATS = process.env.NATS_TEST_URL ?? 'nats://127.0.0.1:4222'
 const compose = ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'stream']
@@ -171,16 +171,16 @@ const BRIDGE = () => ({ user: 'bridge', pass: process.env.NATS_BRIDGE_PASSWORD ?
 const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
 
 describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', { skip: streamSkip }, () => {
-  let natsConnect
+  let natsConnect, jetstream, jetstreamManager
   let nc
   const got = []
   const listen = (conn, subject, fn) => conn.subscribe(subject, { callback: (err, m) => { if (!err) fn(m) } })
-  const jsm = (conn) => conn.jetstreamManager({ checkAPI: false })
+  const jsm = (conn) => jetstreamManager(conn, { checkAPI: false })
   // reader không có quyền STREAM.MSG.GET (đọc thẳng tin của mọi tổ chức): đọc tin cuối của chủ đề bằng consumer tạm (CREATE, MSG.NEXT).
   const lastBySubject = async (conn, subject) => {
     const info = await (await jsm(conn)).consumers.add('DX', { filter_subject: subject, deliver_policy: 'last_per_subject', ack_policy: 'none', inactive_threshold: 30e9 }).catch(() => null)
     if (!info) return null
-    const msg = await (await conn.jetstream().consumers.get('DX', info.name)).next({ expires: 3000 }).catch(() => null)
+    const msg = await (await jetstream(conn).consumers.get('DX', info.name)).next({ expires: 3000 }).catch(() => null)
     return msg?.json() ?? null
   }
   async function approved(amount) {
@@ -194,7 +194,7 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
   }
 
   test('STREAM-01 duyệt hồ sơ thì có tin trên chủ đề dx.<tổ chức>.submission.approve, đúng hồ sơ, không chứa dữ liệu biểu mẫu', { timeout: 90_000 }, async () => {
-    ;({ natsConnect } = await import('../services/workflow-bridge/stream.js'))
+    ;({ natsConnect, jetstream, jetstreamManager } = await import('../services/workflow-bridge/stream.js'))
     nc = await natsConnect(NATS, READER())
     listen(nc, 'dx.default.submission.>', (m) => got.push({ subject: m.subject, data: m.json() }))
     const id = await approved(7_310_000)
@@ -210,7 +210,7 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
     const info = async () => (await (await jsm(nc)).streams.info('DX')).state.messages
     const before = await info()
     const pub = await natsConnect(NATS, BRIDGE()) // chỉ tài khoản bridge được phát
-    const ack = await pub.jetstream().publish(last.subject, JSON.stringify(last.data), { msgID: `submission_event:${last.data.event_id}` })
+    const ack = await jetstream(pub).publish(last.subject, JSON.stringify(last.data), { msgID: `submission_event:${last.data.event_id}` })
     await pub.close()
     assert.equal(ack.duplicate, true)
     assert.equal(await info(), before)
@@ -260,7 +260,7 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
     const { newCa } = await import('../services/workflow-bridge/pki.js')
     await assert.rejects(natsConnect(NATS, { ...READER(), ca: (await newCa('gia')).certPem }), /certificate|TLS/i, 'CA lạ (máy chủ giả) bị từ chối')
     const reader = await natsConnect(NATS, READER())
-    await assert.rejects(reader.jetstream({ timeout: 3000 }).publish('dx.default.submission.approve', '{"event_id":-1}', { msgID: 'gia:1' }), /Permissions|TIMEOUT/i)
+    await assert.rejects(jetstream(reader, { timeout: 3000 }).publish('dx.default.submission.approve', '{"event_id":-1}', { msgID: 'gia:1' }), /Permissions|TIMEOUT/i)
     const pub = await natsConnect(NATS, BRIDGE())
     const heard = []
     listen(pub, 'dx.>', (m) => heard.push(m))

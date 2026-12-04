@@ -87,18 +87,18 @@ describe('HARDEN M4: reader trên NATS thật', { skip: process.env.STREAM_OPTIO
   const denied = /Permissions|TIMEOUT|NO_RESPONDERS/i
 
   test('HARDEN-07 reader tạo và đọc được consumer của mình qua hộp thư riêng', { timeout: 30_000 }, async () => {
-    const { natsConnect } = await import('../services/workflow-bridge/stream.js')
+    const { natsConnect, jetstreamManager } = await import('../services/workflow-bridge/stream.js')
     const nc = await natsConnect(URL, READER())
-    const jsm = await nc.jetstreamManager({ checkAPI: false })
+    const jsm = await jetstreamManager(nc, { checkAPI: false })
     const ci = await jsm.consumers.add('DX', { filter_subject: 'dx.>', ack_policy: 'none', inactive_threshold: 30e9 })
     assert.ok((await jsm.consumers.info('DX', ci.name)).name)
     await nc.close()
   })
 
   test('HARDEN-08 (nghịch) reader không xóa được consumer của người khác, không gọi được STREAM.MSG.GET', { timeout: 30_000 }, async () => {
-    const { natsConnect } = await import('../services/workflow-bridge/stream.js')
+    const { natsConnect, jetstreamManager } = await import('../services/workflow-bridge/stream.js')
     const nc = await natsConnect(URL, READER())
-    const jsm = await nc.jetstreamManager({ checkAPI: false })
+    const jsm = await jetstreamManager(nc, { checkAPI: false })
     const ci = await jsm.consumers.add('DX', { filter_subject: 'dx.>', ack_policy: 'none', inactive_threshold: 30e9 })
     await assert.rejects(nc.request(`$JS.API.CONSUMER.DELETE.DX.${ci.name}`, '', { timeout: 3000 }), denied)
     await assert.rejects(nc.request('$JS.API.STREAM.MSG.GET.DX', JSON.stringify({ last_by_subj: 'dx.default.submission.approve' }), { timeout: 3000 }), denied)
@@ -107,17 +107,17 @@ describe('HARDEN M4: reader trên NATS thật', { skip: process.env.STREAM_OPTIO
   })
 
   test('HARDEN-09 (nghịch) reader không nghe được trả lời gửi cho bridge (_INBOX.>), và không dùng được hộp thư chung', { timeout: 30_000 }, async () => {
-    const { natsConnect } = await import('../services/workflow-bridge/stream.js')
+    const { natsConnect, jetstreamManager } = await import('../services/workflow-bridge/stream.js')
     const reader = await natsConnect(URL, READER())
     const heard = []
     reader.subscribe('_INBOX.>', { callback: (_e, m) => m && heard.push(m) })
     const bridge = await natsConnect(URL, BRIDGE())
-    const jsm = await bridge.jetstreamManager({ checkAPI: false })
+    const jsm = await jetstreamManager(bridge, { checkAPI: false })
     await jsm.streams.info('DX') // trả lời đi vào _INBOX.<mã> của bridge
     await new Promise((ok) => setTimeout(ok, 500))
     assert.equal(heard.length, 0, 'reader nghe được trả lời của bridge')
     const shared = await natsConnect(URL, { ...READER(), inboxPrefix: '_INBOX' })
-    await assert.rejects((await shared.jetstreamManager({ checkAPI: false })).streams.info('DX'), denied)
+    await assert.rejects((await jetstreamManager(shared, { checkAPI: false })).streams.info('DX'), denied)
     await Promise.all([reader.close(), bridge.close(), shared.close().catch(() => {})])
   })
 })

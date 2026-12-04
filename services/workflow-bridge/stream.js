@@ -12,7 +12,7 @@
 // trong cửa sổ 1 giờ, ngoài cửa sổ đó bên nghe phải tự bỏ trùng theo event_id (khóa duy nhất của mọi tin).
 // Chạy nhiều bản bridge: chỉ bản giữ hợp đồng thuê (lease 30 giây, gia hạn mỗi vòng) trong stream_cursor được phát.
 // Tin chỉ có mã hồ sơ, bước, hành động, trạng thái và thời điểm: không có dữ liệu biểu mẫu, ghi chú hay tên người (không PII).
-// Máy khách NATS là thư viện nats (nats.js, Apache-2.0, của dự án NATS).
+// Máy khách NATS là @nats-io/transport-node và @nats-io/jetstream (nats.js 3.x, Apache-2.0, của dự án NATS).
 // Bảo mật: máy chủ yêu cầu TLS (CA riêng do dịch vụ nats-certs tạo); máy khách chỉ tin CA trong NATS_CA, thiếu CA thì chứng thư của
 // máy chủ không kiểm chứng được và kết nối bị từ chối trước khi gửi mật khẩu. Xác thực bằng tài khoản riêng (NATS_USER/NATS_PASSWORD):
 // tài khoản của bridge chỉ được phát dx.> và quản lý stream DX (cộng tạo, phát, đọc stream mốc neo DX_ANCHOR), tài khoản đọc chỉ được nghe (infra/nats/nats.conf). Một tài khoản lộ
@@ -21,8 +21,12 @@
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
-import { connect } from 'nats'
+import { connect } from '@nats-io/transport-node'
+import { jetstream, jetstreamManager } from '@nats-io/jetstream'
 import { sql, lit } from './db.js'
+
+// Bản 3.x tách JetStream khỏi kết nối: ca kiểm thử trong tests/ lấy hai hàm này từ đây (tests/ không có node_modules riêng).
+export { jetstream, jetstreamManager }
 
 const { NATS_URL = '', NATS_USER = '', NATS_PASSWORD = '', NATS_CA = '' } = process.env
 export const STREAM = 'DX'
@@ -38,14 +42,17 @@ export function natsConnect(url = NATS_URL, { user = NATS_USER, pass = NATS_PASS
   return connect({ servers: url, name: 'workflow-bridge', timeout: ACK_TIMEOUT_MS, reconnect: false, ...(user ? { user, pass } : {}), ...(ca ? { tls: { ca } } : {}), ...(inboxPrefix ? { inboxPrefix } : {}) })
 }
 
+/** Mã lỗi API JetStream (err_code) của lỗi, undefined nếu không phải lỗi API. Bản 3.x lấy qua apiError(). */
+const apiCode = (err) => err.apiError?.().err_code
+
 /** Tạo stream DX (chủ đề dx.>, lưu đĩa, giữ 30 ngày) nếu chưa có; đã có thì cập nhật cấu hình cho khớp. */
 export async function ensureStream(nc) {
-  const jsm = await nc.jetstreamManager({ checkAPI: false }) // tài khoản bridge không có quyền $JS.API.INFO
+  const jsm = await jetstreamManager(nc, { checkAPI: false }) // tài khoản bridge không có quyền $JS.API.INFO
   const cfg = { name: STREAM, subjects: ['dx.>'], storage: 'file', retention: 'limits', max_age: 30 * 24 * 3600 * 1e9, duplicate_window: WINDOW_NS, num_replicas: 1 }
   try {
     await jsm.streams.add(cfg)
   } catch (err) {
-    if (err.api_error?.err_code !== 10058) throw err // 10058: stream đã có
+    if (apiCode(err) !== 10058) throw err // 10058: stream đã có
     await jsm.streams.update(STREAM, cfg)
   }
 }
@@ -59,29 +66,30 @@ export const ANCHOR_CONFIG = { name: ANCHOR_STREAM, subjects: [ANCHOR_SUBJECT], 
 
 /** Tạo stream mốc neo nếu chưa có; đã có thì chỉ kiểm nó còn ở chế độ cấm xóa, cấm dọn (không cập nhật: bridge không có quyền đó). */
 export async function ensureAnchorStream(nc) {
-  const jsm = await nc.jetstreamManager({ checkAPI: false })
+  const jsm = await jetstreamManager(nc, { checkAPI: false })
   let info
   try {
     info = await jsm.streams.add(ANCHOR_CONFIG)
   } catch (err) {
-    if (err.api_error?.err_code !== 10058) throw err // 10058: stream đã có với cấu hình khác
+    if (apiCode(err) !== 10058) throw err // 10058: stream đã có với cấu hình khác
     info = await jsm.streams.info(ANCHOR_STREAM)
   }
   if (!info.config.deny_delete || !info.config.deny_purge) throw new Error('NATS: stream mốc neo không ở chế độ cấm xóa, cấm dọn')
 }
 /** Ghi một mốc neo (đối tượng { doc, signature, cert }); trả số thứ tự trong stream. Cùng mã băm thì JetStream bỏ tin trùng. */
 export async function publishAnchor(nc, anchor, docSha) {
-  const ack = await nc.jetstream({ timeout: ACK_TIMEOUT_MS }).publish(ANCHOR_SUBJECT, JSON.stringify(anchor), { msgID: `anchor:${docSha}` })
+  const ack = await jetstream(nc, { timeout: ACK_TIMEOUT_MS }).publish(ANCHOR_SUBJECT, JSON.stringify(anchor), { msgID: `anchor:${docSha}` })
   return ack.seq
 }
 /** Mốc neo mới nhất trong stream: { seq, data } hoặc null nếu chưa có tin nào. */
 export async function lastAnchorMessage(nc) {
-  const jsm = await nc.jetstreamManager({ checkAPI: false })
+  const jsm = await jetstreamManager(nc, { checkAPI: false })
   try {
     const m = await jsm.streams.getMessage(ANCHOR_STREAM, { last_by_subj: ANCHOR_SUBJECT })
+    if (!m) return null // bản 3.x trả null khi stream chưa có tin
     return { seq: m.seq, data: new TextDecoder().decode(m.data) }
   } catch (err) {
-    if (err.api_error?.err_code === 10037 || err.api_error?.code === 404) return null // chưa có tin
+    if (apiCode(err) === 10037 || err.apiError?.().code === 404) return null // chưa có tin
     throw err
   }
 }
@@ -123,7 +131,7 @@ export async function relayOnce() {
     const mark = await lease()
     if (mark === null) return 0 // bản bridge khác đang phát
     if (!conn || conn.isClosed()) { conn = await natsConnect(); await ensureStream(conn) }
-    const js = conn.jetstream({ timeout: ACK_TIMEOUT_MS })
+    const js = jetstream(conn, { timeout: ACK_TIMEOUT_MS })
     const rows = await sql(`SELECT e.id, e.submission_id, s.no, s.app_key, e.step_key, e.action, s.status, s.org_id, e.created_at
       FROM submission_event e JOIN submission s ON s.id = e.submission_id
       WHERE e.id > ${mark} AND NOT EXISTS (SELECT 1 FROM stream_published p WHERE p.event_id = e.id) ORDER BY e.id LIMIT ${BATCH}`)

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
 // SPDX-License-Identifier: Apache-2.0
-// Giao thức NATS và JetStream do thư viện nats lo; ca thật nằm ở tests/trace.test.js (STREAM-01..06, profile stream).
+// Giao thức NATS và JetStream do thư viện @nats-io lo; ca thật nằm ở tests/trace.test.js (STREAM-01..06, profile stream).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
@@ -47,4 +47,17 @@ test('tin sự kiện: chủ đề theo tổ chức và hành động, không c�
   assert.equal(m.data.event_id, 42)
   assert.equal(toMessage(['1', 'x', '1', 'a', 's', 'approve', 'running', 'org.*', '2026-11-27T10:00:00Z']), null)
   assert.equal(toMessage(['1', 'x', '1', 'a', 's', 'appr ove', 'running', 'orgb', '2026-11-27T10:00:00Z']), null)
+})
+
+test('thư viện NATS: dùng @nats-io (3.x) ghim đúng số, không còn gói nats đã ngừng phát triển trong khai báo lẫn khóa', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8'))
+  const pkg = read('./package.json')
+  for (const d of ['@nats-io/transport-node', '@nats-io/jetstream']) assert.match(pkg.dependencies[d], /^3\.\d+\.\d+$/, `${d} phải ghim đủ ba số`)
+  assert.equal(pkg.dependencies.nats, undefined, 'gói nats đã ngừng phát triển')
+  const lock = read('./package-lock.json')
+  assert.equal(lock.packages['node_modules/nats'], undefined, 'khóa còn gói nats')
+  assert.equal(lock.packages['node_modules/nkeys.js'], undefined, 'khóa còn nkeys.js')
+  const dep = Object.entries(lock.packages).filter(([k, v]) => /nats|nkeys/.test(k) && v.deprecated)
+  assert.deepEqual(dep, [], 'gói NATS bị đánh dấu deprecated')
 })
