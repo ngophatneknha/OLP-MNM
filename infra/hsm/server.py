@@ -105,6 +105,7 @@ HSM = None
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 30  # kết nối treo (gửi nửa yêu cầu rồi im) bị cắt sau 30 giây, không giữ luồng mãi
     def log_message(self, *_):  # không ghi dữ liệu được ký vào nhật ký
         pass
 
