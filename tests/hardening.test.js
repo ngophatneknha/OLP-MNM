@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Cứng hóa vận hành (nhật ký, NATS, migration). Ca tĩnh luôn chạy; ca cần hệ thống thật có điều kiện bật ghi ở từng ca.
+//   L11: cổng giám sát NATS 8222 chỉ trong container
 //   M4: tài khoản NATS reader chỉ có quyền tối thiểu (ca tĩnh đọc nats.conf; ca thật cần STREAM_OPTIONAL=1 và profile stream)
 //   M3: Vector không gắn docker.sock, proxy ổ cắm Docker chỉ cho đọc (HARDEN_LOGS=1 sau khi bật profile logs để thử 403 thật)
 import { describe, test } from 'node:test'
@@ -59,6 +60,17 @@ describe('HARDEN M4: tài khoản NATS reader quyền tối thiểu', () => {
     assert.match(reader, /subscribe: \["dx\.>", "_INBOX_reader\.>"\]/)
     assert.ok(!/"_INBOX\.>"/.test(reader))
     assert.match(block('bridge'), /"_INBOX\.>"/, 'khối bridge không thuộc mục này, phải giữ nguyên')
+  })
+})
+
+describe('HARDEN L11: cổng giám sát NATS chỉ trong container', () => {
+  test('HARDEN-10 nats.conf chỉ cho 8222 lắng nghe ở 127.0.0.1; compose không công bố 8222; healthcheck vẫn gọi 127.0.0.1:8222', () => {
+    const conf = readFileSync(join(ROOT, 'infra/nats/nats.conf'), 'utf8')
+    assert.match(conf, /^http: 127\.0\.0\.1:8222$/m)
+    assert.ok(!/^http: (0\.0\.0\.0:)?8222$/m.test(conf), 'cổng giám sát mở ra mọi giao diện')
+    const nats = compose('stream').nats
+    assert.ok(!(nats.ports ?? []).some((p) => String(p.target) === '8222' || String(p.published) === '8222'), 'compose công bố 8222')
+    assert.match(nats.healthcheck.test.join(' '), /127\.0\.0\.1:8222/)
   })
 })
 
