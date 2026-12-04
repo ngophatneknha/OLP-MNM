@@ -207,19 +207,37 @@ services:
     ports:
       - "127.0.0.1:9428:9428"
 
-  # Bộ gom nhật ký (profile logs): đọc nhật ký container qua Docker API. Socket gắn chỉ đọc nhưng vẫn cho Vector thấy mọi container
-  # trên máy, nên chỉ bật trên máy chủ do đội vận hành quản lý (xem docs/VAN_HANH.md).
+  # Bộ gom nhật ký (profile logs): đọc nhật ký container qua Docker API, nhưng KHÔNG gắn docker.sock: gắn `:ro` vẫn cho gọi mọi API Docker
+  # (chạy container đặc quyền là thành root trên máy chủ). Vector nói chuyện với docker-socket-proxy, proxy chỉ cho GET containers và events.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0 # Apache-2.0 (HAProxy bên trong là GPL-2.0, chạy container riêng, không sửa mã)
+    profiles: ["logs"]
+    restart: unless-stopped
+    environment:
+      POST: 0 # chỉ GET và HEAD: tạo, xóa, exec, build... đều bị từ chối (403)
+      CONTAINERS: 1 # GET /containers/json, /containers/<id>/json, /containers/<id>/logs
+      EVENTS: 1 # GET /events
+      PING: 1
+      VERSION: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - logsnet # mạng nội bộ (internal): chỉ Vector tới được proxy, proxy không ra ngoài
   vector:
     image: timberio/vector:0.61.0-alpine # MPL-2.0, chạy container riêng, không sửa mã
     profiles: ["logs"]
     restart: unless-stopped
     environment:
       COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-olp-mnm}
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
     volumes:
       - ./infra/vector/vector.yaml:/etc/vector/vector.yaml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - default
+      - logsnet
     depends_on:
       - victorialogs
+      - docker-socket-proxy
 
   # Truy vết phân tán OpenTelemetry (profile logs): Jaeger v2 nhận span từ APISIX và workflow-bridge (OTLP/HTTP), lưu bằng Badger.
   # Bật bằng OTEL_SAMPLER=always_on và OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 trong .env (xem docs/VAN_HANH.md).
@@ -294,6 +312,10 @@ services:
       retries: 10
     depends_on:
       - workflow-bridge
+
+networks:
+  logsnet:
+    internal: true # chỉ Vector và docker-socket-proxy; không có đường ra Internet
 
 volumes:
   natscerts:
