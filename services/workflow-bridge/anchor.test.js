@@ -11,7 +11,7 @@ import { verifyAnchor, checkLinks, compareHeads } from './anchor.js'
 
 const sha = (s) => createHash('sha256').update(s).digest('hex')
 const mint = (ca, body) => { const doc = JSON.stringify(body); return { doc, signature: signPayload(doc, ca.keyPem), cert: ca.certPem } }
-const BODY = { v: 1, at: '2026-12-01T00:00:00.000Z', heads: { audit_log: { last_id: 5, hash: 'a'.repeat(64), rows: 5 } }, prev: null, incidents: { total: 0, acknowledged: 0, last: [] } }
+const BODY = { v: 1, at: '2026-12-01T00:00:00.000Z', heads: { audit_log: { 'org:default': { last_id: 5, hash: 'a'.repeat(64), rows: 5 } } }, prev: null, incidents: { total: 0, acknowledged: 0, last: [] } }
 
 test('ANCHOR-U1 mốc ký bằng khóa neo của nền tảng thì kiểm đúng', async () => {
   const ca = await newCa('anchor')
@@ -54,11 +54,14 @@ test('ANCHOR-U4 chuỗi mốc: mỗi mốc ghi mã băm mốc trước; xóa hay
 })
 
 test('ANCHOR-U5 so đầu chuỗi: khớp thì không lỗi; mất dòng cuối, dòng bị thay, bớt dòng đều bị báo', () => {
-  const was = { audit_log: { last_id: 9, hash: 'h9', rows: 9 }, submission_event: { last_id: 4, rows: 4 }, cold_archive: { default: { last_seq: 2, hash: 'c2', rows: 2 } } }
-  const ok = { audit_log: { hash: 'h9', rows: 9 }, submission_event: { max: 6, rows: 6 }, 'cold:default': { hash: 'c2', rows: 2 } }
+  const was = { audit_log: { 'org:default': { last_id: 9, hash: 'h9', rows: 9 }, 'org:orgb': { last_id: 8, hash: 'b8', rows: 4 }, legacy: { last_id: 3, hash: 'l3', rows: 3 } }, submission_event: { last_id: 4, rows: 4 }, cold_archive: { default: { last_seq: 2, hash: 'c2', rows: 2 } } }
+  const ok = { 'audit:org:default': { hash: 'h9', rows: 9 }, 'audit:org:orgb': { hash: 'b8', rows: 4 }, 'audit:legacy': { hash: 'l3', rows: 3 }, submission_event: { max: 6, rows: 6 }, 'cold:default': { hash: 'c2', rows: 2 } }
   assert.deepEqual(compareHeads(was, ok), [])
-  assert.match(compareHeads(was, { ...ok, audit_log: { hash: null, rows: 8 } }).join('|'), /mất dòng 9 đã được neo.*mất 1 dòng/)
-  assert.match(compareHeads(was, { ...ok, audit_log: { hash: 'khac', rows: 9 } }).join('|'), /bị sửa sau khi neo/)
+  assert.match(compareHeads(was, { ...ok, 'audit:org:default': { hash: null, rows: 8 } }).join('|'), /audit_log \(org:default\): mất dòng 9 đã được neo.*mất 1 dòng/)
+  assert.match(compareHeads(was, { ...ok, 'audit:org:default': { hash: 'khac', rows: 9 } }).join('|'), /bị sửa sau khi neo/)
+  const other = compareHeads(was, { ...ok, 'audit:org:orgb': { hash: null, rows: 0 } })
+  assert.ok(other.length && other.every((p) => p.includes('org:orgb')), 'chuỗi tổ chức B mất dòng thì chỉ báo chuỗi B, chuỗi default vẫn sạch')
+  assert.match(compareHeads(was, (({ 'audit:legacy': _gone, ...rest }) => rest)(ok)).join('|'), /audit_log \(legacy\): mất dòng 3/, 'cả chuỗi biến mất cũng bị báo')
   assert.match(compareHeads(was, { ...ok, submission_event: { max: 3, rows: 3 } }).join('|'), /mất các sự kiện cuối/)
   assert.match(compareHeads(was, { ...ok, 'cold:default': { hash: 'c2', rows: 1 } }).join('|'), /cold_archive \(default\): mất 1 dòng/)
 })

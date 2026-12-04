@@ -35,6 +35,7 @@ const RECENT = 10 // số mốc gần nhất kiểm liên kết mã băm
 const GRACE_MS = 15_000 // mốc đang ghi dở (đã lên S3, chưa vào CSDL) không bị coi là lệch
 const sha = (s) => createHash('sha256').update(s).digest('hex')
 const ORG = /^[a-z][a-z0-9_-]{1,30}$/
+const CHAIN = /^(legacy|platform|org:[a-z][a-z0-9_-]{1,30})$/ // tên chuỗi audit_log (11-audit.sql: cột chain)
 
 // Kho S3 riêng cho mốc neo (máy khác, khóa riêng); không đặt ANCHOR_S3_URL thì dùng kho S3 của hệ thống. Đặt URL mà thiếu khóa riêng
 // thì báo lỗi, không lặng lẽ dùng khóa của hệ thống gửi sang kho lạ.
@@ -44,10 +45,13 @@ function target() {
   return { url: env.ANCHOR_S3_URL, accessKey: env.ANCHOR_S3_ACCESS_KEY, secretKey: env.ANCHOR_S3_SECRET_KEY }
 }
 
-/** Đầu các chuỗi lúc này. Một câu lệnh nên cùng một ảnh chụp dữ liệu. audit_log được ghi tuần tự (khóa tư vấn) nên id tăng theo thứ tự commit. */
+/** Đầu các chuỗi lúc này. Một câu lệnh nên cùng một ảnh chụp dữ liệu. Mỗi chuỗi của audit_log (mỗi tổ chức một chuỗi, cộng chuỗi nền tảng và
+ *  chuỗi legacy của dòng cũ) được ghi tuần tự bằng một khóa tư vấn riêng, nên trong một chuỗi id tăng theo thứ tự commit. */
 export async function heads() {
   const [[text]] = await sql(`SELECT json_build_object(
-    'audit_log', (SELECT json_build_object('last_id', a.id, 'hash', a.entry_hash, 'rows', (SELECT count(*) FROM audit_log)) FROM audit_log a ORDER BY a.id DESC LIMIT 1),
+    'audit_log', (SELECT coalesce(json_object_agg(chain, h ORDER BY chain), '{}') FROM (
+      SELECT DISTINCT ON (a.chain) a.chain, json_build_object('last_id', a.id, 'hash', a.entry_hash, 'rows', (SELECT count(*) FROM audit_log c WHERE c.chain = a.chain)) h
+      FROM audit_log a ORDER BY a.chain, a.id DESC) t),
     'submission_event', (SELECT json_build_object('last_id', max(id), 'rows', count(*)) FROM submission_event HAVING count(*) > 0),
     'cold_archive', (SELECT coalesce(json_object_agg(org_id, h ORDER BY org_id), '{}') FROM (
       SELECT DISTINCT ON (a.org_id) a.org_id, json_build_object('last_seq', a.seq, 'hash', a.entry_hash, 'rows', (SELECT count(*) FROM cold_archive c WHERE c.org_id = a.org_id)) h
@@ -59,8 +63,9 @@ export async function heads() {
 export async function check(anchored, at = '') {
   if (!anchored) return []
   const parts = []
-  const a = anchored.audit_log
-  if (a) parts.push(`'audit_log', json_build_object('hash', (SELECT entry_hash FROM audit_log WHERE id = ${Number(a.last_id)}), 'rows', (SELECT count(*) FROM audit_log WHERE id <= ${Number(a.last_id)}))`)
+  for (const [name, a] of Object.entries(anchored.audit_log ?? {}).filter(([n]) => CHAIN.test(n))) {
+    parts.push(`${lit(`audit:${name}`)}, json_build_object('hash', (SELECT entry_hash FROM audit_log WHERE chain = ${lit(name)} AND id = ${Number(a.last_id)}), 'rows', (SELECT count(*) FROM audit_log WHERE chain = ${lit(name)} AND id <= ${Number(a.last_id)}))`)
+  }
   const e = anchored.submission_event
   if (e) parts.push(`'submission_event', json_build_object('max', (SELECT max(id) FROM submission_event), 'rows', (SELECT count(*) FROM submission_event WHERE id <= ${Number(e.last_id)}))`)
   const orgs = Object.entries(anchored.cold_archive ?? {}).filter(([org]) => ORG.test(org))
@@ -83,8 +88,7 @@ export function compareHeads(anchored, now, at = '') {
     if (rows < Number(was.rows)) problems.push(`${name}: mất ${Number(was.rows) - rows} dòng tính tới ${label} ${id}${when}`)
     else if (rows > Number(was.rows)) problems.push(`${name}: có ${rows - Number(was.rows)} dòng chèn thêm vào trước ${label} ${id}${when}`)
   }
-  const a = anchored.audit_log
-  if (a) chain('audit_log', 'dòng', a.last_id, now.audit_log, a)
+  for (const [name, a] of Object.entries(anchored.audit_log ?? {}).filter(([n]) => CHAIN.test(n))) chain(`audit_log (${name})`, 'dòng', a.last_id, now[`audit:${name}`], a)
   const e = anchored.submission_event
   if (e) {
     // Sự kiện duyệt không có khóa tuần tự: giao dịch commit trễ có thể thêm dòng id nhỏ hơn, nên chỉ coi "ít đi" là bất thường.
