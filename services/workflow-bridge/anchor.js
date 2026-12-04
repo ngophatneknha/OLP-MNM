@@ -24,6 +24,7 @@ import { createHash, createPublicKey, verify, X509Certificate } from 'node:crypt
 import { sql, lit } from './db.js'
 import { s3fetch } from './s3.js'
 import { ensureAnchorKey, signPayload, fingerprint } from './pki.js'
+import { natsConnect, ensureAnchorStream, publishAnchor, lastAnchorMessage } from './stream.js'
 
 const env = process.env
 const INTERVAL_S = Number(env.ANCHOR_INTERVAL_S ?? 60)
@@ -135,9 +136,21 @@ async function recentFromS3(limit = RECENT) {
   }
   return out
 }
+async function withNats(fn) {
+  if (!env.NATS_URL) return null
+  const nc = await natsConnect()
+  try { await ensureAnchorStream(nc); return await fn(nc) } finally { await nc.close().catch(() => {}) }
+}
+async function latestFromNats() {
+  return withNats(async (nc) => {
+    const m = await lastAnchorMessage(nc)
+    if (!m) return null
+    try { return { source: 'nats', ref: m.seq, ...JSON.parse(m.data) } } catch { return { source: 'nats', ref: m.seq } }
+  })
+}
 async function latestFromDb() {
-  const row = (await sql('SELECT id, doc, signature, cert_pem FROM chain_anchor ORDER BY id DESC LIMIT 1'))[0]
-  return row ? { source: 'db', ref: Number(row[0]), doc: row[1], signature: row[2], cert: row[3] } : null
+  const row = (await sql('SELECT id, doc, signature, cert_pem, (SELECT max(nats_seq) FROM chain_anchor) FROM chain_anchor ORDER BY id DESC LIMIT 1'))[0]
+  return row ? { source: 'db', ref: Number(row[0]), doc: row[1], signature: row[2], cert: row[3], natsSeq: row[4] === null ? 0 : Number(row[4]) } : null
 }
 
 /** Kiểm chữ ký một mốc neo bằng khóa neo của nền tảng (chứng thư trong mốc phải trùng chứng thư đang giữ). Trả null nếu đúng, ngược lại là lý do. */
@@ -165,16 +178,17 @@ export function checkLinks(anchors) {
 }
 
 /** Đọc mốc mới nhất từ mọi nơi cất. Trả về:
- *  newest: mốc hợp lệ mới nhất ở NGOÀI CSDL (S3); problems: dấu hiệu bị xóa, bị sửa (chữ ký sai, đứt chuỗi mốc, S3 thiếu mốc mà CSDL có);
- *  warnings: lệch không chứng tỏ mất dữ liệu; errors: không đọc được nơi cất. */
+ *  newest: mốc hợp lệ mới nhất ở NGOÀI CSDL (S3, NATS); problems: dấu hiệu bị xóa, bị sửa (chữ ký sai, đứt chuỗi mốc, S3 thiếu mốc
+ *  mà NATS hay CSDL có, stream NATS bị xóa); warnings: lệch không chứng tỏ mất dữ liệu (NATS tắt lúc neo, bảng chain_anchor thiếu dòng);
+ *  errors: không đọc được nơi cất. */
 export async function latest(certPem) {
   const problems = []
   const warnings = []
   const errors = []
   const read = async (fn, label) => fn().catch((err) => { errors.push(`${label}: ${err.message}`); return null })
-  const [recent, fromDb] = await Promise.all([read(recentFromS3, 'kho S3 mốc neo'), read(latestFromDb, 'bảng chain_anchor')])
+  const [recent, fromNats, fromDb] = await Promise.all([read(recentFromS3, 'kho S3 mốc neo'), read(latestFromNats, 'NATS DX_ANCHOR'), read(latestFromDb, 'bảng chain_anchor')])
   const fromS3 = recent?.at(-1) ?? null
-  const all = [...(recent ?? []), fromDb].filter(Boolean)
+  const all = [...(recent ?? []), fromNats, fromDb].filter(Boolean)
   for (const a of all) {
     const bad = verifyAnchor(a, certPem)
     a.valid = !bad
@@ -187,9 +201,15 @@ export async function latest(certPem) {
   const top = valid[0]
   const settled = top && Date.now() - Date.parse(top.body.at) > GRACE_MS // mốc đang ghi dở chưa tính là lệch
   if (settled) {
-    // S3 là nơi cất chính: thiếu mốc mới nhất (mà CSDL vẫn có) là đã bị xóa bớt.
+    // S3 là nơi cất chính: thiếu mốc mới nhất (mà NATS hay CSDL vẫn có) là đã bị xóa bớt.
     if (fromS3?.valid && fromS3.doc !== top.doc) problems.push(`kho S3 mốc neo: thiếu mốc mới nhất (${top.body.at}), chỉ còn mốc ${fromS3.body.at}`)
     if (!fromS3 && !errors.some((e) => e.startsWith('kho S3'))) problems.push(`kho S3 mốc neo: không còn mốc nào trong ${LOOKBACK_DAYS} ngày gần đây`)
+    if (fromNats?.valid && fromNats.doc !== top.doc) warnings.push(`NATS DX_ANCHOR: chưa có mốc mới nhất (${top.body.at}), có thể NATS tắt lúc neo`)
+    if (env.NATS_URL && !fromNats && !errors.some((e) => e.startsWith('NATS'))) warnings.push('NATS DX_ANCHOR: chưa có mốc nào')
+    // Stream cấm xóa tin nhưng người có quyền quản trị NATS vẫn xóa được cả stream: số thứ tự tụt dưới mức đã ghi là dấu hiệu đó.
+    if (env.NATS_URL && fromDb?.natsSeq && !errors.some((e) => e.startsWith('NATS')) && Number(fromNats?.ref ?? 0) < fromDb.natsSeq) {
+      problems.push(`NATS DX_ANCHOR: mất mốc neo (đã ghi tới tin ${fromDb.natsSeq}, nay chỉ còn tới ${fromNats?.ref ?? 0}); stream bị xóa hoặc tạo lại`)
+    }
     if (fromDb?.valid && fromDb.doc !== top.doc) warnings.push(`bảng chain_anchor: thiếu mốc mới nhất (${top.body.at})`)
   }
   return { newest, sources: all.map((a) => ({ source: a.source, ref: a.ref, at: a.body?.at, valid: a.valid })), problems, warnings, errors }
@@ -207,7 +227,7 @@ export async function anchorNow(opts = {}) {
 async function doAnchor({ ack = null, force = false }) {
   const key = await ensureAnchorKey()
   const read = await latest(key.certPem)
-  // Không đọc được kho S3 thì không biết mốc trước: dừng, khỏi neo đè lên một chuỗi chưa kiểm.
+  // Không đọc được kho S3 thì không biết mốc trước: dừng, khỏi neo đè lên một chuỗi chưa kiểm. NATS lỗi thì vẫn neo theo S3.
   const s3Error = read.errors.find((e) => e.startsWith('kho S3'))
   if (s3Error) throw new Error(s3Error)
   const newest = read.newest
@@ -230,10 +250,11 @@ async function doAnchor({ ack = null, force = false }) {
   const s3Key = keyOf(at, docSha)
   const put = await s3(objectPath(s3Key), { method: 'PUT', body: JSON.stringify(anchor) })
   if (!put.ok) throw new Error(`không ghi được mốc neo lên S3 (${put.status})`)
+  const natsSeq = await withNats((nc) => publishAnchor(nc, anchor, docSha)).catch((err) => { console.error('Mốc neo: chưa ghi được lên NATS:', err.message); return null })
   await sql(`INSERT INTO chain_anchor (at, doc, doc_sha256, signature, cert_pem, s3_key, nats_seq, incidents)
-    VALUES (${lit(at)}, ${lit(doc)}, ${lit(docSha)}, ${lit(anchor.signature)}, ${lit(key.certPem)}, ${lit(s3Key)}, NULL, ${incidents.total - incidents.acknowledged})`)
+    VALUES (${lit(at)}, ${lit(doc)}, ${lit(docSha)}, ${lit(anchor.signature)}, ${lit(key.certPem)}, ${lit(s3Key)}, ${natsSeq ?? 'NULL'}, ${incidents.total - incidents.acknowledged})`)
   lastAt = Date.now()
-  return { at, sha256: docSha, s3_key: s3Key, heads: cur, problems, incidents }
+  return { at, sha256: docSha, s3_key: s3Key, nats_seq: natsSeq, heads: cur, problems, incidents }
 }
 
 /** Phần mốc neo của GET /audit/verify. */

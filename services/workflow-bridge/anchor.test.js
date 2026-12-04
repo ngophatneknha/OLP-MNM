@@ -62,3 +62,16 @@ test('ANCHOR-U5 so đầu chuỗi: khớp thì không lỗi; mất dòng cuối,
   assert.match(compareHeads(was, { ...ok, submission_event: { max: 3, rows: 3 } }).join('|'), /mất các sự kiện cuối/)
   assert.match(compareHeads(was, { ...ok, 'cold:default': { hash: 'c2', rows: 1 } }).join('|'), /cold_archive \(default\): mất 1 dòng/)
 })
+
+test('ANCHOR-U6 (nghịch) stream mốc neo cấm xóa tin và cấm dọn, giữ mãi, không trùng chủ đề dx.>; tài khoản bridge không có quyền sửa, xóa stream đó', async () => {
+  const { ANCHOR_CONFIG } = await import('./stream.js')
+  const { readFileSync } = await import('node:fs')
+  assert.equal(ANCHOR_CONFIG.deny_delete, true)
+  assert.equal(ANCHOR_CONFIG.deny_purge, true)
+  assert.equal(ANCHOR_CONFIG.max_age, 0, 'giữ mãi')
+  assert.ok(ANCHOR_CONFIG.subjects.every((s) => !s.startsWith('dx.')))
+  const conf = readFileSync(new URL('../../infra/nats/nats.conf', import.meta.url), 'utf8')
+  const bridge = conf.slice(conf.indexOf('user: bridge'), conf.indexOf('user: reader'))
+  assert.match(bridge, /STREAM\.CREATE\.DX_ANCHOR/)
+  assert.doesNotMatch(bridge, /(UPDATE|DELETE|PURGE)\.DX_ANCHOR|MSG\.DELETE|DX_ANCHOR\.\>/)
+})
