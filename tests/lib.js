@@ -42,20 +42,36 @@ export function sql(query, db = 'dxlab') {
 }
 
 const cache = new Map()
-export async function login(user, password = PASSWORD, client = 'dxlab-cli') {
+const pending = new Map()
+/** Đăng nhập bằng mật khẩu (ROPC). Keycloak 26 từ chối mọi lần đăng nhập khác của CÙNG một người khi một lần đang xử lý
+ *  (chống dò mật khẩu song song; trả "Invalid user credentials", sự kiện user_temporarily_disabled, không tính là sai mật khẩu).
+ *  Vì vậy trong một tiến trình, các lời gọi đồng thời cho cùng người dùng chờ chung một lần đăng nhập; giữa các tệp kiểm thử
+ *  (tiến trình khác nhau) thì thử lại sau một khoảng ngẫu nhiên để không đụng nhau lần nữa. */
+export function login(user, password = PASSWORD, client = 'dxlab-cli') {
   const key = `${user}/${client}`
-  if (password === PASSWORD && cache.has(key) && cache.get(key).exp > Date.now()) return cache.get(key).token
+  if (password === PASSWORD && cache.has(key) && cache.get(key).exp > Date.now()) return Promise.resolve(cache.get(key).token)
+  if (password !== PASSWORD) return requestToken(user, password, client)
+  if (!pending.has(key)) {
+    pending.set(key, requestToken(user, password, client)
+      .then((token) => { cache.set(key, { token, exp: Date.now() + 200_000 }); return token })
+      .finally(() => pending.delete(key)))
+  }
+  return pending.get(key)
+}
+/** Gọi cấp token bằng mật khẩu, trả JSON của Keycloak. `retry`: mật khẩu chắc chắn đúng, bị từ chối chỉ vì đụng một lần đăng
+ *  nhập khác của cùng người (xem login) nên thử lại; ca kiểm sai mật khẩu thì không thử lại. */
+export async function passwordGrant(user, password, client = 'dxlab-cli', { retry = true } = {}) {
   let res
-  for (let i = 0; i < 4; i += 1) { // Keycloak đôi khi từ chối thoáng qua khi nhiều tệp kiểm thử đăng nhập cùng lúc
+  for (let i = 0; i < 8; i += 1) {
     res = await fetch(TOKEN_URL, { method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: client, username: user, password }) })
-    if (res.ok || password !== PASSWORD) break
-    await wait(1500)
+    if (res.ok || !retry) break
+    await res.arrayBuffer()
+    await wait(300 + Math.floor(Math.random() * 1200))
   }
   if (!res.ok) throw new Error(`đăng nhập ${user}: ${res.status} ${await res.text()}`)
-  const token = (await res.json()).access_token
-  if (password === PASSWORD) cache.set(key, { token, exp: Date.now() + 200_000 })
-  return token
+  return res.json()
 }
+const requestToken = async (user, password, client) => (await passwordGrant(user, password, client, { retry: password === PASSWORD })).access_token
 // staffb1, managerb1, directorb1 thuộc tổ chức B (org_id = orgb), dùng để kiểm tra cách ly giữa các tổ chức.
 export const ROLE = { staff1: 'staff', staff2: 'staff', manager1: 'manager', director1: 'director', accountant1: 'accountant', staffb1: 'staff', managerb1: 'manager', directorb1: 'director' }
 

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import net from 'node:net'
 import { readFileSync } from 'node:fs'
-import { KC, GW, WEB, ROOT, login, as, gqlRaw, publishApp, submit, act, waitStatus, status, sql, until, b64u, run } from './lib.js'
+import { KC, GW, WEB, ROOT, PASSWORD, login, passwordGrant, as, gqlRaw, publishApp, submit, act, waitStatus, status, sql, until, b64u, run } from './lib.js'
 
 const jwt = (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url'))
 const open = (port) => new Promise((ok) => {
@@ -99,7 +99,7 @@ describe('T1-SSO: Định danh và đăng nhập một lần (Keycloak, OIDC)', 
     assert.match(staff.location, /code=/, 'nhân viên đăng nhập thẳng bằng mật khẩu')
   })
   test('T1-SSO-09 đăng xuất thu hồi phiên làm mới', async () => {
-    const { refresh_token } = await (await fetch(tokenUrl, form({ grant_type: 'password', client_id: 'dxlab-cli', username: 'staff2', password: 'dxlab-dev' }))).json()
+    const { refresh_token } = await passwordGrant('staff2', PASSWORD)
     const out = await fetch(`${KC}/realms/dxlab/protocol/openid-connect/logout`, form({ client_id: 'dxlab-cli', refresh_token }))
     assert.ok(out.status < 300)
     const again = await fetch(tokenUrl, form({ grant_type: 'refresh_token', client_id: 'dxlab-cli', refresh_token }))
