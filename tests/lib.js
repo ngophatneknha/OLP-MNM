@@ -27,16 +27,22 @@ export const PASSWORD = 'dxlab-dev'
  * Kết nối giữ sống bị cổng đóng (sau 60 giây rảnh) trong lúc vòng sự kiện của Node đang bị chặn bởi sql()/run() (execFileSync,
  * vd. chờ khóa ACCESS EXCLUSIVE của ALTER TABLE): bộ hẹn giờ đóng kết nối rảnh của fetch không chạy được, nên lần gọi sau đi trên
  * kết nối đã chết và lỗi "other side closed" trước khi có phản hồi. Yêu cầu GET/HEAD (idempotent, RFC 9110 mục 9.2.2) thì gửi
- * lại một lần trên kết nối mới; yêu cầu ghi không gửi lại để không ghi hai lần.
+ * lại; truy vấn GraphQL `query` (chỉ đọc, gửi bằng POST) cũng vậy. Mỗi lần hỏng loại bỏ một kết nối chết khỏi bể kết nối, mà bể có
+ * thể còn vài kết nối cùng chết, nên gửi lại tối đa 3 lần. Yêu cầu ghi (`mutation`, POST khác) không gửi lại để không ghi hai lần.
  */
+const graphqlQuery = (body) => { try { return /^\s*(query\b|\{)/.test(JSON.parse(body).query) } catch { return false } }
 export async function gwFetch(url, init = {}) {
-  const idempotent = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase())
+  const method = (init.method ?? 'GET').toUpperCase()
+  const idempotent = ['GET', 'HEAD'].includes(method) || (method === 'POST' && graphqlQuery(init.body))
+  let resent = 0
   for (let attempt = 1; ; attempt++) {
     let res
     try {
       res = await fetch(url, init)
     } catch (err) {
-      if (!idempotent || attempt > 1 || err.cause?.code !== 'UND_ERR_SOCKET') throw err
+      if (!idempotent || resent >= 3 || err.cause?.code !== 'UND_ERR_SOCKET') throw err
+      resent += 1
+      attempt -= 1
       continue
     }
     if (res.status !== 429 || attempt >= 3) return res
@@ -88,7 +94,7 @@ const requestToken = async (user, password, client) => (await passwordGrant(user
 export const ROLE = { staff1: 'staff', staff2: 'staff', manager1: 'manager', director1: 'director', accountant1: 'accountant', staffb1: 'staff', managerb1: 'manager', directorb1: 'director' }
 
 export async function gqlRaw(token, query, variables, role) {
-  const res = await fetch(`${GW}/v1/graphql`, {
+  const res = await gwFetch(`${GW}/v1/graphql`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(role ? { 'x-hasura-role': role } : {}) },
     body: JSON.stringify({ query, variables }),
