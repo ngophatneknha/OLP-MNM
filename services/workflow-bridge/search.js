@@ -108,9 +108,12 @@ async function extractedText(att, mime) {
   }
 }
 
+/** Loại tệp nếu tệp được gửi sang trạm đọc chữ (bật trạm, PDF/ảnh không quá 10 MB); null nếu không. */
+const extractable = (att) => EXTRACTOR_URL && att.size <= 10 * 1024 * 1024 ? extractMime(att) : null
+
 /** Văn bản của tệp; null = tệp không phải dạng chữ (bỏ qua hẳn), undefined = đọc lỗi tạm thời (thử lại). */
 async function fileText(att) {
-  const mime = EXTRACTOR_URL && att.size <= 10 * 1024 * 1024 ? extractMime(att) : null
+  const mime = extractable(att)
   if (mime) return extractedText(att, mime)
   if (!(att.content_type?.startsWith('text/') || TEXTY.test(att.name)) || att.size > 1_000_000) return null
   try {
@@ -157,38 +160,47 @@ export async function syncIndex() {
     attachments { id name size content_type object_key } } }`)
   const docs = []
   const skipped = []
-  for (const s of data.submission) {
-    const title = `${s.app.name} số ${s.no}`
-    // shortcut: hồ sơ không chia đoạn (thường ngắn); hồ sơ rất dài thì phần cuối không được nhúng, chỉ tìm theo từ khóa.
-    const items = [{ id: `sub-${s.id}`, parent: `sub-${s.id}`, submission_id: s.id, kind: 'submission', title, name: null, text: submissionText(s) }] // name có mặt (dù rỗng): mẫu nhúng dùng {{doc.name}}, thiếu trường là Meilisearch từ chối cả lô
-    for (const a of s.attachments) {
-      const key = `att-${a.id}`
-      if (seen.has(key)) continue
-      const text = await fileText(a)
-      if (text) chunks(text).forEach((part, i) => items.push({ id: `${key}-${i}`, parent: key, submission_id: s.id, kind: 'file', title, name: a.name, text: part }))
-      else if (text === null) skipped.push(key)
-      else if (fails.set(key, (fails.get(key) ?? 0) + 1).get(key) >= 3) skipped.push(key)
-    }
-    for (const d of items) {
-      const hash = createHash('sha256').update(JSON.stringify(d)).digest('hex')
-      if (seen.get(d.id) !== hash) docs.push([d, hash])
-    }
+  let sent = 0
+  const stage = (d) => {
+    const hash = createHash('sha256').update(JSON.stringify(d)).digest('hex')
+    if (seen.get(d.id) !== hash) docs.push([d, hash])
   }
-  if (docs.length) {
+  // Đẩy phần đã đọc vào Meilisearch. Gọi giữa chừng (trước khi gửi một tệp sang trạm đọc chữ, có thể mất vài phút trên máy yếu)
+  // để tệp đã đọc xong tìm được ngay, không phải chờ hết lần nạp. Mọi đoạn của một tệp được xếp hàng cùng lúc nên luôn vào cùng một đợt.
+  const flush = async () => {
+    const batch = docs.splice(0)
+    if (!batch.length) return
     await ensureIndex()
-    for (let i = 0; i < docs.length; i += BATCH) {
-      const part = docs.slice(i, i + BATCH)
+    for (let i = 0; i < batch.length; i += BATCH) {
+      const part = batch.slice(i, i + BATCH)
       const task = await meili('POST', `/indexes/${INDEX}/documents?primaryKey=id`, part.map(([d]) => d))
       await waitTask(task.taskUid)
       if (VECTOR) for (const [d] of part) vectorQueue.set(d.id, d)
       for (const [d, hash] of part) seen.set(d.id, hash)
+      sent += part.length
     }
     // Chỉ đánh dấu cả tệp (parent, để lần sau khỏi đọc lại) khi mọi đoạn của nó đã nạp xong.
-    for (const [d, hash] of docs) seen.set(d.parent, seen.get(d.parent) ?? hash)
+    for (const [d, hash] of batch) seen.set(d.parent, seen.get(d.parent) ?? hash)
   }
+  for (const s of data.submission) {
+    const title = `${s.app.name} số ${s.no}`
+    // shortcut: hồ sơ không chia đoạn (thường ngắn); hồ sơ rất dài thì phần cuối không được nhúng, chỉ tìm theo từ khóa.
+    stage({ id: `sub-${s.id}`, parent: `sub-${s.id}`, submission_id: s.id, kind: 'submission', title, name: null, text: submissionText(s) }) // name có mặt (dù rỗng): mẫu nhúng dùng {{doc.name}}, thiếu trường là Meilisearch từ chối cả lô
+    for (const a of s.attachments) {
+      const key = `att-${a.id}`
+      if (seen.has(key)) continue
+      if (extractable(a)) await flush()
+      const text = await fileText(a)
+      if (text) chunks(text).forEach((part, i) => stage({ id: `${key}-${i}`, parent: key, submission_id: s.id, kind: 'file', title, name: a.name, text: part }))
+      else if (text === null) skipped.push(key)
+      else if (fails.set(key, (fails.get(key) ?? 0) + 1).get(key) >= 3) skipped.push(key)
+    }
+    if (docs.length >= BATCH) await flush()
+  }
+  await flush()
   for (const key of skipped) seen.set(key, '-') // chỉ đánh dấu sau khi cả lần nạp thành công
   if (VECTOR) await flushVectors()
-  return docs.length
+  return sent
 }
 
 /** Đưa hàng chờ sang Qdrant. Dịch vụ nhúng hay Qdrant chết thì chỉ ghi log và giữ hàng chờ: tìm từ khóa vẫn đủ dữ liệu, ngữ nghĩa bù sau. */
