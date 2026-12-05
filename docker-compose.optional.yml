@@ -59,7 +59,9 @@ services:
 
   # TLS tại biên: Caddy cấp chứng chỉ nội bộ (tls internal) cho web, API và đăng nhập. Triển khai thật thì thay bằng tên miền để Caddy tự lấy chứng chỉ Let's Encrypt.
   caddy:
-    image: caddy:2.8.4-alpine
+    # Cùng ảnh Caddy tự dựng với profile waf (Caddy 2.11.7, thư viện Go đã vá): image caddy dựng sẵn trên Docker Hub còn hàng chục
+    # lỗ hổng HIGH của thư viện Go kèm theo. Coraza nằm trong ảnh nhưng chỉ chạy khi Caddyfile gọi `coraza_waf`.
+    build: ./infra/coraza
     profiles: ["tls"]
     restart: unless-stopped
     volumes:

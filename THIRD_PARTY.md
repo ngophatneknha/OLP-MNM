@@ -20,7 +20,7 @@ Các thành phần chạy dưới dạng **container độc lập, không sửa 
 | SeaweedFS | 4.53 | Apache-2.0 | `LICENSE` trong github.com/seaweedfs/seaweedfs | ☑ |
 | Flowable (REST) | 7.2.0 | Apache-2.0 | `LICENSE` trong github.com/flowable/flowable-engine | ☑ |
 | ClamAV (trạm kiểm dịch mã độc) | 1.4.3 | GPL-2.0 | `COPYING.txt` trong github.com/Cisco-Talos/clamav (GitHub báo GPL-2.0) | ☑ |
-| Caddy (TLS tại biên, tùy chọn; image `caddy`, và nền của ảnh Coraza dựng từ `infra/coraza`) | 2.8.4 (profile `tls`), 2.11.4 (ảnh Coraza) | Apache-2.0 | `LICENSE` trong github.com/caddyserver/caddy | ☑ |
+| Caddy (TLS tại biên và tường lửa ứng dụng, tùy chọn; profile `tls` và `waf` cùng dùng ảnh dựng từ `infra/coraza`) | 2.11.7 | Apache-2.0 | `LICENSE` trong github.com/caddyserver/caddy | ☑ |
 | Coraza + coraza-caddy (tường lửa ứng dụng, tùy chọn) | 2.6.2 | Apache-2.0 | `LICENSE` trong github.com/corazawaf/coraza-caddy | ☑ |
 | OWASP Core Rule Set (bộ luật của Coraza, tùy chọn) | đi kèm coraza-caddy | Apache-2.0 | `LICENSE` trong github.com/coreruleset/coreruleset | ☑ |
 | OpenBao (két bí mật, tùy chọn) | 2.1.0 | MPL-2.0 | `LICENSE` trong github.com/openbao/openbao | ☑ |
@@ -30,13 +30,14 @@ Các thành phần chạy dưới dạng **container độc lập, không sửa 
 | Alpine Linux (tải mô hình nhúng một lần bằng `wget` của BusyBox, tùy chọn, profile `vector`; image `alpine`) | 3.24.4 | MIT (image), GPL-2.0 (BusyBox) | `LICENSE` trong gitlab.alpinelinux.org/alpine/docker-alpine; `LICENSE` trong busybox.net | ☑ |
 | Ollama (mô hình AI chạy tại chỗ, tùy chọn) | 0.5.7 | MIT | `LICENSE` trong github.com/ollama/ollama | ☑ |
 | Prometheus (giám sát, tùy chọn) | 2.55.1 | Apache-2.0 | `LICENSE` trong github.com/prometheus/prometheus | ☑ |
-| poppler-utils (`pdftotext`, `pdftoppm`; trạm đọc chữ, tùy chọn) | gói Debian của image `python:3.12.13-slim` | GPL-2.0-or-later | `COPYING` trong gitlab.freedesktop.org/poppler/poppler | ☑ |
-| Tesseract OCR (trạm đọc chữ, tùy chọn) | gói Debian của image `python:3.12.13-slim` | Apache-2.0 | `LICENSE` trong github.com/tesseract-ocr/tesseract (GitHub báo Apache-2.0) | ☑ |
+| poppler-utils (`pdftotext`, `pdftoppm`; trạm đọc chữ, tùy chọn) | 25.12.0 (gói Alpine `poppler-utils` 25.12.0-r1 của image `python:3.12.13-alpine3.24`) | GPL-2.0-or-later | `COPYING` trong gitlab.freedesktop.org/poppler/poppler | ☑ |
+| Tesseract OCR (trạm đọc chữ, tùy chọn) | 5.5.2 (gói Alpine `tesseract-ocr` 5.5.2-r0, kèm `tesseract-ocr-data-vie`, `-eng`, của image `python:3.12.13-alpine3.24`) | Apache-2.0 | `LICENSE` trong github.com/tesseract-ocr/tesseract (GitHub báo Apache-2.0) | ☑ |
+| Liberation Fonts (phông thay cho Helvetica, Times, Courier khi `pdftoppm` vẽ trang PDF để OCR; trạm đọc chữ, tùy chọn) | 2.1.5 (gói Alpine `font-liberation` 2.1.5-r2) | OFL-1.1 | `LICENSE` trong github.com/liberationfonts/liberation-fonts | ☑ |
 | DuckDB (SQL trên kho lạnh, tùy chọn; gói `duckdb` cài trong ảnh dựng từ `infra/duckdb`) | 1.1.3 | MIT | `LICENSE` trong github.com/duckdb/duckdb (GitHub báo MIT) | ☑ |
 | PyIceberg (bảng Apache Iceberg của kho lạnh, tùy chọn; gói `pyiceberg` trong ảnh `infra/duckdb`) | 0.10.0 | Apache-2.0 | `LICENSE` trong github.com/apache/iceberg-python, thẻ pyiceberg-0.10.0 | ☑ |
-| Apache Arrow (`pyarrow`, đọc ghi Parquet và S3 cho PyIceberg, tùy chọn) | 21.0.0 | Apache-2.0 | `LICENSE.txt` trong github.com/apache/arrow, thẻ apache-arrow-21.0.0 | ☑ |
+| Apache Arrow (`pyarrow`, đọc ghi Parquet và S3 cho PyIceberg, tùy chọn) | 23.0.1 | Apache-2.0 | `LICENSE.txt` trong github.com/apache/arrow, thẻ apache-arrow-23.0.1 | ☑ |
 | SQLAlchemy (danh mục Iceberg trong PostgreSQL, tùy chọn) | 2.0.45 | MIT | `LICENSE` trong github.com/sqlalchemy/sqlalchemy, thẻ rel_2_0_45 | ☑ |
-| pg8000 (trình điều khiển PostgreSQL thuần Python cho danh mục Iceberg, tùy chọn; chọn thay psycopg2 vì psycopg2 là LGPL) | 1.31.2 | BSD-3-Clause | trường license trên pypi.org/project/pg8000 và `LICENSE` trong github.com/tlocke/pg8000 | ☑ |
+| pg8000 (trình điều khiển PostgreSQL thuần Python cho danh mục Iceberg, tùy chọn; chọn thay psycopg2 vì psycopg2 là LGPL) | 1.31.5 | BSD-3-Clause | trường license trên pypi.org/project/pg8000 và `LICENSE` trong github.com/tlocke/pg8000 | ☑ |
 | VictoriaLogs (kho nhật ký tập trung, tùy chọn, profile `logs`; image `victoriametrics/victoria-logs`, bản cộng đồng) | 1.53.0 | Apache-2.0 | `LICENSE` trong github.com/VictoriaMetrics/VictoriaLogs, thẻ v1.53.0 | ☑ |
 | docker-socket-proxy (cổng chỉ đọc tới Docker API cho Vector, tùy chọn, profile `logs`; image `tecnativa/docker-socket-proxy`; bên trong là HAProxy, GPL-2.0, chạy container riêng, không sửa) | 0.5.0 | Apache-2.0 (HAProxy: GPL-2.0) | `LICENSE.txt` trong github.com/Tecnativa/docker-socket-proxy, thẻ v0.5.0 | ☑ |
 | Vector (bộ gom nhật ký, tùy chọn, profile `logs`; image `timberio/vector`) | 0.61.0 | MPL-2.0 | `LICENSE` trong github.com/vectordotdev/vector, thẻ v0.61.0 | ☑ |
@@ -46,7 +47,7 @@ Các thành phần chạy dưới dạng **container độc lập, không sửa 
 | python-pkcs11 (gọi PKCS#11 từ Python, tùy chọn, profile `hsm`) | 0.10.1 | MIT | `License-Expression` trong `METADATA` của gói đã cài; `LICENSE` trong github.com/pyauth/python-pkcs11 | ☑ |
 | asn1crypto (mã hóa khóa công khai EC sang SPKI cho python-pkcs11, tùy chọn, profile `hsm`) | 1.5.1 | MIT | `License` trong `METADATA` của gói đã cài; `LICENSE` trong github.com/wbond/asn1crypto | ☑ |
 | Natural Earth 1:10m (dữ liệu ranh giới cho nền bản đồ `web/public/basemap-vn.json`, đã rút gọn) | 5.1.2 | Public domain | `LICENSE.md` trong github.com/nvkelso/natural-earth-vector, thẻ v5.1.2 | ☑ |
-| Python (image `python:3.12.13-slim`, nền của ảnh DuckDB và trạm đọc chữ; `python:3.12.13-alpine3.24`, nền của trạm HSM) | 3.12.13 | PSF-2.0 | `LICENSE` trong github.com/python/cpython | ☑ |
+| Python (image `python:3.12.13-alpine3.24`, nền của ảnh DuckDB, trạm đọc chữ và trạm HSM) | 3.12.13 | PSF-2.0 | `LICENSE` trong github.com/python/cpython | ☑ |
 | Node.js (image `node`) | 22.19.0 | MIT | `LICENSE` trong github.com/nodejs/node | ☑ |
 | nginx (image phục vụ tệp tĩnh) | 1.30.8 | BSD-2-Clause | `LICENSE` trong github.com/nginx/nginx | ☑ |
 | curl (image `curlimages/curl`, nạp cấu hình Hasura) | 8.10.1 | giấy phép curl (kiểu MIT) | `COPYING` trong github.com/curl/curl | ☑ |
