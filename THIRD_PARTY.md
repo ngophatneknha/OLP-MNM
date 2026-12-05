@@ -33,7 +33,7 @@ Các thành phần chạy dưới dạng **container độc lập, không sửa 
 | poppler-utils (`pdftotext`, `pdftoppm`; trạm đọc chữ, tùy chọn) | 25.12.0 (gói Alpine `poppler-utils` 25.12.0-r1 của image `python:3.12.13-alpine3.24`) | GPL-2.0-or-later | `COPYING` trong gitlab.freedesktop.org/poppler/poppler | ☑ |
 | Tesseract OCR (trạm đọc chữ, tùy chọn) | 5.5.2 (gói Alpine `tesseract-ocr` 5.5.2-r0, kèm `tesseract-ocr-data-vie`, `-eng`, của image `python:3.12.13-alpine3.24`) | Apache-2.0 | `LICENSE` trong github.com/tesseract-ocr/tesseract (GitHub báo Apache-2.0) | ☑ |
 | Liberation Fonts (phông thay cho Helvetica, Times, Courier khi `pdftoppm` vẽ trang PDF để OCR; trạm đọc chữ, tùy chọn) | 2.1.5 (gói Alpine `font-liberation` 2.1.5-r2) | OFL-1.1 | `LICENSE` trong github.com/liberationfonts/liberation-fonts | ☑ |
-| DuckDB (SQL trên kho lạnh, tùy chọn; gói `duckdb` cài trong ảnh dựng từ `infra/duckdb`) | 1.1.3 | MIT | `LICENSE` trong github.com/duckdb/duckdb (GitHub báo MIT) | ☑ |
+| DuckDB (SQL trên kho lạnh, tùy chọn; gói `duckdb` cài trong ảnh dựng từ `infra/duckdb`) | 1.3.2 | MIT | `LICENSE` trong github.com/duckdb/duckdb (GitHub báo MIT) | ☑ |
 | PyIceberg (bảng Apache Iceberg của kho lạnh, tùy chọn; gói `pyiceberg` trong ảnh `infra/duckdb`) | 0.10.0 | Apache-2.0 | `LICENSE` trong github.com/apache/iceberg-python, thẻ pyiceberg-0.10.0 | ☑ |
 | Apache Arrow (`pyarrow`, đọc ghi Parquet và S3 cho PyIceberg, tùy chọn) | 23.0.1 | Apache-2.0 | `LICENSE.txt` trong github.com/apache/arrow, thẻ apache-arrow-23.0.1 | ☑ |
 | SQLAlchemy (danh mục Iceberg trong PostgreSQL, tùy chọn) | 2.0.45 | MIT | `LICENSE` trong github.com/sqlalchemy/sqlalchemy, thẻ rel_2_0_45 | ☑ |
