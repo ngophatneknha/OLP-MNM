@@ -225,7 +225,7 @@ Giới hạn nói thẳng: mã ứng dụng (`app.key`) vẫn duy nhất toàn h
 | Z-10 | **Bộ điều khiển GitOps** `scripts/gitops.sh`: kéo nhánh theo dõi, kiểm cấu hình, triển khai, kiểm sức khỏe; hỏng thì tự hoàn tác về bản tốt và chặn bản hỏng tới khi có bản sửa; không có bản mới thì sửa lệch (dịch vụ bị dừng, bị đổi tay); `rollout` triển khai lần lượt nhiều máy qua ssh, dừng ở máy đầu tiên hỏng; chạy thành dịch vụ hệ thống (`infra/gitops/dxlab-gitops.service`) | GITOPS-01 đến GITOPS-04 (`tests/gitops.test.js`, kho Git thật, Docker được thay bằng tệp ghi lệnh), OPS-GITOPS. Cùng nguyên tắc với ArgoCD/Flux nhưng cho Docker Compose, không phải ArgoCD/Flux (cần Kubernetes); hoàn tác không hạ lược đồ CSDL (migration chỉ tiến); chưa có giao diện xem cả cụm |
 | Z-04 | **Ẩn thông tin cá nhân** (email, số điện thoại, CCCD, số thẻ) trước khi gửi tới máy chủ AI; kiểm bằng máy chủ AI giả ghi lại nội dung nhận được | Nhận dạng theo mẫu, chưa nhận được họ tên và địa chỉ |
 
-## Bản vá bảo mật của 2.6.1 (04/12/2026)
+## Bản vá bảo mật của 2.7.0 (04/12/2026)
 
 Ca nghịch (chứng minh lỗ hổng đã bị chặn) ghi "nghịch". Ca nào cần hệ thống thật mà môi trường soạn bản vá không có Docker thì chưa chạy ở đó, ghi "chờ CI"; ca chỉ đọc cấu hình hoặc chạy script thì đã chạy được.
 

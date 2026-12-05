@@ -9,9 +9,9 @@ SPDX-License-Identifier: Apache-2.0
 
 ## [Unreleased]
 
-## [2.6.1] - 2026-12-05
+## [2.7.0] - 2026-12-05
 
-Bản vá bảo mật cho 2.6.0, các lỗi tìm ra khi chạy toàn bộ kiểm thử trên Docker, và hai thành phần tùy chọn của Z-07, Z-09: khóa ký số trong HSM, thiết bị nói OPC UA. Nâng cấp từ 2.5.0 hay 2.6.0: `docs/VAN_HANH.md`, mục "Nâng cấp từ 2.5.0 lên 2.6.x".
+Bản vá bảo mật cho 2.6.0, các lỗi tìm ra khi chạy toàn bộ kiểm thử trên Docker, và hai thành phần tùy chọn của Z-07, Z-09: khóa ký số trong HSM, thiết bị nói OPC UA. Nâng cấp từ 2.5.0 hay 2.6.0: `docs/VAN_HANH.md`, mục "Nâng cấp từ 2.5.0 lên 2.7.0".
 
 ### Added
 - Thu hồi chứng thư người ký: giám đốc gọi `POST /pki/revoke` (mọi chứng thư của người đó trong tổ chức, kèm lý do theo RFC 5280); `GET /pki/crl` trả CRL X.509 v2 do CA của tổ chức ký (có cRLNumber, authorityKeyIdentifier, ký trong HSM nếu khóa CA ở đó). Chữ ký làm sau lúc thu hồi bị báo không hợp lệ, chữ ký trước đó vẫn hợp lệ; lần ký sau người đó được cấp chứng thư mới. Bảng `pki_revocation` chỉ thêm. Ca PKI-08 kiểm CRL bằng OpenSSL.

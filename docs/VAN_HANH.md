@@ -110,9 +110,9 @@ docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile op
 
 Giới hạn (shortcut): cổng chỉ đọc (không ghi xuống PLC, không gọi method); phải khai từng nút, chưa tự duyệt (browse) cây nút; hàng đợi khi bridge sập chỉ nằm trong bộ nhớ (cổng khởi động lại thì mất phần chưa gửi); chưa có cảnh báo OPC UA (Alarms & Conditions) hay lịch sử (HistoryRead). Máy giả lập tự nhận mọi chứng thư máy khách, chỉ dùng để chạy thử.
 
-### Nâng cấp từ 2.5.0 lên 2.6.x
+### Nâng cấp từ 2.5.0 lên 2.7.0
 
-2.6.0 chưa gắn thẻ phát hành nên bản đầu tiên của nhánh này là 2.6.1; các bước dưới đúng cho cả hai. Từ 2.6.1 có thêm HSM (profile `hsm`) và cổng OPC UA (profile `opcua`), đều tùy chọn: biến mới trong `.env.example` có mặc định là tắt.
+2.6.0 chưa gắn thẻ phát hành nên bản đầu tiên sau 2.5.0 là 2.7.0; các bước dưới đúng cho cả hai. Từ 2.7.0 có thêm HSM (profile `hsm`) và cổng OPC UA (profile `opcua`), đều tùy chọn: biến mới trong `.env.example` có mặc định là tắt.
 
 1. Sao lưu trước (`sh scripts/backup.sh`, xem mục Sao lưu và khôi phục ở đầu tài liệu).
 2. Chạy `sh scripts/gitops.sh apply` (hoặc `git pull`, `docker compose up -d --build`, `sh scripts/migrate.sh`, `docker compose up -d --force-recreate apisix keycloak workflow-bridge hasura-init`). Bảng mới: `ngsi_subscription` (09), `stream_cursor`, `stream_published` (10), `audit_log`, `lake_event` (11). Dữ liệu cũ không có lịch sử trong `audit_log`: lịch sử bắt đầu từ lúc nâng cấp. Ảnh `lakehouse` cần dựng lại (`--build`) để `lake.sh` ghi `lake_event`.

@@ -18,8 +18,8 @@ Trong báo cáo, hãy nêu: phiên bản (hoặc mã commit), cách tái hiện 
 
 | Phiên bản | Hỗ trợ bản vá bảo mật |
 |---|---|
-| 2.6.x (nhánh `main`, bản đầu tiên gắn thẻ là `v2.6.1`) | có |
-| 2.5.x trở xuống | không: nâng cấp lên 2.6.x (xem `docs/VAN_HANH.md`, mục "Nâng cấp từ 2.5.0 lên 2.6.x") |
+| 2.7.x (nhánh `main`, bản đầu tiên gắn thẻ sau 2.5.0 là `v2.7.0`) | có |
+| 2.6.x trở xuống | không: nâng cấp lên 2.7.x (xem `docs/VAN_HANH.md`, mục "Nâng cấp từ 2.5.0 lên 2.7.0") |
 
 Chỉ bản mới nhất được vá. Đây là dự án dự thi (OLP PMNM 2026) do một nhóm nhỏ làm; chưa có cam kết bảo trì dài hạn sau kỳ thi.
 
