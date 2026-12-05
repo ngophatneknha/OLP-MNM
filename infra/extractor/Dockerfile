@@ -13,5 +13,6 @@ COPY server.py /server.py
 ENV XDG_CACHE_HOME=/tmp
 USER extractor
 EXPOSE 8000
-HEALTHCHECK --interval=15s --timeout=3s --start-period=5s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"
+# Kiểm sức khỏe bằng wget của busybox: khởi động Python mỗi lần kiểm có thể quá 3 giây khi máy thiếu bộ nhớ.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s CMD wget -q -O /dev/null http://127.0.0.1:8000/healthz
 CMD ["python", "/server.py"]
