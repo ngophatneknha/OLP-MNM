@@ -8,11 +8,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { ROOT, GW, ROLE, login, publishApp, submit, act, waitStatus, run, uid, sql, until } from './lib.js'
+import { ROOT, GW, ROLE, login, publishApp, submit, act, waitStatus, uid, sql, until } from './lib.js'
 
 const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
 const archive = async (user) => fetch(`${GW}/archive?days=0`, { method: 'POST', headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user] } })
-const cold = (query) => JSON.parse(run('sh', ['scripts/cold-sql.sh', query], { stdio: ['ignore', 'pipe', 'ignore'] }))
+// Lệnh chạy lâu (dựng và chạy container, có thể quá 60 giây) phải chạy bất đồng bộ. Chạy đồng bộ (execFileSync) thì vòng sự kiện bị
+// chặn, cổng API đóng kết nối keep-alive đang rảnh (keepalive_timeout 60s) mà fetch không hay, nên yêu cầu ngay sau đó hỏng với
+// "other side closed"; yêu cầu ghi (mutation) thì không gửi lại được.
+const sh = async (args) => (await promisify(execFile)('sh', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })).stdout
+const cold = async (query) => JSON.parse(await sh(['scripts/cold-sql.sh', query]))
 
 test('LAKE-01 SQL trên kho lạnh: hồ sơ đã xuất hiện trong bảng ảo cold theo đúng tổ chức, đọc được dữ liệu và nhật ký sự kiện', { timeout: 400_000, skip: process.env.LAKE_OPTIONAL ? false : 'đặt LAKE_OPTIONAL=1 (dựng ảnh DuckDB nặng, chạy riêng)' }, async () => {
   const app = await publishApp(ONE_STEP)
@@ -21,19 +25,17 @@ test('LAKE-01 SQL trên kho lạnh: hồ sơ đã xuất hiện trong bảng ả
   assert.ok(!(await act('manager1', id, 'truong_phong', 'approve')).errors)
   await waitStatus('staff1', id, { status: 'approved' })
   assert.equal((await archive('director1')).status, 200)
-  const rows = cold(`SELECT org, status, app_key, CAST(data->>'so_tien' AS BIGINT) AS so_tien, json_array_length(events) AS n_events FROM cold WHERE id = '${id}'`)
+  const rows = await cold(`SELECT org, status, app_key, CAST(data->>'so_tien' AS BIGINT) AS so_tien, json_array_length(events) AS n_events FROM cold WHERE id = '${id}'`)
   assert.deepEqual(rows, [{ org: 'default', status: 'approved', app_key: app, so_tien: 4_200_000, n_events: rows[0].n_events }])
   assert.ok(rows[0].n_events >= 1)
-  assert.deepEqual(cold(`SELECT count(*) AS n FROM cold WHERE id = '${id}' AND org <> 'default'`), [{ n: 0 }])
+  assert.deepEqual(await cold(`SELECT count(*) AS n FROM cold WHERE id = '${id}' AND org <> 'default'`), [{ n: 0 }])
 })
 
 // Bảng Apache Iceberg của kho lạnh (scripts/lake.sh): tệp Parquet trong S3, lược đồ có phiên bản, ảnh chụp để du hành thời gian. Mã ca LAKE-02 trở đi.
-// Chạy bất đồng bộ: một lệnh lake.sh có thể quá 60 giây. Chạy đồng bộ (execFileSync) thì vòng sự kiện bị chặn, cổng API đóng kết nối
-// keep-alive đang rảnh (keepalive_timeout 60s) mà fetch không hay, nên yêu cầu ngay sau đó hỏng với "other side closed".
-const lake = async (...args) => JSON.parse((await promisify(execFile)('sh', ['scripts/lake.sh', ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })).stdout)
+const lake = async (...args) => JSON.parse(await sh(['scripts/lake.sh', ...args]))
 // Ghi thẳng một tệp vào bucket kho lạnh (giả lập tệp hỏng hay tệp trái kiểu) bằng chính ảnh lakehouse, rồi xóa sau ca thử.
 const PUT = "import os,sys,pyarrow.fs as f;fs=f.S3FileSystem(endpoint_override='seaweedfs:8333',scheme='http',access_key=os.environ['S3_ACCESS_KEY'],secret_key=os.environ['S3_SECRET_KEY'],region='us-east-1')\nif sys.argv[2]=='-': fs.delete_file('dxlab-cold/'+sys.argv[1])\nelse:\n  s=fs.open_output_stream('dxlab-cold/'+sys.argv[1]); s.write(sys.argv[2].encode()); s.close()"
-const put = (key, body) => run('docker', ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'lakehouse', 'run', '--rm', '-T', '--no-deps', '--entrypoint', 'python', 'lakehouse', '-c', PUT, key, body], { stdio: ['ignore', 'pipe', 'ignore'] })
+const put = (key, body) => promisify(execFile)('docker', ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'lakehouse', 'run', '--rm', '-T', '--no-deps', '--entrypoint', 'python', 'lakehouse', '-c', PUT, key, body], { cwd: ROOT })
 const LAKE = { timeout: 600_000, skip: process.env.LAKE_OPTIONAL ? false : 'đặt LAKE_OPTIONAL=1 (dựng ảnh DuckDB nặng, chạy riêng)' }
 async function approvedAndArchived(spec, data) {
   const app = await publishApp(spec)
@@ -84,8 +86,8 @@ test('LAKE-04 nạp lại không nhân đôi; tệp hỏng và tệp trái kiể
   const t = uid()
   const broken = `zz_lake_test/hong-${t}.jsonl`
   const wrong = `zz_lake_test/trai-kieu-${t}.jsonl`
-  put(broken, '{"id": "x", "data": {')
-  put(wrong, JSON.stringify({ id: '00000000-0000-0000-0000-000000000000', status: 'approved', data: { so_tien: 'rất nhiều' } }))
+  await put(broken, '{"id": "x", "data": {')
+  await put(wrong, JSON.stringify({ id: '00000000-0000-0000-0000-000000000000', status: 'approved', data: { so_tien: 'rất nhiều' } }))
   try {
     const r = await lake('sync')
     const skipped = Object.fromEntries(r.skipped.map((s) => [s.object_key, s.reason]))
@@ -95,8 +97,8 @@ test('LAKE-04 nạp lại không nhân đôi; tệp hỏng và tệp trái kiể
     assert.equal((await lake('sql', 'SELECT count(*) AS n FROM lake'))[0].n, before)
     assert.deepEqual(await lake('sql', "SELECT count(*) AS n FROM lake WHERE org = 'zz_lake_test'"), [{ n: 0 }])
   } finally {
-    put(broken, '-')
-    put(wrong, '-')
+    await put(broken, '-')
+    await put(wrong, '-')
   }
 })
 
@@ -114,8 +116,8 @@ test('LAKE-05 quyền xóa dữ liệu cá nhân: forget bỏ hồ sơ khỏi b�
   assert.ok(!before.includes(after[0]))
   await assert.rejects(() => lake('sql', 'SELECT count(*) AS n FROM lake', before.at(-1)), 'ảnh chụp cũ (còn hồ sơ) không đọc lại được nữa')
   // Tìm thẳng trong S3: không còn tệp Parquet nào của bảng chứa mã hồ sơ.
-  const left = JSON.parse(run('docker', ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'lakehouse', 'run', '--rm', '-T', '--no-deps', '--entrypoint', 'python', 'lakehouse', '-c',
-    "import os,sys,json,pyarrow.fs as f,pyarrow.parquet as pq;fs=f.S3FileSystem(endpoint_override='seaweedfs:8333',scheme='http',access_key=os.environ['S3_ACCESS_KEY'],secret_key=os.environ['S3_SECRET_KEY'],region='us-east-1')\nhit=[i.path for i in fs.get_file_info(f.FileSelector('dxlab-cold/lake',recursive=True)) if i.path.endswith('.parquet') and sys.argv[1] in pq.ParquetFile(fs.open_input_file(i.path)).read(columns=['id']).column('id').to_pylist()]\nprint(json.dumps(hit))", gone.id], { stdio: ['ignore', 'pipe', 'ignore'] }))
+  const left = JSON.parse((await promisify(execFile)('docker', ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'lakehouse', 'run', '--rm', '-T', '--no-deps', '--entrypoint', 'python', 'lakehouse', '-c',
+    "import os,sys,json,pyarrow.fs as f,pyarrow.parquet as pq;fs=f.S3FileSystem(endpoint_override='seaweedfs:8333',scheme='http',access_key=os.environ['S3_ACCESS_KEY'],secret_key=os.environ['S3_SECRET_KEY'],region='us-east-1')\nhit=[i.path for i in fs.get_file_info(f.FileSelector('dxlab-cold/lake',recursive=True)) if i.path.endswith('.parquet') and sys.argv[1] in pq.ParquetFile(fs.open_input_file(i.path)).read(columns=['id']).column('id').to_pylist()]\nprint(json.dumps(hit))", gone.id], { cwd: ROOT, encoding: 'utf8' })).stdout)
   assert.deepEqual(left, [])
   const again = await lake('sync')
   assert.deepEqual(await lake('sql', `SELECT count(*) AS n FROM lake WHERE id = '${gone.id}'`), [{ n: 0 }], JSON.stringify(again))
@@ -144,7 +146,7 @@ test('LAKE-07 hai lệnh ghi cùng lúc: lệnh sau dừng ngay vì khóa pg_adv
   const held = spawn('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'dxlab', '-d', 'dxlab', '-c', "SELECT pg_advisory_lock(hashtext('dxlab-lake')), pg_sleep(900)"], { cwd: ROOT, stdio: 'ignore' })
   try {
     await until(() => sql(`SELECT count(*) ${holders}`) === '1', 'psql giữ khóa dxlab-lake', 30_000)
-    assert.throws(() => run('sh', ['scripts/lake.sh', 'sync'], { stdio: ['ignore', 'pipe', 'pipe'] }), /pg_advisory_lock/)
+    await assert.rejects(sh(['scripts/lake.sh', 'sync']), /pg_advisory_lock/)
   } finally {
     // Dừng tiến trình psql ở máy kiểm thử không dừng phiên trên máy chủ CSDL: kết thúc phiên đang giữ khóa để ca sau ghi được.
     sql(`SELECT pg_terminate_backend(pid) ${holders}`)
