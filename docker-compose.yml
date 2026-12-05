@@ -51,6 +51,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
+      # Lần đầu trên máy yếu (Docker 4 GB, đang dựng image) Keycloak có thể mất 5-9 phút: không có start_period thì compose bỏ cuộc,
+      # APISIX, Hasura, web không được bật dù Keycloak lên sau đó. Trong start_period lỗi không bị đếm, kiểm 5 giây một lần, sẵn sàng là khỏe ngay.
+      start_period: 600s
+      start_interval: 5s
     depends_on:
       postgres:
         condition: service_healthy
@@ -107,7 +111,8 @@ services:
       interval: 15s
       timeout: 10s
       retries: 5
-      start_period: 90s
+      start_period: 600s # như Keycloak: Spring Boot trên máy yếu đo được 240 giây
+      start_interval: 5s
 
   # Biên dịch ứng dụng (spec -> BPMN + view) và nối sự kiện Hasura -> Flowable. Mã nguồn: services/workflow-bridge, dựng thành image
   # (chạy được ở bất kỳ đâu, không phụ thuộc thư mục mã); đổi mã thì `docker compose up -d --build`.
