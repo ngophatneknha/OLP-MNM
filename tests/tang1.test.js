@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import net from 'node:net'
 import { readFileSync } from 'node:fs'
-import { KC, GW, WEB, ROOT, login, as, gqlRaw, publishApp, submit, act, waitStatus, status, sql, until, b64u, run } from './lib.js'
+import { KC, GW, WEB, ROOT, PASSWORD, login, passwordGrant, as, gqlRaw, publishApp, submit, act, waitStatus, status, sql, until, b64u, run } from './lib.js'
 
 const jwt = (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url'))
 const open = (port) => new Promise((ok) => {
@@ -99,7 +99,7 @@ describe('T1-SSO: Định danh và đăng nhập một lần (Keycloak, OIDC)', 
     assert.match(staff.location, /code=/, 'nhân viên đăng nhập thẳng bằng mật khẩu')
   })
   test('T1-SSO-09 đăng xuất thu hồi phiên làm mới', async () => {
-    const { refresh_token } = await (await fetch(tokenUrl, form({ grant_type: 'password', client_id: 'dxlab-cli', username: 'staff2', password: 'dxlab-dev' }))).json()
+    const { refresh_token } = await passwordGrant('staff2', PASSWORD)
     const out = await fetch(`${KC}/realms/dxlab/protocol/openid-connect/logout`, form({ client_id: 'dxlab-cli', refresh_token }))
     assert.ok(out.status < 300)
     const again = await fetch(tokenUrl, form({ grant_type: 'refresh_token', client_id: 'dxlab-cli', refresh_token }))
@@ -184,6 +184,40 @@ describe('T1-HL: Headless — lõi không có giao diện người dùng', () =>
     const rows = run('docker', ['compose', 'ps', '--format', 'json']).trim().split('\n').map((l) => JSON.parse(l))
     const ports = [...new Set(rows.flatMap((r) => (r.Publishers ?? []).filter((p) => p.PublishedPort > 0).map((p) => p.PublishedPort)))].sort((a, b) => a - b)
     assert.deepEqual(ports, [3000, 8081, 9080])
+  })
+  test('T1-HL-01b Keycloak chỉ lắng nghe trên 127.0.0.1 (mặc định), không mở trên mọi địa chỉ', () => {
+    const rows = run('docker', ['compose', 'ps', '--format', 'json']).trim().split('\n').map((l) => JSON.parse(l))
+    const kc = rows.flatMap((r) => r.Publishers ?? []).filter((p) => p.PublishedPort === 8081)
+    assert.ok(kc.length > 0, 'không thấy cổng 8081')
+    if (!/^KEYCLOAK_BIND=(?!127\.0\.0\.1$)/m.test(readFileSync(`${ROOT}/.env`, 'utf8'))) for (const p of kc) assert.equal(p.URL, '127.0.0.1', `Keycloak gắn vào ${p.URL}`)
+  })
+  test('T1-HL-01c qua cổng API: /auth/admin bị chặn, đường đăng nhập SSO vẫn dùng được', async () => {
+    for (const p of ['/auth/admin/master/console/', '/auth/admin/', '/auth/metrics', '/auth/health/ready']) {
+      const r = await fetch(`${GW}${p}`, { redirect: 'manual' })
+      assert.ok([403, 404].includes(r.status), `${p} → ${r.status}`)
+    }
+    const ok = await fetch(`${GW}/auth/realms/dxlab/.well-known/openid-configuration`)
+    assert.equal(ok.status, 200)
+  })
+  test('T1-HL-01d cấu hình APISIX: tuyến /auth không còn chuyển mọi đường dẫn tới Keycloak', () => {
+    const y = readFileSync(`${ROOT}/infra/apisix/apisix.yaml`, 'utf8')
+    assert.ok(!/uris: \["\/auth\/\*"\]/.test(y), 'tuyến /auth/* chuyển mọi đường dẫn')
+    assert.match(y, /\/auth\/realms\/\*/)
+    assert.match(y, /\/auth\/admin/)
+    assert.match(readFileSync(`${ROOT}/infra/caddy/Caddyfile`, 'utf8'), /respond @quantri 404/)
+  })
+  test('T1-GW-13 giới hạn tần suất không dựa vào tiêu đề do người gọi đặt (X-Forwarded-For)', () => {
+    const y = readFileSync(`${ROOT}/infra/apisix/apisix.yaml`, 'utf8')
+    assert.ok(!/http_x_forwarded_for|http_x_real_ip/i.test(y.replace(/#.*$/gm, '')), 'khóa giới hạn còn lấy từ tiêu đề')
+  })
+  test('T1-GW-14 mọi image trong compose và Dockerfile ghim số phiên bản cụ thể, không :latest', () => {
+    const doc = ['docker-compose.yml', 'docker-compose.optional.yml', 'infra/coraza/Dockerfile', 'infra/extractor/Dockerfile', 'infra/duckdb/Dockerfile', 'services/workflow-bridge/Dockerfile', 'web/Dockerfile']
+    for (const f of doc) {
+      const refs = [...readFileSync(`${ROOT}/${f}`, 'utf8').matchAll(/^\s*(?:image:\s*|FROM\s+)(\S+)/gm)].map((m) => m[1])
+      for (const ref of refs) assert.match(ref.split(':').slice(1).join(':'), /\d+\.\d+/, `${f}: ${ref} không ghim phiên bản`)
+      for (const ref of refs) assert.ok(!/:latest$|^[^:]+$/.test(ref), `${f}: ${ref} dùng latest hoặc không thẻ`)
+    }
+    for (const f of ['docker-compose.yml', 'docker-compose.optional.yml']) for (const m of readFileSync(`${ROOT}/${f}`, 'utf8').matchAll(/image:\s*(\S*(?:postgres|keycloak):\S+)/g)) assert.match(m[1], /:\d+\.\d+\.\d+|:\d+\.\d+-alpine\d/, m[1])
   })
   test('T1-HL-02 Hasura, PostgreSQL, S3, Flowable không tới được từ ngoài', async () => {
     // Cổng 8080 trên máy chủ có thể thuộc chương trình khác của người dùng; việc không công bố cổng đã kiểm ở T1-HL-01.

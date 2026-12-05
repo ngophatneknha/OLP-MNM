@@ -5,9 +5,9 @@
 // Chạy trên hệ thống thật qua cổng API. Mã ca: COLD-xx, LIN-xx, ING-xx.
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GW, login, publishApp, submit, act, waitStatus, sql, run } from './lib.js'
+import { GW, login, publishApp, submit, act, waitStatus, sql, run, gwFetch } from './lib.js'
 
-const call = async (user, path, init = {}) => fetch(`${GW}${path}`, {
+const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, {
   ...init,
   headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': user.replace(/\d/g, ''), ...init.headers },
 })
@@ -58,7 +58,7 @@ describe('COLD: kho dữ liệu lạnh (hồ sơ đã kết thúc xuống kho S3
       const path = '/dxlab-cold/${key}'
       const original = Buffer.from(await (await s3fetch(path)).arrayBuffer())
       await s3fetch(path, { method: 'PUT', body: Buffer.from('bi sua') })
-      const tampered = await (await fetch('http://localhost:3000/archive/verify', { headers: { authorization: 'Bearer x.' + Buffer.from(JSON.stringify({ realm_access: { roles: ['director'] } })).toString('base64url') + '.y' } })).json()
+      const tampered = await (await fetch('http://localhost:3000/archive/verify', { headers: { authorization: ${JSON.stringify(`Bearer ${await login('director1')}`)} } })).json()
       await s3fetch(path, { method: 'PUT', body: original })
       console.log(JSON.stringify(tampered))`
     const tampered = JSON.parse(run('docker', ['compose', 'exec', '-T', 'workflow-bridge', 'node', '--input-type=module', '-e', script]).trim())

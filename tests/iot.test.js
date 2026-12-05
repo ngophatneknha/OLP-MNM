@@ -8,10 +8,10 @@ import { describe, test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { GW, ROOT, login, publishApp, act, waitStatus, sql, uid, run, wait } from './lib.js'
+import { GW, ROOT, login, publishApp, act, waitStatus, sql, uid, run, wait, gwFetch } from './lib.js'
 
 const REPAIR = JSON.parse(readFileSync(join(ROOT, 'library/iot/sua_chua.json'), 'utf8')).spec
-const call = async (user, path, init = {}) => fetch(`${GW}${path}`, {
+const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, {
   ...init,
   headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': user.replace(/\d/g, ''), 'content-type': 'application/json', ...init.headers },
 })
@@ -122,7 +122,7 @@ describe('IOT: cảm biến (OT) mở yêu cầu sửa chữa trong quy trình n
   })
 })
 
-// Máy nhận thông báo thử: một container Node nhỏ gắn vào mạng của hệ thống với tên ngsi-sink (khớp NGSI_NOTIFY_ALLOW trong .env.example).
+// Máy nhận thông báo thử: một container Node nhỏ gắn vào mạng của hệ thống với tên ngsi-sink (khớp NGSI_NOTIFY_ALLOW=ngsi-sink:4000 và NGSI_NOTIFY_PRIVATE=ngsi-sink trong .env: .env.example để trống, CI và người chạy kiểm thử tự đặt).
 // Ghi mỗi thông báo nhận được ra stdout; đường dẫn có "fail" thì trả 500 để thử nhánh gửi lỗi.
 const SINK = `ngsi-sink-${uid()}`
 const SINK_JS = "require('http').createServer((q,r)=>{let b='';q.on('data',c=>b+=c);q.on('end',()=>{console.log(JSON.stringify({path:q.url,body:JSON.parse(b||'null')}));r.writeHead(q.url.includes('fail')?500:204).end()})}).listen(4000)"
@@ -142,7 +142,10 @@ describe('IOT NGSI-LD ghi và thuê bao (D-06)', () => {
   const patch = (user, value, eid = id) => call(user, `/ngsi-ld/v1/entities/${encodeURIComponent(eid)}/attrs`, { method: 'PATCH', headers: ld, body: JSON.stringify({ value: { type: 'Property', value } }) })
   before(() => {
     const bridge = run('docker', ['compose', 'ps', '-q', 'workflow-bridge']).trim()
-    const net = run('docker', ['inspect', bridge, '--format', '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}']).trim()
+    // bridge nối nhiều mạng (default và hsmnet nội bộ cho HSM): máy nhận thông báo chỉ vào mạng default của compose.
+    const nets = run('docker', ['inspect', bridge, '--format', '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}\n{{end}}']).split('\n').filter(Boolean)
+    const net = nets.find((n) => run('docker', ['network', 'inspect', n, '--format', '{{index .Labels "com.docker.compose.network"}}']).trim() === 'default')
+    assert.ok(net, `không thấy mạng default của bridge trong ${nets.join(', ')}`)
     run('docker', ['run', '-d', '--rm', '--name', SINK, '--network', net, '--network-alias', 'ngsi-sink', 'node:22.19.0-alpine', 'node', '-e', SINK_JS])
   })
   after(() => { try { run('docker', ['rm', '-f', SINK]) } catch { /* đã dừng */ } })
@@ -233,4 +236,27 @@ describe('IOT NGSI-LD ghi và thuê bao (D-06)', () => {
     await wait(1500)
     assert.equal(received().filter(mine).length, before, 'đã hủy vẫn gửi')
   })
+
+  test('IOT-13 giãn cách thông báo: hai số đo sát nhau chỉ sinh một Notification khi thuê bao có throttling', async () => {
+    const r = await call('director1', '/ngsi-ld/v1/subscriptions', { method: 'POST', headers: ld, body: JSON.stringify({ type: 'Subscription', entities: [{ type: 'Device', id }], throttling: 60, notification: { endpoint: { uri: 'http://ngsi-sink:4000/notify' } } }) })
+    assert.equal(r.status, 201)
+    const tid = decodeURIComponent(r.headers.get('location').split('/').pop())
+    const mineT = (m) => m.body?.subscriptionId === tid
+    const [a, b] = await Promise.all([patch('director1', 14), patch('director1', 15)])
+    assert.equal(a.status, 204)
+    assert.equal(b.status, 204)
+    await waitReceived(mineT)
+    await wait(2000)
+    assert.equal(received().filter(mineT).length, 1, 'hai số đo sát nhau cùng gửi, phá giãn cách')
+    assert.equal((await call('director1', `/ngsi-ld/v1/subscriptions/${encodeURIComponent(tid)}`, { method: 'DELETE' })).status, 204)
+  })
+
+  test('IOT-14 đường dẫn NGSI-LD có % sai trả 400, không phải 500', async () => {
+    for (const p of ['/ngsi-ld/v1/entities/%E0%A4%A', '/ngsi-ld/v1/subscriptions/%E0%A4%A']) assert.equal((await call('director1', p)).status, 400, p)
+    assert.equal((await call('director1', '/ngsi-ld/v1/entities/%E0%A4%A/attrs', { method: 'PATCH', headers: ld, body: '{}' })).status, 400)
+    assert.equal((await call('director1', '/ngsi-ld/v1/subscriptions/%E0%A4%A', { method: 'DELETE' })).status, 400)
+  })
+
+  // todo: giới hạn NGSI_MAX_SUBSCRIPTIONS dưới tải song song cần đặt biến này nhỏ (1 chỗ trống) khi dựng bộ kiểm thử.
+  // Phần chặn tranh chấp đã được kiểm đơn vị ở services/workflow-bridge/ngsi.test.js (insertSubscriptionSql).
 })

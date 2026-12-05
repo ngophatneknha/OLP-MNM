@@ -58,13 +58,13 @@ describe('RT: kênh thời gian thực WebSocket', () => {
   })
 })
 
-/** Thiết bị MQTT 3.1.1 dùng thư viện mqtt; mật khẩu là token cảm biến. */
-const device = (token) => mqttLib().connectAsync('mqtt://127.0.0.1:1883', {
-  protocolVersion: 4, reconnectPeriod: 0, connectTimeout: 10_000, clientId: `kt-${uid()}`, username: 'thiet-bi', password: token })
+/** Thiết bị MQTT 3.1.1 dùng thư viện mqtt; tên người dùng là mã cảm biến, mật khẩu là token cảm biến (kiểm ngay lúc CONNECT). */
+const device = (key, token) => mqttLib().connectAsync('mqtt://127.0.0.1:1883', {
+  protocolVersion: 4, reconnectPeriod: 0, connectTimeout: 10_000, keepalive: 60, clientId: `kt-${uid()}`, username: key, password: token })
 
 const mqttSkip = process.env.MQTT_OPTIONAL ? false : 'đặt MQTT_OPTIONAL=1 sau khi bật profile mqtt'
 describe('RT: thiết bị gửi số đo bằng MQTT', { skip: mqttSkip }, () => {
-  test('RT-03 cảm biến gửi số đo bằng MQTT QoS 1: được PUBACK sau khi ghi; vượt ngưỡng mở hồ sơ sửa chữa như đường HTTP; token sai bị ngắt, không ghi gì', async () => {
+  test('RT-03 cảm biến gửi số đo bằng MQTT QoS 1: được PUBACK sau khi ghi; vượt ngưỡng mở hồ sơ sửa chữa như đường HTTP; token sai bị từ chối ở CONNECT, chủ đề của cảm biến khác bị ngắt, không ghi gì', async () => {
     const repair = JSON.parse(readFileSync(join(ROOT, 'library/iot/sua_chua.json'), 'utf8')).spec
     const app = await publishApp(repair)
     const key = `mqtt_${uid()}`
@@ -76,7 +76,7 @@ describe('RT: thiết bị gửi số đo bằng MQTT', { skip: mqttSkip }, () =
     assert.equal(r.status, 201)
     const { token } = await r.json()
 
-    const d = await device(token) // CONNACK chấp nhận, nếu không connectAsync đã lỗi
+    const d = await device(key, token) // CONNACK chấp nhận, nếu không connectAsync đã lỗi
     await d.publishAsync(`telemetry/${key}`, JSON.stringify({ value: 4.5 }), { qos: 1 })
     await d.publishAsync(`telemetry/${key}`, JSON.stringify({ value: 12 }), { qos: 1 }) // trả về khi có PUBACK
     assert.equal(sql(`select string_agg(value::text, ',' order by value) from sensor_reading where sensor_key = '${key}'`), '4.5,12')
@@ -85,13 +85,17 @@ describe('RT: thiết bị gửi số đo bằng MQTT', { skip: mqttSkip }, () =
     assert.equal(sql(`select data->>'cam_bien' from submission where id = '${open}'`), key)
     await d.endAsync()
 
-    const bad = await device('token-sai')
-    const closed = new Promise((ok) => bad.once('close', ok))
+    // Token sai bị từ chối ngay ở CONNACK (mã 4), không cần tới PUBLISH; tên người dùng không phải mã của token cũng vậy.
+    await assert.rejects(device(key, 'token-sai'), (err) => err.code === 4)
+    await assert.rejects(device(`khac_${uid()}`, token), (err) => err.code === 4)
+    // Thiết bị đã xác thực chỉ gửi được vào chủ đề của đúng mã cảm biến của mình.
+    const d2 = await device(key, token)
+    const closed = new Promise((ok) => d2.once('close', ok))
     let acked = false
-    bad.publish(`telemetry/${key}`, JSON.stringify({ value: 99 }), { qos: 1 }, (err) => { if (!err) acked = true })
+    d2.publish('telemetry/cam_bien_khac', JSON.stringify({ value: 99 }), { qos: 1 }, (err) => { if (!err) acked = true })
     await closed
-    bad.end(true)
-    assert.equal(acked, false, 'token sai không được PUBACK')
+    d2.end(true)
+    assert.equal(acked, false, 'chủ đề của cảm biến khác không được PUBACK')
     await wait(500)
     assert.equal(sql(`select count(*) from sensor_reading where sensor_key = '${key}'`), '2')
   })

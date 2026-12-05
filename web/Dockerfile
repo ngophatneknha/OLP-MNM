@@ -8,6 +8,8 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM nginx:1.28.0-alpine
+FROM nginx:1.30.8-alpine
+# Lấy bản vá bảo mật của hệ điều hành lúc dựng: image nền ghim theo phiên bản nhưng OpenSSL, brotli... bên trong có thể đã có CVE được vá.
+RUN apk upgrade --no-cache
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html

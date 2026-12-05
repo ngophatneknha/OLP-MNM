@@ -11,7 +11,8 @@
 #   forget <mã hồ sơ>    xóa hẳn một hồ sơ (quyền xóa dữ liệu cá nhân): bỏ hàng, xóa MỌI ảnh chụp cũ và tệp cũ còn chứa hàng đó,
 #                        ghi dấu băm của mã để lần nạp sau không nạp lại từ tệp JSONL
 # Dùng qua scripts/lake.sh. Mỗi trường của hồ sơ thành cột `data_<mã>`; kiểu suy từ giá trị JSON, không suy từ nội dung chuỗi:
-# số -> double, đúng/sai -> boolean, còn lại -> chuỗi. Vì vậy "8" (chuỗi) và 8 (số) là hai kiểu khác nhau: tệp có giá trị trái kiểu
+# số nguyên -> long, số thập phân -> decimal(38, scale) giữ nguyên chữ số, đúng/sai -> boolean, còn lại -> chuỗi (số nguyên
+# vượt 2^53, như mã số dài, cũng giữ dạng chuỗi để không mất chữ số). Cột double của bảng cũ vẫn nhận số. Vì vậy "8" (chuỗi) và 8 (số) là hai kiểu khác nhau: tệp có giá trị trái kiểu
 # cột đã có bị bỏ qua cả tệp và báo, để bảng không bị trộn kiểu. Nạp lại không nhân đôi: tệp đã nạp nhận ra qua cột object_key.
 # Lệnh ghi (sync, expire, compact, forget) giữ khóa pg_try_advisory_lock trong PostgreSQL: hai lệnh ghi cùng lúc thì lệnh sau dừng ngay.
 # Ảnh chụp giữ lại để du hành thời gian nhưng vẫn chứa dữ liệu cũ, nên đặt hạn giữ (expire chạy định kỳ) và forget xóa cả ảnh cũ.
@@ -23,6 +24,8 @@ import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from urllib.parse import quote_plus
 
 import duckdb
 import pyarrow as pa
@@ -30,17 +33,21 @@ import pyarrow.fs as pafs
 import pg8000.native
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.exceptions import NoSuchTableError
-from pyiceberg.expressions import EqualTo
+from pyiceberg.expressions import EqualTo, In
 from pyiceberg.partitioning import PartitionField, PartitionSpec
 from pyiceberg.schema import Schema
 from pyiceberg.transforms import IdentityTransform
-from pyiceberg.types import BooleanType, DoubleType, IntegerType, LongType, NestedField, StringType, TimestamptzType
+from pyiceberg.types import BooleanType, DecimalType, DoubleType, IntegerType, LongType, NestedField, StringType, TimestamptzType
 
 BUCKET = "dxlab-cold"
 TABLE = "cold.submission"
 ENDPOINT = os.environ.get("S3_ENDPOINT", "seaweedfs:8333")
 S3 = {"s3.endpoint": f"http://{ENDPOINT}", "s3.access-key-id": os.environ["S3_ACCESS_KEY"], "s3.secret-access-key": os.environ["S3_SECRET_KEY"], "s3.region": "us-east-1"}
 FIELD = re.compile(r"^[a-z][a-z0-9_]{0,60}$")
+LOADED = "dxlab.loaded_mtime_ns"  # thuộc tính bảng: thời điểm sửa (ns) lớn nhất của tệp JSONL đã nạp; lần sau chỉ xét tệp mới hơn
+OVERLAP_NS = 60 * 10**9  # xét lại phần gối 60 giây phòng lệch đồng hồ; tệp đã nạp được loại bằng cột object_key
+SCALE = int(os.environ.get("LAKE_DECIMAL_SCALE", "4"))  # số chữ số thập phân tối thiểu của cột decimal mới
+MAX_SAFE = 2**53  # số nguyên lớn hơn không biểu diễn chính xác trong JavaScript/double: giữ làm chuỗi
 FORGOTTEN = "dxlab.forgotten"  # thuộc tính bảng: băm sha256 của mã hồ sơ đã xóa theo yêu cầu, cách nhau dấu phẩy
 
 # Cột cố định, khớp bảng submission khi xuất kho lạnh (xem infra/duckdb/query.py); id cột Iceberg không đổi giữa các phiên bản lược đồ.
@@ -51,6 +58,10 @@ BASE = [
     ("data", StringType()), ("events", StringType()),
 ]
 ARROW = {StringType: pa.string(), LongType: pa.int64(), IntegerType: pa.int32(), DoubleType: pa.float64(), BooleanType: pa.bool_(), TimestamptzType: pa.timestamp("us", tz="UTC")}
+
+
+def arrow_type(t):
+    return pa.decimal128(t.precision, t.scale) if isinstance(t, DecimalType) else ARROW[type(t)]
 
 
 def pg_conn():
@@ -83,8 +94,13 @@ def forgotten(tbl):
     return set(filter(None, tbl.properties.get(FORGOTTEN, "").split(",")))
 
 
+def connection_uri(user, password, host, db):
+    """Chuỗi kết nối SQLAlchemy; tên người dùng, mật khẩu, tên CSDL được mã hóa phần trăm để ký tự như @ : / # ? không làm vỡ chuỗi."""
+    return f"postgresql+pg8000://{quote_plus(user)}:{quote_plus(password)}@{host}/{quote_plus(db)}"
+
+
 def catalog():
-    pg = f"postgresql+pg8000://{os.environ['POSTGRES_USER']}:{os.environ['POSTGRES_PASSWORD']}@{os.environ.get('POSTGRES_HOST', 'postgres')}/{os.environ['POSTGRES_DB']}"
+    pg = connection_uri(os.environ["POSTGRES_USER"], os.environ["POSTGRES_PASSWORD"], os.environ.get("POSTGRES_HOST", "postgres"), os.environ["POSTGRES_DB"])
     return SqlCatalog("dxlab", uri=pg, warehouse=f"s3://{BUCKET}/lake", **S3, **{"init_catalog_tables": "true"})
 
 
@@ -99,15 +115,88 @@ def table(cat):
         return cat.create_table(TABLE, schema=schema, partition_spec=spec, properties={"format-version": "2"})
 
 
-def kind(value):
-    """Kiểu Iceberg suy từ một giá trị JSON; None thì chưa biết."""
+def klass(value):
+    """Loại của một giá trị JSON: None, "bool", "int", "dec" (có phần thập phân), "big" (số nguyên quá lớn), "str"."""
     if value is None:
         return None
     if isinstance(value, bool):
-        return BooleanType()
-    if isinstance(value, (int, float)):
-        return DoubleType()
-    return StringType()
+        return "bool"
+    if isinstance(value, int):
+        return "big" if abs(value) >= MAX_SAFE else "int"
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            return "str"
+        if value == value.to_integral_value():
+            return "big" if abs(value) >= MAX_SAFE else "int"
+        return "dec"
+    return "str"
+
+
+def scale_of(v):
+    return max(-Decimal(v).as_tuple().exponent, 0)
+
+
+def kind(values):
+    """Kiểu Iceberg cho cột mới từ các giá trị JSON của một trường; trả (kiểu, None) hoặc (None, lý do) khi các giá trị lẫn kiểu."""
+    classes = {klass(v) for v in values} - {None}
+    if not classes:
+        return None, None
+    if classes == {"bool"}:
+        return BooleanType(), None
+    if classes == {"str"} or classes == {"big"} or classes == {"str", "big"}:
+        return StringType(), None
+    if classes == {"int"}:
+        return LongType(), None
+    if classes <= {"int", "dec"}:
+        return DecimalType(38, max([SCALE] + [scale_of(v) for v in values if klass(v) == "dec"])), None
+    return None, f"giá trị lẫn kiểu {sorted(classes)}"
+
+
+def fits(have, v):
+    """Giá trị v (JSON) có nhận được vào cột kiểu have mà không mất chữ số hay đổi kiểu?"""
+    c = klass(v)
+    if c is None:
+        return True
+    if isinstance(have, BooleanType):
+        return c == "bool"
+    if isinstance(have, StringType):
+        return c in ("str", "big")
+    if isinstance(have, LongType):
+        return c == "int"
+    if isinstance(have, DoubleType):  # cột double của bảng cũ: vẫn nhận mọi số
+        return c in ("int", "dec", "big")
+    if isinstance(have, DecimalType):
+        return c in ("int", "dec") and scale_of(v) <= have.scale and len(Decimal(v).as_tuple().digits) + have.scale <= have.precision
+    return False
+
+
+def cell(field_type, v):
+    """Giá trị JSON -> giá trị ô Arrow của cột kiểu field_type."""
+    if v is None:
+        return None
+    if isinstance(field_type, DecimalType):
+        return Decimal(v).quantize(Decimal(1).scaleb(-field_type.scale))
+    if isinstance(field_type, LongType):
+        return int(v)
+    if isinstance(field_type, DoubleType):
+        return float(v)
+    if isinstance(field_type, BooleanType):
+        return v
+    if isinstance(v, str):
+        return v
+    return str(v) if isinstance(v, (int, Decimal)) and not isinstance(v, bool) else to_json(v)
+
+
+def to_json(v):
+    """json.dumps cho giá trị đọc bằng parse_float=Decimal: số Decimal ghi lại đúng chữ số như tệp gốc (json.dumps không nhận
+    Decimal, còn default=str thì biến số thành chuỗi có ngoặc kép)."""
+    if isinstance(v, Decimal):
+        return str(v)
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{json.dumps(str(k), ensure_ascii=False)}: {to_json(x)}" for k, x in v.items()) + "}"
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(to_json(x) for x in v) + "]"
+    return json.dumps(v, ensure_ascii=False)
 
 
 def ts(v):
@@ -118,7 +207,7 @@ def parse(fs, path):
     """Đọc một tệp JSONL -> danh sách dòng; dòng hỏng thì cả tệp coi là hỏng (tệp kho lạnh được ghi một lần, có mã băm)."""
     with fs.open_input_stream(path) as f:
         text = f.read().decode("utf-8")
-    rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+    rows = [json.loads(line, parse_float=Decimal) for line in text.splitlines() if line.strip()]  # Decimal: giữ đúng chữ số thập phân
     for r in rows:
         if not isinstance(r, dict) or not isinstance(r.get("id"), str) or not isinstance(r.get("data", {}), dict):
             raise ValueError("dòng không đúng dạng hồ sơ")
@@ -131,8 +220,16 @@ def sync():
     tbl = table(cat)
     fs = fs_s3()
     gone = forgotten(tbl)
-    files = sorted(i.path for i in fs.get_file_info(pafs.FileSelector(BUCKET, recursive=True)) if i.path.endswith(".jsonl") and not i.path.startswith(f"{BUCKET}/lake/"))
-    done = set(tbl.scan(selected_fields=("object_key",)).to_arrow().column("object_key").to_pylist()) if tbl.current_snapshot() else set()
+    mark = int(tbl.properties.get(LOADED, "0"))
+    found = [i for i in fs.get_file_info(pafs.FileSelector(BUCKET, recursive=True)) if i.path.endswith(".jsonl") and not i.path.startswith(f"{BUCKET}/lake/")]
+    # Nạp tăng dần: chỉ xét tệp mới hơn mốc đã lưu (trừ phần gối), không quét lại cả bảng; lần đầu (chưa có mốc) xét hết.
+    fresh = sorted((i for i in found if i.mtime_ns >= mark - OVERLAP_NS), key=lambda i: i.path)
+    files = [i.path for i in fresh]
+    done = set()
+    if tbl.current_snapshot() and files and mark:
+        done = set(tbl.scan(row_filter=In("object_key", [p[len(BUCKET) + 1:] for p in files]), selected_fields=("object_key",)).to_arrow().column("object_key").to_pylist())
+    elif tbl.current_snapshot() and files:
+        done = set(tbl.scan(selected_fields=("object_key",)).to_arrow().column("object_key").to_pylist())
     report = {"loaded_files": 0, "rows": 0, "skipped": [], "added_columns": []}
     for path in files:
         key = path[len(BUCKET) + 1:]
@@ -148,18 +245,23 @@ def sync():
             report["skipped"].append({"object_key": key, "reason": "mọi hồ sơ trong tệp đã bị xóa theo yêu cầu (forget)"})
             continue
         current = {f.name: f.field_type for f in tbl.schema().fields}
-        new, conflict = {}, None
+        new, conflict, seen = {}, None, {}
         for r in rows:
             for k, v in r.get("data", {}).items():
-                t = kind(v)
                 col = f"data_{k}"
-                if t is None or not FIELD.match(k):
+                if klass(v) is None or not FIELD.match(k):
                     continue
-                have = current.get(col) or new.get(col)
-                if have is None:
-                    new[col] = t
-                elif type(have) is not type(t):
-                    conflict = f"trường {k}: giá trị kiểu {t} không khớp cột {col} kiểu {have}"
+                if col in current:
+                    if not fits(current[col], v):
+                        conflict = f"trường {k}: giá trị {v!r} không khớp cột {col} kiểu {current[col]}"
+                else:
+                    seen.setdefault(col, []).append(v)
+        for col, values in seen.items():
+            t, why = kind(values)
+            if why:
+                conflict = f"trường {col[5:]}: {why}"
+            elif t is not None:
+                new[col] = t
         if conflict:
             report["skipped"].append({"object_key": key, "reason": f"lược đồ không tương thích, {conflict}"})
             continue
@@ -178,7 +280,7 @@ def sync():
                 n = f.name
                 if n.startswith("data_"):
                     v = data.get(n[5:])
-                    cols[n].append(None if v is None else float(v) if isinstance(f.field_type, DoubleType) else v if isinstance(f.field_type, BooleanType) else v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
+                    cols[n].append(cell(f.field_type, v))
                 elif n in ("created_at", "finished_at"):
                     cols[n].append(ts(r.get(n)))
                 elif n == "org":
@@ -186,14 +288,18 @@ def sync():
                 elif n == "object_key":
                     cols[n].append(key)
                 elif n in ("data", "events"):
-                    cols[n].append(json.dumps(r.get(n), ensure_ascii=False) if r.get(n) is not None else None)
+                    cols[n].append(to_json(r.get(n)) if r.get(n) is not None else None)
                 else:
                     cols[n].append(r.get(n))
-        arrow = pa.table({f.name: pa.array(cols[f.name], type=ARROW[type(f.field_type)]) for f in fields})
+        arrow = pa.table({f.name: pa.array(cols[f.name], type=arrow_type(f.field_type)) for f in fields})
         tbl.append(arrow, snapshot_properties={"dxlab.object_key": key})
         record(held, "load", object_key=key, snapshot_id=str(tbl.current_snapshot().snapshot_id), rows=len(rows))
         report["loaded_files"] += 1
         report["rows"] += len(rows)
+    newest = max([mark] + [i.mtime_ns for i in fresh])
+    if newest > mark:
+        with tbl.transaction() as tx:
+            tx.set_properties({LOADED: str(newest)})
     report["schema_id"] = tbl.schema().schema_id
     return report
 
@@ -289,7 +395,7 @@ def forget(submission_id):
 def query(sql, snapshot=None):
     tbl = table(catalog())
     scan = tbl.scan(snapshot_id=int(snapshot)) if snapshot else tbl.scan()
-    lake = scan.to_arrow() if tbl.current_snapshot() else pa.table({f.name: pa.array([], type=ARROW[type(f.field_type)]) for f in tbl.schema().fields})
+    lake = scan.to_arrow() if tbl.current_snapshot() else pa.table({f.name: pa.array([], type=arrow_type(f.field_type)) for f in tbl.schema().fields})
     con = duckdb.connect()
     con.register("lake", lake)
     cur = con.execute(sql)

@@ -6,7 +6,7 @@
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -22,7 +22,7 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0
+    image: quay.io/keycloak/keycloak:26.0.8
     restart: unless-stopped
     # Chế độ production của Keycloak (không phải start-dev). HTTP bật vì TLS do lớp ngoài (reverse proxy) đảm nhiệm khi triển khai thật.
     command: start --import-realm
@@ -44,13 +44,17 @@ services:
     volumes:
       - ./infra/keycloak/realm:/opt/keycloak/data/import:ro
     ports:
-      - "8081:8080"
+      - "${KEYCLOAK_BIND:-127.0.0.1}:${KEYCLOAK_PORT:-8081}:8080"
     healthcheck:
       # Image Keycloak không có curl; gọi /health/ready (cổng quản trị 9000) bằng bash.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q 'HTTP/1.1 200' <&3"]
       interval: 10s
       timeout: 5s
       retries: 30
+      # Lần đầu trên máy yếu (Docker 4 GB, đang dựng image) Keycloak có thể mất 5-9 phút: không có start_period thì compose bỏ cuộc,
+      # APISIX, Hasura, web không được bật dù Keycloak lên sau đó. Trong start_period lỗi không bị đếm, kiểm 5 giây một lần, sẵn sàng là khỏe ngay.
+      start_period: 600s
+      start_interval: 5s
     depends_on:
       postgres:
         condition: service_healthy
@@ -107,7 +111,8 @@ services:
       interval: 15s
       timeout: 10s
       retries: 5
-      start_period: 90s
+      start_period: 600s # như Keycloak: Spring Boot trên máy yếu đo được 240 giây
+      start_interval: 5s
 
   # Biên dịch ứng dụng (spec -> BPMN + view) và nối sự kiện Hasura -> Flowable. Mã nguồn: services/workflow-bridge, dựng thành image
   # (chạy được ở bất kỳ đâu, không phụ thuộc thư mục mã); đổi mã thì `docker compose up -d --build`.
@@ -116,6 +121,13 @@ services:
     restart: unless-stopped
     environment:
       BRIDGE_SECRET: ${BRIDGE_SECRET}
+      # Kiểm token ở bridge: người phát hành (iss) và client (azp) được nhận.
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL}
+      JWT_EXTRA_ISSUERS: ${JWT_EXTRA_ISSUERS:-}
+      JWT_ALLOWED_CLIENTS: ${JWT_ALLOWED_CLIENTS:-dxlab-app,dxlab-cli}
+      WS_MAX_CLIENTS: ${WS_MAX_CLIENTS:-500}
+      WS_MAX_PER_IP: ${WS_MAX_PER_IP:-20}
+      WS_TRUSTED_PROXIES: ${WS_TRUSTED_PROXIES:-172.16.0.0/12}
       FLOWABLE_URL: http://flowable:8080/flowable-rest/service
       FLOWABLE_USER: ${FLOWABLE_USER}
       FLOWABLE_PASSWORD: ${FLOWABLE_PASSWORD}
@@ -123,8 +135,18 @@ services:
       S3_URL: http://seaweedfs:8333
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
-      # Khóa mã hóa khóa riêng của CA/người ký (chữ ký số); trống thì dùng HASURA_ADMIN_SECRET.
+      # Khóa mã hóa khóa riêng của CA/người ký (chữ ký số): bắt buộc, khác HASURA_ADMIN_SECRET; PKI_MASTER_KEY_PREVIOUS chỉ để đọc khóa đã lưu bằng khóa cũ.
       PKI_MASTER_KEY: ${PKI_MASTER_KEY:-}
+      PKI_MASTER_KEY_PREVIOUS: ${PKI_MASTER_KEY_PREVIOUS:-}
+      # Khóa ký số trong HSM (profile hsm ở docker-compose.optional.yml): HSM_URL=http://hsm:8100 và HSM_TOKEN; trống là khóa phần mềm.
+      HSM_URL: ${HSM_URL:-}
+      HSM_TOKEN: ${HSM_TOKEN:-}
+      # Mốc neo chuỗi băm audit_log (ký số, cất ngoài CSDL). ANCHOR_S3_URL trống thì dùng kho S3 của hệ thống; triển khai thật đặt kho riêng ở máy khác.
+      ANCHOR_INTERVAL_S: ${ANCHOR_INTERVAL_S:-60}
+      ANCHOR_S3_BUCKET: ${ANCHOR_S3_BUCKET:-dxlab-anchor}
+      ANCHOR_S3_URL: ${ANCHOR_S3_URL:-}
+      ANCHOR_S3_ACCESS_KEY: ${ANCHOR_S3_ACCESS_KEY:-}
+      ANCHOR_S3_SECRET_KEY: ${ANCHOR_S3_SECRET_KEY:-}
       # Quản trị người dùng của tổ chức (Keycloak Admin API); xem docs/VAN_HANH.md, mục Nhiều tổ chức.
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
@@ -162,8 +184,14 @@ services:
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-45}
     volumes:
       - ./library:/library:ro
+    # hsmnet: mạng riêng tới trạm HSM (profile hsm). Khai báo ở tệp lõi để `docker compose up -d` chỉ với tệp này (restore.sh, gitops.sh)
+    # không tạo lại bridge mà thiếu mạng, làm mất đường tới HSM. Chưa bật HSM thì mạng trống, không tốn gì.
+    networks:
+      - default
+      - hsmnet
     healthcheck:
       test: ["CMD-SHELL", "wget -S --spider http://127.0.0.1:3000/ 2>&1 | grep -q HTTP/"]
       interval: 15s
@@ -247,6 +275,10 @@ services:
       start_period: 10s
     depends_on:
       - apisix
+
+networks:
+  hsmnet:
+    internal: true # chỉ workflow-bridge và hsm (docker-compose.optional.yml); không có đường ra Internet
 
 volumes:
   pgdata:

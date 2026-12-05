@@ -8,13 +8,24 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { GW, ROOT, login, publishApp, submit, run, sql, until } from './lib.js'
+import { GW, ROOT, ROLE, login, publishApp, submit, act, waitStatus, run, sql, until } from './lib.js'
 
 const skip = process.env.RESTORE_TEST ? false : 'đặt RESTORE_TEST=1 để chạy (phá và khôi phục dữ liệu thật)'
 const count = (table) => Number(sql(`SELECT count(*) FROM ${table}`).trim())
+const OPT = ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml']
+const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
+/** Duyệt một hồ sơ mới rồi trả kết quả kiểm chữ ký của nó. */
+async function approveAndVerify(note) {
+  const sid = (await submit('staff1', await publishApp(ONE_STEP), { so_tien: 3 })).data.insert_submission_one.id
+  await waitStatus('manager1', sid, { current_step: 'truong_phong' })
+  assert.ok(!(await act('manager1', sid, 'truong_phong', 'approve', note)).errors)
+  await until(() => sql(`select 1 from event_signature s join submission_event e on e.id = s.event_id where e.submission_id = '${sid}'`) || false, 'chữ ký sau khôi phục', 60_000)
+  const r = await fetch(`${GW}/signatures/verify?submission=${sid}`, { headers: { authorization: `Bearer ${await login('manager1')}`, 'x-hasura-role': ROLE.manager1 } })
+  return (await r.json()).filter((e) => e.signed)
+}
 
 test('OPS-RESTORE sao lưu, mất dữ liệu, khôi phục: hồ sơ, tệp đính kèm và tài khoản trở lại đúng như lúc sao lưu', { skip, timeout: 900_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dxlab-backup-'))
@@ -28,6 +39,12 @@ test('OPS-RESTORE sao lưu, mất dữ liệu, khôi phục: hồ sơ, tệp đ�
     const before = { submissions: count('submission'), attachments: count('attachment') }
 
     run('sh', ['scripts/backup.sh', dir], { cwd: ROOT, stdio: 'pipe' })
+    const hsm = Boolean(process.env.HSM_OPTIONAL)
+    if (hsm) {
+      assert.ok(existsSync(join(dir, 'hsmtokens.tar.gz')), 'bật HSM thì bản sao lưu có token HSM')
+      // Mất luôn token HSM (khóa ký số): sau khôi phục vẫn phải ký được bằng đúng các khóa cũ.
+      run('docker', [...OPT, 'exec', '-T', 'hsm', 'sh', '-c', 'rm -rf /var/lib/softhsm/tokens/*'], { cwd: ROOT, stdio: 'pipe' })
+    }
 
     // Thảm họa: thêm hồ sơ mới sau bản sao lưu, rồi làm mất tệp và bảng hồ sơ.
     await submit('staff1', await publishApp(), { so_tien: 2 })
@@ -45,6 +62,13 @@ test('OPS-RESTORE sao lưu, mất dữ liệu, khôi phục: hồ sơ, tệp đ�
       return r?.status === 200 ? r : null
     }, 'tải lại tệp sau khi khôi phục', 120_000)
     assert.equal(createHash('sha256').update(Buffer.from(await back.arrayBuffer())).digest('hex'), createHash('sha256').update(data).digest('hex'), 'tệp phải giống từng byte')
+    if (hsm) {
+      const keys = sql("select count(*) from pki_key where key_enc like 'hsm:%'")
+      const signed = await approveAndVerify('Duyệt sau khôi phục')
+      assert.ok(signed.length >= 1)
+      for (const e of signed) assert.equal(e.valid, true, JSON.stringify(e))
+      assert.equal(sql("select count(*) from pki_key where key_enc like 'hsm:%'"), keys, 'ký bằng khóa HSM đã khôi phục, không phải sinh khóa mới')
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

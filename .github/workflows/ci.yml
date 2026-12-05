@@ -35,11 +35,16 @@ jobs:
       - name: Cài thư viện của workflow-bridge (ca kiểm thử đơn vị và RT-03 dùng cả devDependencies)
         run: npm ci --no-audit --no-fund
         working-directory: services/workflow-bridge
+      - name: Cài thư viện của cổng OPC UA (kiểm thử đơn vị dựng máy chủ OPC UA thật trong tiến trình)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: services/opcua-gateway
       - name: Kiểm thử đơn vị (web cần vue đã cài ở bước trên)
-        run: node --test services/workflow-bridge/*.test.js web/src/*.test.js
+        run: node --test services/workflow-bridge/*.test.js services/opcua-gateway/*.test.js web/src/*.test.js
       - name: Dựng hệ thống từ đầu
         run: |
           cp .env.example .env
+          # Máy nhận thông báo thử của bộ kiểm thử (IOT-09): .env.example để trống, chỉ CI bật.
+          sed -i 's/^NGSI_NOTIFY_ALLOW=.*/NGSI_NOTIFY_ALLOW=ngsi-sink:4000/; s/^NGSI_NOTIFY_PRIVATE=.*/NGSI_NOTIFY_PRIVATE=ngsi-sink/' .env
           docker compose up -d --build
           node tests/wait-ready.js 900
       - name: Kiểm thử Tầng 1, H-P-D-I và PoF
@@ -61,6 +66,16 @@ jobs:
         run: |
           docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile mqtt up -d --wait mqtt
           MQTT_OPTIONAL=1 node --test --test-reporter=spec tests/realtime.test.js
+      - name: Thiết bị nói OPC UA qua cổng OPC UA và nhà máy giả lập (thành phần tùy chọn; bộ kiểm thử tự dựng hai dịch vụ)
+        run: OPCUA_OPTIONAL=1 node --test --test-reporter=spec tests/opcua.test.js
+      - name: Khóa ký số trong HSM (SoftHSM2 qua PKCS#11, thành phần tùy chọn)
+        run: |
+          # Bí mật riêng cho lần chạy này; .env.example để HSM_URL trống (khóa phần mềm).
+          sed -i "s|^HSM_URL=.*|HSM_URL=http://hsm:8100|; s|^HSM_TOKEN=.*|HSM_TOKEN=$(openssl rand -hex 16)|; s|^HSM_PIN=.*|HSM_PIN=$(openssl rand -hex 16)|; s|^HSM_SO_PIN=.*|HSM_SO_PIN=$(openssl rand -hex 16)|" .env
+          docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile hsm up -d --build --wait hsm
+          docker compose -f docker-compose.yml -f docker-compose.optional.yml up -d --no-deps workflow-bridge
+          node tests/wait-ready.js 300
+          HSM_OPTIONAL=1 node --test --test-reporter=spec tests/pki.test.js
       - name: Tự phục hồi khi dịch vụ gặp sự cố
         run: RECOVERY_TEST=1 node --test --test-reporter=spec tests/recovery.test.js
       - name: Dữ liệu mẫu cho bản demo cho điểm hợp lý
@@ -68,6 +83,32 @@ jobs:
           docker compose exec -T workflow-bridge node seed.js --force
           node --test --test-reporter=spec tests/demo.check.js
       - name: Sao lưu và khôi phục thảm họa
-        run: RESTORE_TEST=1 node --test --test-reporter=spec tests/restore.test.js
+        run: RESTORE_TEST=1 HSM_OPTIONAL=1 node --test --test-reporter=spec tests/restore.test.js
       - if: failure()
-        run: docker compose -f docker-compose.yml -f docker-compose.optional.yml ps -a && docker compose -f docker-compose.yml -f docker-compose.optional.yml logs --tail=80 workflow-bridge meilisearch
+        run: docker compose -f docker-compose.yml -f docker-compose.optional.yml ps -a && docker compose -f docker-compose.yml -f docker-compose.optional.yml logs --tail=80 workflow-bridge meilisearch hsm opcua opcua-sim
+
+  quet-cve:
+    name: Quét CVE các image dùng trong docker-compose (Trivy, chỉ báo cáo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - postgres:16.16-alpine3.24
+          - quay.io/keycloak/keycloak:26.0.8
+          - hasura/graphql-engine:v2.40.0
+          - curlimages/curl:8.10.1
+          - flowable/flowable-rest:7.2.0
+          - chrislusf/seaweedfs:4.53
+          - clamav/clamav:1.4.3
+          - apache/apisix:3.9.1-debian
+    steps:
+      # Chỉ báo cáo: lỗi của bên thứ ba không làm CI đỏ (exit-code 0), bỏ qua lỗi chưa có bản vá.
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH

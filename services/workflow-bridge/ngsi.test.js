@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { toEntity, entityId, fromEntity, parseQ, checkEndpoint, allowList, deliver, blockedIp, safeLookup, postJson } from './ngsi.js'
+import { toEntity, entityId, fromEntity, parseQ, checkEndpoint, allowList, deliver, blockedIp, safeLookup, postJson, decodePath, insertSubscriptionSql, claimNotifySql, handleNgsi } from './ngsi.js'
 
 const S = { key: 'lanh_1', name: 'Tủ lạnh', unit: '°C', threshold: 8, direction: 'above', last_value: 12, last_at: '2026-11-16T01:00:00Z', lat: 10.8, lon: 106.7, alarm: true }
 
@@ -77,8 +77,8 @@ test('NGSI-LD gửi thông báo: thân Notification đúng chuẩn; mã khác 2x
 })
 
 test('NGSI-LD chống SSRF: dải nội bộ, link-local, metadata đám mây và IPv6 nội bộ bị chặn; địa chỉ công khai thì không', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.5', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:a9fe:a9fe', 'không phải ip']) assert.equal(blockedIp(ip), true, ip)
-  for (const ip of ['8.8.8.8', '1.1.1.1', '2001:4860:4860::8888']) assert.equal(blockedIp(ip), false, ip)
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.5', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fd00::1', 'fe80::1', 'fe80::abcd', 'fc00::1', 'fdff::1', '2001::1', '2001:0:4136:e378:8000:63bf:3fff:fdd2', '64:ff9b::7f00:1', '64:ff9b:1::1', '2002:7f00:1::', '2002:a9fe:a9fe::', '::ffff:10.0.0.1', '::ffff:127.0.0.1', '::ffff:a9fe:a9fe', 'không phải ip']) assert.equal(blockedIp(ip), true, ip)
+  for (const ip of ['8.8.8.8', '1.1.1.1', '2001:4860:4860::8888', '::ffff:8.8.8.8', '2606:4700::1111']) assert.equal(blockedIp(ip), false, ip)
 })
 
 // Bộ phân giải DNS giả: trả các địa chỉ cho trước, để thử tên miền trỏ vào mạng nội bộ mà không cần DNS thật.
@@ -107,4 +107,31 @@ test('NGSI-LD gửi thật qua HTTP: máy nội bộ được phép thì nhận 
     assert.deepEqual(hits, ['/notify', '/move'])
     await assert.rejects(postJson(`${base}/notify`, '{}', {}, { ...opts, privateHosts: new Set() }), { code: 'EBLOCKED' })
   } finally { srv.close() }
+})
+
+test('decodePath: % sai trả 400, % đúng giải mã bình thường', () => {
+  assert.equal(decodePath('urn%3Angsi-ld%3AX'), 'urn:ngsi-ld:X')
+  assert.throws(() => decodePath('%E0%A4%A'), (e) => e.status === 400)
+})
+
+test('handleNgsi trả 400 cho đường dẫn mã hóa sai', async () => {
+  const req = { method: 'GET', url: '/ngsi-ld/v1/entities/%E0%A4%A', headers: { 'x-hasura-role': 'director' }, claims: { sub: 'u1', realm_access: { roles: ['director'] } } }
+  let status
+  const res = { writeHead(s) { status = s; return this }, end() {} }
+  await handleNgsi(req, res)
+  assert.equal(status, 400)
+})
+
+test('insertSubscriptionSql: khóa theo tổ chức và chèn có điều kiện đếm trong cùng giao dịch', () => {
+  const q = insertSubscriptionSql({ id: 'urn:ngsi-ld:Subscription:a', org: "o'rg", entity: null, watched: ['value'], q: null, endpoint: 'http://x/', throttling: null, owner: 'u1', max: 50 })
+  assert.match(q, /^SELECT pg_advisory_xact_lock\(hashtext\('ngsi_sub:o''rg'\)\);\nINSERT INTO ngsi_subscription/)
+  assert.match(q, /WHERE \(SELECT count\(\*\) FROM ngsi_subscription WHERE org_id = 'o''rg'\) < 50\nRETURNING id$/)
+  assert.match(q, /NULL, '\{value\}'::text\[\]/)
+})
+
+test('claimNotifySql: giữ chỗ nguyên tử, chỉ cập nhật khi hết giãn cách và trả id', () => {
+  const q = claimNotifySql("urn:ngsi-ld:Subscription:x'y")
+  assert.match(q, /^UPDATE ngsi_subscription SET last_notification = now\(\) WHERE id = 'urn:ngsi-ld:Subscription:x''y'/)
+  assert.match(q, /last_notification < now\(\) - make_interval\(secs => throttling\)/)
+  assert.match(q, /RETURNING id$/)
 })

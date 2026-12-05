@@ -200,9 +200,14 @@ describe('PoF-4: Cài đặt và dịch từ mã nguồn (10 điểm)', () => {
   })
 })
 
-const NPM_DIRS = ['web', 'services/workflow-bridge'] // các nơi có package.json, cài bằng npm ci
+const NPM_DIRS = ['web', 'services/workflow-bridge', 'services/opcua-gateway'] // các nơi có package.json, cài bằng npm ci
+// Gói không khai trường license trong package.json: giấy phép đọc từ tệp của chính gói (bằng chứng phải còn khớp, không thì ca báo lỗi).
+const LICENSE_IN_FILE = {
+  'node_modules/dequeue': ['LICENSE', /2-Clause BSD license/, 'BSD-2-Clause'],
+  'node_modules/precond': ['README.md', /MIT license/, 'MIT'],
+}
 describe('PoF-5: Thư viện và gói đính kèm (10 điểm)', () => {
-  test('PoF-5.1 có thông tin làm rõ mọi thành phần: mỗi image trong compose, mỗi thư viện của web và workflow-bridge đều có trong THIRD_PARTY.md', () => {
+  test('PoF-5.1 có thông tin làm rõ mọi thành phần: mỗi image trong compose, mỗi thư viện của web, workflow-bridge và cổng OPC UA đều có trong THIRD_PARTY.md', () => {
     const norm = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
     const tp = norm(read('THIRD_PARTY.md'))
     const imgs = [...composeAll().matchAll(/^\s*image:\s*(\S+)/gm)].map((m) => m[1].split(':')[0].split('/').pop())
@@ -233,7 +238,7 @@ describe('PoF-5: Thư viện và gói đính kèm (10 điểm)', () => {
     assert.ok(!files.some((f) => /\.(patch|diff)$/.test(f)))
     for (const d of NPM_DIRS) assert.ok(!('patchedDependencies' in JSON.parse(read(`${d}/package.json`))), d)
   })
-  test('PoF-5.5 giấy phép của thư viện đã cài (web và workflow-bridge, kể cả gói gián tiếp) đều là giấy phép mở tương thích Apache-2.0', () => {
+  test('PoF-5.5 giấy phép của thư viện đã cài (web, workflow-bridge, cổng OPC UA, kể cả gói gián tiếp) đều là giấy phép mở tương thích Apache-2.0', () => {
     const ok = /^(MIT|ISC|Apache-2\.0|BSD-[23]-Clause|0BSD|MPL-2\.0|OFL-1\.1|CC0-1\.0|BlueOak-1\.0\.0|Python-2\.0|\(.*\)|MIT-0|Unlicense)/
     const bad = []
     for (const dir of NPM_DIRS.filter((d) => existsSync(join(ROOT, d, 'node_modules')))) {
@@ -241,7 +246,9 @@ describe('PoF-5: Thư viện và gói đính kèm (10 điểm)', () => {
       for (const k of Object.keys(lock.packages).filter(Boolean)) {
         const p = join(ROOT, dir, k, 'package.json')
         if (!existsSync(p)) continue
-        const lic = JSON.parse(readFileSync(p, 'utf8')).license
+        let lic = JSON.parse(readFileSync(p, 'utf8')).license
+        const proof = lic === undefined && LICENSE_IN_FILE[k]
+        if (proof && proof[1].test(readFileSync(join(ROOT, dir, k, proof[0]), 'utf8'))) lic = proof[2]
         if (typeof lic !== 'string' || !ok.test(lic)) bad.push(`${dir}/${k}: ${JSON.stringify(lic)}`)
       }
     }

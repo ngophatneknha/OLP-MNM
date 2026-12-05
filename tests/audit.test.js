@@ -5,15 +5,15 @@
 // Mã ca: AUDIT-xx (ai sửa gì, lúc nào, chống sửa lén), LINEAGE-xx (dữ liệu đi đâu, từ khi nào).
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ROOT, GW, ROLE, SPEC, login, as, sql, until, uid, publishApp, submit, act, waitStatus } from './lib.js'
+import { ROOT, GW, ROLE, SPEC, login, as, sql, until, uid, publishApp, submit, act, waitStatus, run, wait, gwFetch } from './lib.js'
 
-const call = async (user, path, init = {}) => fetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
+const call = async (user, path, init = {}) => gwFetch(`${GW}${path}`, { ...init, headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...init.headers } })
 const rows = (q) => sql(q).split('\n').filter(Boolean)
 const userId = async (user) => JSON.parse(Buffer.from((await login(user)).split('.')[1], 'base64url')).sub
-/** Sửa thẳng một dòng audit_log bằng quyền siêu quản trị (tắt trigger chặn sửa), như kẻ có quyền máy chủ CSDL. */
-/** Giữ khóa của chuỗi băm (cùng khóa trigger audit_row dùng) trong một phiên psql riêng: các lần ghi khác chờ tới khi nhả, nên
- *  ca xóa rồi trả lại dòng cuối không làm dòng mới nối nhầm vào dòng trước (các tệp kiểm thử chạy song song). */
-async function holdAuditLock() {
+/** Giữ khóa của MỘT chuỗi băm (cùng khóa trigger audit_row dùng: hashtext('dxlab-audit:<chuỗi>')) trong một phiên psql riêng: các lần ghi
+ *  vào chuỗi đó chờ tới khi nhả, nên ca xóa rồi trả lại dòng cuối không làm dòng mới nối nhầm vào dòng trước (các tệp kiểm thử chạy
+ *  song song). Chuỗi của tổ chức khác không bị chặn. */
+async function holdAuditLock(chain = 'org:default') {
   const { spawn } = await import('node:child_process')
   const p = spawn('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'dxlab', '-d', 'dxlab', '-At'], { cwd: ROOT })
   let out = ''
@@ -23,11 +23,33 @@ async function holdAuditLock() {
     p.on('exit', () => reject(new Error(`psql thoát trước khi thấy ${mark}: ${out}`)))
     check()
   })
-  p.stdin.write("SELECT pg_advisory_lock(hashtext('dxlab-audit'));\n\\echo DA_KHOA\n")
+  p.stdin.write(`SELECT pg_advisory_lock(hashtext('dxlab-audit:${chain}'));\n\\echo DA_KHOA\n`)
   await seen('DA_KHOA')
-  return async () => { p.stdin.end("SELECT pg_advisory_unlock(hashtext('dxlab-audit'));\n"); await new Promise((r) => p.on('exit', r)) }
+  return async () => { p.stdin.end(`SELECT pg_advisory_unlock(hashtext('dxlab-audit:${chain}'));\n`); await new Promise((r) => p.on('exit', r)) }
 }
-const tamper = (set, where) => sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; UPDATE audit_log SET ${set} WHERE ${where}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+/** Sửa thẳng audit_log bằng quyền siêu quản trị, như kẻ có quyền máy chủ CSDL: session_replication_role = replica tắt trigger chặn sửa
+ *  chỉ trong giao dịch này. Không dùng ALTER TABLE ... DISABLE TRIGGER: lệnh đó khóa cả bảng (AccessExclusiveLock) nên kẹt khóa chéo
+ *  (deadlock) với các tệp kiểm thử khác đang ghi audit_log song song. */
+/** Sửa actor_id của một dòng rồi tính lại mã băm của mọi dòng từ đó trở đi trong chuỗi: chuỗi vẫn khớp, như kẻ có quyền siêu quản trị làm. */
+const rewrite = (chain, id, actor) => sql(`BEGIN; SELECT pg_advisory_xact_lock(hashtext('dxlab-audit:${chain}')); SET LOCAL session_replication_role = replica;
+  UPDATE audit_log SET actor_id = '${actor}' WHERE id = ${id};
+  DO $$ DECLARE r audit_log; p text; BEGIN
+    SELECT coalesce((SELECT entry_hash FROM audit_log WHERE chain = '${chain}' AND id < ${id} ORDER BY id DESC LIMIT 1), repeat('0', 64)) INTO p;
+    FOR r IN SELECT * FROM audit_log WHERE chain = '${chain}' AND id >= ${id} ORDER BY id LOOP
+      r.prev_hash := p; r.entry_hash := audit_hash(p, r);
+      UPDATE audit_log SET prev_hash = r.prev_hash, entry_hash = r.entry_hash WHERE id = r.id; p := r.entry_hash;
+    END LOOP;
+  END $$;
+  COMMIT;`)
+/** Chạy một đoạn mã trong container cầu nối (có khóa S3 của bridge, như người lấy được khóa đó). */
+const inBridge = (script) => run('docker', ['compose', 'exec', '-T', 'workflow-bridge', 'node', '--input-type=module', '-e', script]).trim()
+// Kho mốc neo: kho riêng nếu có ANCHOR_S3_URL, không thì kho S3 của hệ thống (cùng cách anchor.js chọn).
+const S3 = `import { s3fetch } from '/app/s3.js'
+  const target = process.env.ANCHOR_S3_URL ? { url: process.env.ANCHOR_S3_URL, accessKey: process.env.ANCHOR_S3_ACCESS_KEY, secretKey: process.env.ANCHOR_S3_SECRET_KEY } : {}
+  const bucket = process.env.ANCHOR_S3_BUCKET || 'dxlab-anchor'`
+// Token thật của giám đốc cho lời gọi từ trong container: bridge kiểm chữ ký ở mọi yêu cầu, token dựng tay bị 401 (BAUTH-01).
+const directorToken = async () => `Bearer ${await login('director1')}`
+const tamper = (set, where) => sql(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE audit_log SET ${set} WHERE ${where}; COMMIT;`)
 
 describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
   test('AUDIT-01 sửa qua GraphQL được ghi người làm, vai trò, cột đổi từ giá trị gì sang gì; cột nhạy cảm chỉ ghi "đã đổi", không chép giá trị', async () => {
@@ -90,27 +112,124 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
     for (const user of ['staff1', 'manager1', 'accountant1']) assert.equal((await call(user, '/audit/verify')).status, 403, user)
   })
 
-  test('AUDIT-05 (nghịch) xóa lén DÒNG CUỐI bằng quyền siêu quản trị (chuỗi còn lại vẫn khớp) bị phát hiện nhờ mốc neo ngoài CSDL; mốc không bị lùi', async () => {
+  test('AUDIT-05 (nghịch) xóa lén DÒNG CUỐI của một chuỗi bằng quyền siêu quản trị (chuỗi còn lại vẫn khớp) bị phát hiện nhờ mốc neo ngoài CSDL; sự cố được giữ tới khi giám đốc tổ chức default xác nhận', async () => {
     await publishApp() // có thêm ít nhất một dòng audit_log mới để neo
-    const release = await holdAuditLock()
+    const release = await holdAuditLock('org:default')
     try {
       const anchor = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
-      const last = String(anchor.id) // bộ kiểm thử khác có thể vừa ghi thêm dòng sau mốc: xóa đúng dòng đã neo
+      const last = String(anchor.heads.audit_log['org:default'].last_id) // đang giữ khóa chuỗi: không dòng nào nối thêm sau mốc
       const row = sql(`select row_to_json(l)::text from audit_log l where id = ${last}`)
-      sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; DELETE FROM audit_log WHERE id = ${last}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+      sql(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM audit_log WHERE id = ${last}; COMMIT;`)
       try {
-        if (Number(sql('select max(id) from audit_log')) < Number(last)) {
-          assert.equal(sql('select count(*) from audit_broken()'), '0', 'riêng chuỗi băm không thấy được việc xóa dòng cuối')
-          assert.equal((await call('director1', '/audit/anchor', { method: 'POST' })).status, 500, 'không ghi đè mốc khi nhật ký ngắn đi')
-        }
+        assert.equal(sql('select count(*) from audit_broken()'), '0', 'riêng chuỗi băm không thấy được việc xóa dòng cuối')
         const v = await (await call('director1', '/audit/verify')).json()
         assert.equal(v.ok, false)
-        assert.ok(v.broken.some((b) => b.id === Number(last) && b.problem === 'mất dòng đã neo (dòng cuối bị xóa)'), JSON.stringify(v.broken))
+        assert.ok(v.problems.some((p) => p.includes('audit_log (org:default)') && p.includes(`mất dòng ${last} đã được neo`)), JSON.stringify(v.problems))
+        // Neo lại lúc đang bị xóa: mốc mới ghi sự cố và mang theo mãi, chờ mốc sau không "rửa" được dấu vết.
+        const again = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
+        assert.ok(again.problems.length >= 1 && again.incidents.total > again.incidents.acknowledged, JSON.stringify(again.incidents))
       } finally {
-        sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; INSERT INTO audit_log OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(null::audit_log, '${row.replaceAll("'", "''")}'); ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+        sql(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO audit_log OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(null::audit_log, '${row.replaceAll("'", "''")}'); COMMIT;`)
       }
     } finally { await release() }
-    assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'trả lại đúng dòng thì khớp')
+    const after = await (await call('director1', '/audit/verify')).json()
+    assert.equal(after.ok, false, 'trả lại đúng dòng nhưng sự cố đã ghi vẫn còn, chưa ai xác nhận')
+    assert.ok(after.problems.some((p) => /chưa được giám đốc xác nhận/.test(p)), JSON.stringify(after.problems))
+    assert.equal((await call('directorb1', '/audit/anchor?ack=1', { method: 'POST' })).status, 403, 'giám đốc tổ chức khác không xác nhận được')
+    assert.equal((await call('director1', '/audit/anchor?ack=1', { method: 'POST' })).status, 200)
+    assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'giám đốc default xác nhận thì hết sự cố')
+  })
+
+  // Bridge tự neo ANCHOR_INTERVAL_S (60) giây sau lần neo tay. Máy chậm làm ca chạy lâu hơn thế thì mốc tự động rơi vào lúc dòng đang
+  // bị sửa: hệ thống ghi đúng việc sửa thành sự cố trong mốc đó (đã ký) và giữ tới khi giám đốc xác nhận. Cả hai cách đều là đã phát hiện.
+  const tampered = (p) => p.includes('audit_log (org:default)') && p.includes('bị sửa sau khi neo')
+  const unacked = (v) => {
+    const i = v.anchor?.incidents ?? {}
+    return (i.total ?? 0) > (i.acknowledged ?? 0) ? (i.last ?? []).filter((x) => !i.ack_at || x.at > i.ack_at).flatMap((x) => x.problems) : []
+  }
+  test('AUDIT-07 (nghịch) sửa một dòng GIỮA chuỗi, tính lại mọi mã băm phía sau, rồi ghi đè mốc bằng khóa S3 của bridge: /audit/verify vẫn báo lỗi', async () => {
+    await publishApp()
+    const chain = 'org:default'
+    assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'trước khi sửa thì khớp')
+    const anchor = await (await call('director1', '/audit/anchor', { method: 'POST' })).json() // neo xong, tự động chờ đủ một chu kỳ mới neo tiếp
+    const head = anchor.heads.audit_log[chain]
+    const middle = sql(`select id from audit_log where chain = '${chain}' and id < ${head.last_id} order by id desc limit 1`)
+    assert.ok(middle, 'chuỗi có dòng nằm trước dòng đã neo')
+    const original = sql(`select actor_id from audit_log where id = ${middle}`)
+    try {
+      rewrite(chain, middle, 'ke-gian')
+      assert.equal(sql('select count(*) from audit_broken()'), '0', 'chuỗi tính lại khớp hoàn toàn: riêng chuỗi băm không thấy gì')
+      const v1 = await (await call('director1', '/audit/verify')).json()
+      assert.equal(v1.ok, false)
+      assert.ok(v1.problems.some(tampered) || unacked(v1).some(tampered), `mốc cũ còn nguyên thì lộ: ${JSON.stringify(v1.problems)} ${JSON.stringify(v1.anchor.incidents)}`)
+      // Kẻ sửa tiếp tục: dùng khóa S3 của bridge ghi đè đối tượng mốc cho khớp CSDL vừa sửa, giữ nguyên chữ ký và chứng thư cũ.
+      const forgedHash = sql(`select entry_hash from audit_log where id = ${head.last_id}`)
+      const v2 = JSON.parse(inBridge(`
+        ${S3}
+        const path = '/' + bucket + '/${anchor.s3_key}'
+        const original = await (await s3fetch(path, { target })).text()
+        const forged = JSON.parse(original)
+        const body = JSON.parse(forged.doc)
+        body.heads.audit_log[${JSON.stringify(chain)}].hash = ${JSON.stringify(forgedHash)}
+        forged.doc = JSON.stringify(body)
+        await s3fetch(path, { method: 'PUT', body: JSON.stringify(forged), target })
+        try { console.log(JSON.stringify(await (await fetch('http://localhost:3000/audit/verify', { headers: { authorization: ${JSON.stringify(await directorToken())} } })).json())) }
+        finally { await s3fetch(path, { method: 'PUT', body: original, target }) }`))
+      assert.equal(v2.ok, false)
+      assert.ok(v2.problems.some((p) => p.includes(anchor.s3_key) && /chữ ký mốc neo không khớp nội dung/.test(p)), `mốc bị ghi đè phải lộ chữ ký sai: ${JSON.stringify(v2.problems)}`)
+    } finally {
+      rewrite(chain, middle, original)
+    }
+    assert.equal(sql('select count(*) from audit_broken()'), '0')
+    assert.equal(sql(`select actor_id from audit_log where id = ${middle}`), original, 'trả lại đúng dòng')
+    // Sự cố do mốc tự động ghi lúc dòng đang bị sửa (xem unacked) phải đúng là việc sửa này; giám đốc xác nhận rồi mới so lần cuối.
+    const after = await (await call('director1', '/audit/verify')).json()
+    if (unacked(after).length) {
+      assert.ok(unacked(after).every(tampered), `chỉ được có sự cố của chính việc sửa này: ${JSON.stringify(after.anchor.incidents)}`)
+      assert.equal((await call('director1', '/audit/anchor?ack=1', { method: 'POST' })).status, 200)
+    }
+    assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'trả lại đúng dòng và đúng mốc thì khớp')
+  })
+
+  test('AUDIT-08 (nghịch) xóa mốc mới nhất trên kho S3 bằng khóa của bridge: /audit/verify báo thiếu mốc (CSDL vẫn còn bản)', { timeout: 120_000 }, async () => {
+    await publishApp()
+    assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true)
+    const anchor = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
+    await wait(16_000) // mốc vừa ghi (dưới 15 giây) chưa tính là lệch: đang ghi dở
+    const v = JSON.parse(inBridge(`
+      ${S3}
+      const path = '/' + bucket + '/${anchor.s3_key}'
+      const original = await (await s3fetch(path, { target })).text()
+      await s3fetch(path, { method: 'DELETE', target })
+      try { console.log(JSON.stringify(await (await fetch('http://localhost:3000/audit/verify', { headers: { authorization: ${JSON.stringify(await directorToken())} } })).json())) }
+      finally { await s3fetch(path, { method: 'PUT', body: original, target }) }`))
+    assert.equal(v.ok, false)
+    assert.ok(v.problems.some((p) => /kho S3 mốc neo: thiếu mốc mới nhất/.test(p)), JSON.stringify(v.problems))
+    assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'trả lại mốc thì hết lỗi')
+  })
+
+  test('AUDIT-09 hai tổ chức ghi song song không chờ nhau (mỗi tổ chức một chuỗi và một khóa), cả hai chuỗi vẫn nguyên vẹn', async () => {
+    const release = await holdAuditLock('org:default') // như một giao dịch ghi của tổ chức default đang chạy lâu
+    try {
+      const started = Date.now()
+      sql("update org set name = name || '!' where id = 'orgb'; update org set name = rtrim(name, '!') where id = 'orgb'")
+      assert.ok(Date.now() - started < 20_000, 'tổ chức B ghi xong dù chuỗi của default đang bị giữ')
+      assert.throws(() => sql("set statement_timeout = 1500; update org set name = name || '!' where id = 'default'"), /timeout/, 'cùng tổ chức thì phải xếp hàng sau khóa')
+    } finally { await release() }
+    assert.equal(sql("select name from org where id = 'default' and name like '%!'"), '', 'ca xếp hàng bị hủy, không đổi gì')
+    assert.ok(Number(sql("select count(*) from audit_log where chain = 'org:orgb' and table_name = 'org'")) >= 2, 'dòng của B nằm ở chuỗi riêng của B')
+    assert.equal(sql('select count(*) from audit_broken()'), '0', 'mọi chuỗi vẫn nguyên vẹn')
+    const v = await (await call('director1', '/audit/verify')).json()
+    assert.deepEqual(v.broken, [])
+  })
+
+  test('AUDIT-10 (nghịch) giám đốc tổ chức khác không thấy đầu chuỗi của bên khác và không neo tay được', async () => {
+    const res = await call('directorb1', '/audit/verify')
+    assert.equal(res.status, 200)
+    const v = await res.json()
+    assert.deepEqual(Object.keys(v).sort(), ['anchored_at', 'ok', 'rows'])
+    assert.equal((await call('directorb1', '/audit/anchor', { method: 'POST' })).status, 403)
+    for (const user of ['staff1', 'manager1']) assert.equal((await call(user, '/audit/anchor', { method: 'POST' })).status, 403, user)
   })
 
   test('AUDIT-06 bridge ghi thay người dùng bằng đúng quyền của họ trong Hasura (backend_only), không bằng SET LOCAL; người dùng không gọi thẳng được lệnh ghi đó', async () => {

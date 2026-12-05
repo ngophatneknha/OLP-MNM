@@ -9,6 +9,9 @@ import { validateSpec, isKey, ROLES, FIELD_TYPES } from './compile.js'
 import {maskMessages} from './pii.js'
 
 const { AI_BASE_URL, AI_API_KEY, AI_MODEL } = process.env
+// Thời gian chờ mỗi lần gọi mô hình. Mô hình chạy tại chỗ trên CPU (profile ai) chậm hơn dịch vụ ngoài: đặt AI_TIMEOUT_SECONDS lớn hơn,
+// nhưng không quá thời hạn của action Hasura (110 giây, gồm cả một lần tự sửa).
+const AI_TIMEOUT_MS = Math.min(Math.max(Number(process.env.AI_TIMEOUT_SECONDS) || 45, 5), 100) * 1000
 
 const SYSTEM = `Bạn là chuyên gia phân tích nghiệp vụ. Nhiệm vụ: chuyển mô tả quy trình làm việc (tiếng Việt) thành cấu hình ứng dụng.
 Chỉ trả về MỘT đối tượng JSON, không giải thích, theo đúng khuôn:
@@ -45,13 +48,19 @@ Kết quả:
 
 export const aiConfigured = () => Boolean(AI_BASE_URL && AI_MODEL)
 
-export async function chat(messages) {
+export async function chat(messages, timeoutMs = AI_TIMEOUT_MS) {
   const res = await fetch(`${AI_BASE_URL.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
     headers: { authorization: `Bearer ${AI_API_KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({ model: AI_MODEL, temperature: 0, response_format: { type: 'json_object' }, messages: maskMessages(messages) }),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(timeoutMs),
   })
+  if (res.status === 400) {
+    // Máy chủ ép JSON (Groq...) trả 400 json_validate_failed khi mô hình viết ra thứ không phải JSON, kể cả khi mô hình từ chối
+    // một mô tả có lệnh tiêm vào. Đó là kết quả sai của mô hình, không phải máy chủ hỏng: coi như JSON không hợp lệ để còn tự sửa.
+    const err = (await res.json().catch(() => ({}))).error
+    if (err?.code === 'json_validate_failed') return { content: String(err.failed_generation ?? ''), json: null }
+  }
   if (!res.ok) throw new Error(`Máy chủ AI trả mã ${res.status}`)
   const content = (await res.json()).choices[0].message.content
   try {
@@ -67,7 +76,7 @@ export async function complete(messages) {
     method: 'POST',
     headers: { authorization: `Bearer ${AI_API_KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({ model: AI_MODEL, temperature: 0, messages: maskMessages(messages) }),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
   })
   if (!res.ok) throw new Error(`Máy chủ AI trả mã ${res.status}`)
   return (await res.json()).choices[0].message.content.trim()
@@ -85,12 +94,14 @@ export async function generateApp(description) {
     throw new Error('Mô tả cần từ 10 đến 4000 ký tự')
   }
   const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: description }]
-  let { content, json } = await chat(messages)
+  // Cả hai lần gọi (lần đầu và lần tự sửa) phải xong trong thời hạn 110 giây của action Hasura: chừa 10 giây cho phần còn lại.
+  const deadline = Date.now() + 100_000
+  let { content, json } = await chat(messages, Math.min(AI_TIMEOUT_MS, deadline - Date.now()))
   let errors = check(json)
-  if (errors.length) {
+  if (errors.length && deadline - Date.now() > 5_000) {
     // Cho mô hình một lần tự sửa dựa trên lỗi của bộ kiểm tra.
     messages.push({ role: 'assistant', content }, { role: 'user', content: `Cấu hình chưa hợp lệ:\n- ${errors.join('\n- ')}\nHãy trả lại JSON đã sửa.` })
-    ;({ json } = await chat(messages))
+    ;({ json } = await chat(messages, Math.min(AI_TIMEOUT_MS, deadline - Date.now())))
     errors = check(json)
   }
   json ??= {}

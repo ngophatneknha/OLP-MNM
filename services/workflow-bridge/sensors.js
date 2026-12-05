@@ -5,6 +5,7 @@
 //  - POST /sensors (giám đốc, token Keycloak): đăng ký cảm biến, trả token thiết bị MỘT lần (chỉ lưu mã băm).
 //  - GET /sensors (giám đốc, trưởng phòng): trạng thái hiện tại của mọi cảm biến ("bản sao số").
 //  - POST /telemetry/<mã>: thiết bị gửi số đo, xác thực bằng tiêu đề x-sensor-token (thiết bị không có tài khoản Keycloak).
+//  - POST /telemetry/<mã>/auth: chỉ kiểm token thiết bị (204 hoặc 401), cổng MQTT gọi khi thiết bị CONNECT.
 // shortcut: ngưỡng một chiều (trên hoặc dưới), một hồ sơ sửa chữa mở tại một thời điểm cho mỗi cảm biến; chưa có giao thức MQTT/OPC UA, thiết bị gọi HTTP.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { HttpError } from './files.js'
@@ -115,6 +116,16 @@ async function telemetry(req, key) {
   return recordReadings(key, Array.isArray(body) ? body : [body])
 }
 
+/**
+ * Kiểm token thiết bị khi MQTT CONNECT (tuyến POST /telemetry/<mã>/auth): đúng thì xong, sai hay không có cảm biến cùng ném 401.
+ * Không khóa theo mã cảm biến (kẻ lạ sẽ khóa được thiết bị thật); tần suất do cổng API (600 yêu cầu/phút/IP, tuyến /telemetry)
+ * và cổng MQTT (giới hạn lần sai theo IP) giữ.
+ */
+export async function checkDeviceToken(key, token) {
+  const row = KEY.test(key) ? (await sql(`SELECT token_hash FROM sensor WHERE key = ${lit(key)}`))[0] : null
+  if (!row || !tokenMatches(token, row[0])) throw new HttpError(401, 'Sai mã cảm biến hoặc token')
+}
+
 // Bên nghe số đo mới (ví dụ thuê bao NGSI-LD). Đăng ký từ ngoài để sensors.js không phụ thuộc ngược vào ngsi.js.
 const listeners = []
 export const onReadings = (fn) => listeners.push(fn)
@@ -162,6 +173,11 @@ export async function handleSensors(req, res) {
     if (req.method === 'GET' && path === '/sensors') {
       if (!rolesOf(req).some((r) => ['director', 'manager'].includes(r))) throw new HttpError(403, 'Chỉ trưởng phòng và giám đốc xem cảm biến')
       return json(res, 200, await listSensors(orgOf(req)))
+    }
+    const auth = path.match(/^\/telemetry\/([^/]+)\/auth$/)
+    if (req.method === 'POST' && auth) {
+      await checkDeviceToken(auth[1], req.headers['x-sensor-token'])
+      return res.writeHead(204).end()
     }
     const m = path.match(/^\/telemetry\/([^/]+)$/)
     if (req.method === 'POST' && m) return json(res, 200, await telemetry(req, m[1]))

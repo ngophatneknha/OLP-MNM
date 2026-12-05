@@ -7,8 +7,10 @@
 // Phần Keycloak của nâng cấp (bộ ánh xạ claim org_id trong realm đã nhập từ trước) là thao tác tay, xem docs/VAN_HANH.md.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { ROOT, run, sql, uid } from './lib.js'
 
 const INIT = join(ROOT, 'infra/postgres/init')
@@ -37,4 +39,22 @@ test('UPG-01 nâng cấp từ lược đồ 1.8.2: dữ liệu cũ còn nguyên,
     assert.equal(sql("SELECT count(*) FROM audit_log WHERE table_name = 'submission' AND op = 'INSERT' AND org_id = 'default'", db), '1')
     assert.equal(sql('SELECT count(*) FROM audit_broken()', db), '0')
   } finally { sql(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`, 'postgres') }
+})
+
+test('UPG-02 (nghịch) migrate.sh: tệp SQL hỏng giữa chừng không để lại thay đổi nửa vời trong CSDL đang chạy', { timeout: 120_000 }, () => {
+  const tag = `migtest_${uid()}`
+  const dir = mkdtempSync(join(tmpdir(), 'migrate-'))
+  try {
+    // Chỉ chạm các bảng có tên duy nhất của ca này; tệp 06 tạo bảng và chèn một dòng rồi gặp lệnh lỗi.
+    writeFileSync(join(dir, '05-tot.sql'), `CREATE TABLE ${tag}_ok (id int);\n`)
+    writeFileSync(join(dir, '06-hong.sql'), `CREATE TABLE ${tag}_nua_voi (id int);\nINSERT INTO ${tag}_nua_voi VALUES (1);\nINSERT INTO ${tag}_khong_co VALUES (1);\n`)
+    const r = spawnSync('sh', ['scripts/migrate.sh'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, MIGRATE_DIR: dir } })
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stderr, /Lỗi khi áp 06-hong\.sql/)
+    assert.equal(sql(`SELECT to_regclass('${tag}_ok') IS NOT NULL`), 't', 'tệp trước đó đã áp xong phải còn')
+    assert.equal(sql(`SELECT to_regclass('${tag}_nua_voi') IS NULL`), 't', 'bảng của tệp hỏng phải bị hoàn tác')
+  } finally {
+    sql(`DROP TABLE IF EXISTS ${tag}_ok, ${tag}_nua_voi`)
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -124,7 +124,10 @@ export function toViewSql(appKey, spec, org = 'default') {
     const raw = `data->>'${f.key}'`
     return f.type === 'number' ? `(${raw})::numeric AS ${f.key}` : f.type === 'date' ? `(${raw})::date AS ${f.key}` : `${raw} AS ${f.key}`
   })
-  return `CREATE SCHEMA IF NOT EXISTS bi;
+  // Khóa chung với 08-tenant.sql: hai giao dịch cùng sửa quyền của lược đồ bi (hai tổ chức xuất bản cùng lúc, hay migrate.sh
+  // đang áp) thì PostgreSQL không chờ mà báo "tuple concurrently updated". Khóa giữ tới hết giao dịch run_sql.
+  return `SELECT pg_advisory_xact_lock(hashtext('dxlab-bi-grant'));
+CREATE SCHEMA IF NOT EXISTS bi;
 DROP VIEW IF EXISTS bi.app_${appKey};
 CREATE VIEW bi.app_${appKey} AS
   SELECT id, status, submitter_id, created_at, finished_at, ${cols.join(', ')}

@@ -70,7 +70,6 @@ jobs:
           push: true
           tags: |
             ghcr.io/${{ github.repository_owner }}/dxlab-${{ matrix.name }}:${{ steps.v.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/dxlab-${{ matrix.name }}:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.licenses=Apache-2.0

@@ -11,14 +11,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { ROOT, GW, ROLE, login, until, uid, run } from './lib.js'
+import { ROOT, GW, ROLE, login, until, uid, run, gwFetch } from './lib.js'
 
 const LOGS = process.env.LOGS_URL ?? 'http://127.0.0.1:9428'
 const read = (p) => readFileSync(join(ROOT, p), 'utf8')
 const logsSkip = process.env.LOGS_OPTIONAL ? false : 'đặt LOGS_OPTIONAL=1 sau khi bật profile logs'
 const logs = async (query) => (await (await fetch(`${LOGS}/select/logsql/query`, { method: 'POST', body: new URLSearchParams({ query }) })).text())
   .split('\n').filter(Boolean).map((l) => JSON.parse(l))
-const call = async (user, path, headers = {}) => fetch(`${GW}${path}`, { headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...headers } })
+const call = async (user, path, headers = {}) => gwFetch(`${GW}${path}`, { headers: { authorization: `Bearer ${await login(user)}`, 'x-hasura-role': ROLE[user], ...headers } })
 
 describe('TRACE: nhật ký tập trung và mã truy vết (Z-11)', () => {
   test('TRACE-01 cổng API gắn mã truy vết cho mọi yêu cầu, giữ mã đúng dạng do bên gọi gửi, trả lại trong phản hồi (kể cả khi bị từ chối 401)', async () => {
@@ -37,13 +37,14 @@ describe('TRACE: nhật ký tập trung và mã truy vết (Z-11)', () => {
     assert.ok(read('infra/apisix/apisix.yaml').match(/^global_rules:/gm).length === 1, 'apisix.yaml chỉ có một khóa global_rules (khóa trùng sẽ đè nhau)')
   })
 
-  test('TRACE-02 cấu hình: kho nhật ký chỉ mở trên 127.0.0.1, ảnh ghim phiên bản không dùng bản enterprise, socket Docker chỉ đọc, bộ gom che PII', () => {
+  test('TRACE-02 cấu hình: kho nhật ký chỉ mở trên 127.0.0.1, ảnh ghim phiên bản không dùng bản enterprise, socket Docker chỉ gắn cho proxy chỉ đọc (Vector không gắn), bộ gom che PII', () => {
     const c = read('docker-compose.optional.yml')
     assert.match(c, /victorialogs:[\s\S]*?"127\.0\.0\.1:9428:9428"/)
     assert.match(c, /victoriametrics\/victoria-logs:v\d+\.\d+\.\d+ /)
     assert.doesNotMatch(c, /victoria-logs:[^\s]*enterprise/)
     assert.match(c, /timberio\/vector:\d+\.\d+\.\d+-alpine/)
-    assert.match(c, /docker\.sock:\/var\/run\/docker\.sock:ro/)
+    assert.match(c, /docker-socket-proxy:\n[\s\S]*?docker\.sock:\/var\/run\/docker\.sock:ro/)
+    assert.doesNotMatch(c.slice(c.indexOf('\n  vector:'), c.indexOf('\n  jaeger:')), /docker\.sock:/)
     const v = read('infra/vector/vector.yaml')
     for (const tag of ['[EMAIL]', '[SỐ THẺ]', '[CCCD]', '[SĐT]', 'Bearer [TOKEN]', '[JWT]', '[VAULT TOKEN]', '[COOKIE]']) assert.ok(v.includes(tag), tag)
   })
@@ -159,23 +160,29 @@ describe('TRACE-OTEL: truy vết phân tán OpenTelemetry với Jaeger (Z-11)', 
   })
 })
 
-// Trục sự kiện: máy kiểm thử nghe NATS qua cổng 127.0.0.1:4222 bằng hàm kết nối của bridge (thư viện nats).
+// Trục sự kiện: máy kiểm thử nghe NATS qua cổng 127.0.0.1:4222 bằng hàm kết nối của bridge (thư viện @nats-io).
 const streamSkip = process.env.STREAM_OPTIONAL ? false : 'đặt STREAM_OPTIONAL=1 sau khi bật profile stream và NATS_URL=nats://nats:4222'
 const NATS = process.env.NATS_TEST_URL ?? 'nats://127.0.0.1:4222'
 const compose = ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.optional.yml', '--profile', 'stream']
 // Máy kiểm thử nghe bằng tài khoản reader, tin CA riêng của NATS (đọc từ volume natscerts qua container nats).
 const caPem = () => run('docker', [...compose, 'exec', '-T', 'nats', 'cat', '/certs/ca.pem'])
-const READER = () => ({ user: 'reader', pass: process.env.NATS_READER_PASSWORD ?? 'change-me', ca: caPem() })
+const READER = () => ({ user: 'reader', pass: process.env.NATS_READER_PASSWORD ?? 'change-me', ca: caPem(), inboxPrefix: '_INBOX_reader' })
 const BRIDGE = () => ({ user: 'bridge', pass: process.env.NATS_BRIDGE_PASSWORD ?? 'change-me', ca: caPem() })
 const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
 
 describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', { skip: streamSkip }, () => {
-  let natsConnect
+  let natsConnect, jetstream, jetstreamManager
   let nc
   const got = []
   const listen = (conn, subject, fn) => conn.subscribe(subject, { callback: (err, m) => { if (!err) fn(m) } })
-  const jsm = (conn) => conn.jetstreamManager({ checkAPI: false })
-  const lastBySubject = async (conn, subject) => (await jsm(conn).then((m) => m.streams.getMessage('DX', { last_by_subj: subject })).catch(() => null))?.json()
+  const jsm = (conn) => jetstreamManager(conn, { checkAPI: false })
+  // reader không có quyền STREAM.MSG.GET (đọc thẳng tin của mọi tổ chức): đọc tin cuối của chủ đề bằng consumer tạm (CREATE, MSG.NEXT).
+  const lastBySubject = async (conn, subject) => {
+    const info = await (await jsm(conn)).consumers.add('DX', { filter_subject: subject, deliver_policy: 'last_per_subject', ack_policy: 'none', inactive_threshold: 30e9 }).catch(() => null)
+    if (!info) return null
+    const msg = await (await jetstream(conn).consumers.get('DX', info.name)).next({ expires: 3000 }).catch(() => null)
+    return msg?.json() ?? null
+  }
   async function approved(amount) {
     const { publishApp, submit, act, waitStatus } = await import('./lib.js')
     const app = await publishApp(ONE_STEP)
@@ -187,7 +194,7 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
   }
 
   test('STREAM-01 duyệt hồ sơ thì có tin trên chủ đề dx.<tổ chức>.submission.approve, đúng hồ sơ, không chứa dữ liệu biểu mẫu', { timeout: 90_000 }, async () => {
-    ;({ natsConnect } = await import('../services/workflow-bridge/stream.js'))
+    ;({ natsConnect, jetstream, jetstreamManager } = await import('../services/workflow-bridge/stream.js'))
     nc = await natsConnect(NATS, READER())
     listen(nc, 'dx.default.submission.>', (m) => got.push({ subject: m.subject, data: m.json() }))
     const id = await approved(7_310_000)
@@ -203,7 +210,7 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
     const info = async () => (await (await jsm(nc)).streams.info('DX')).state.messages
     const before = await info()
     const pub = await natsConnect(NATS, BRIDGE()) // chỉ tài khoản bridge được phát
-    const ack = await pub.jetstream().publish(last.subject, JSON.stringify(last.data), { msgID: `submission_event:${last.data.event_id}` })
+    const ack = await jetstream(pub).publish(last.subject, JSON.stringify(last.data), { msgID: `submission_event:${last.data.event_id}` })
     await pub.close()
     assert.equal(ack.duplicate, true)
     assert.equal(await info(), before)
@@ -253,7 +260,7 @@ describe('STREAM: trục sự kiện NATS JetStream theo mẫu outbox (Z-11)', {
     const { newCa } = await import('../services/workflow-bridge/pki.js')
     await assert.rejects(natsConnect(NATS, { ...READER(), ca: (await newCa('gia')).certPem }), /certificate|TLS/i, 'CA lạ (máy chủ giả) bị từ chối')
     const reader = await natsConnect(NATS, READER())
-    await assert.rejects(reader.jetstream({ timeout: 3000 }).publish('dx.default.submission.approve', '{"event_id":-1}', { msgID: 'gia:1' }), /Permissions|TIMEOUT/i)
+    await assert.rejects(jetstream(reader, { timeout: 3000 }).publish('dx.default.submission.approve', '{"event_id":-1}', { msgID: 'gia:1' }), /Permissions|TIMEOUT/i)
     const pub = await natsConnect(NATS, BRIDGE())
     const heard = []
     listen(pub, 'dx.>', (m) => heard.push(m))

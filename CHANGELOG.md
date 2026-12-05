@@ -9,6 +9,69 @@ SPDX-License-Identifier: Apache-2.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-05
+
+Bản vá bảo mật cho 2.6.0, các lỗi tìm ra khi chạy toàn bộ kiểm thử trên Docker, và hai thành phần tùy chọn của Z-07, Z-09: khóa ký số trong HSM, thiết bị nói OPC UA. Nâng cấp từ 2.5.0 hay 2.6.0: `docs/VAN_HANH.md`, mục "Nâng cấp từ 2.5.0 lên 2.7.0".
+
+### Added
+- Thu hồi chứng thư người ký: giám đốc gọi `POST /pki/revoke` (mọi chứng thư của người đó trong tổ chức, kèm lý do theo RFC 5280); `GET /pki/crl` trả CRL X.509 v2 do CA của tổ chức ký (có cRLNumber, authorityKeyIdentifier, ký trong HSM nếu khóa CA ở đó). Chữ ký làm sau lúc thu hồi bị báo không hợp lệ, chữ ký trước đó vẫn hợp lệ; lần ký sau người đó được cấp chứng thư mới. Bảng `pki_revocation` chỉ thêm. Ca PKI-08 kiểm CRL bằng OpenSSL.
+- Z-07 khóa ký số trong HSM: profile `hsm` chạy trạm `infra/hsm` (SoftHSM2 2.7.0 qua PKCS#11, python-pkcs11 0.10.1): khóa ECDSA P-256 của CA từng tổ chức, của người ký và khóa neo chuỗi băm được sinh trong token với `CKA_SENSITIVE`, `CKA_EXTRACTABLE = false`; bridge (`hsm.js`) chỉ gửi dữ liệu cần ký và nhận chữ ký, CSDL chỉ giữ nhãn `hsm:<nhãn>`. Trạm chỉ có lệnh sinh khóa, ký, đọc khóa công khai; đòi `HSM_TOKEN`, nằm trên mạng nội bộ `hsmnet`, không công bố cổng. Bật bằng `HSM_URL`, `HSM_TOKEN`, `HSM_PIN`, `HSM_SO_PIN`. Khóa phần mềm có sẵn tự chuyển sang HSM ở lần ký sau (dòng mới `...#1`, dòng cũ giữ nguyên); chữ ký cũ vẫn kiểm đúng với CA cũ (CA cũ và mới cùng tên nên chọn CA bằng cách kiểm chữ ký của chứng thư, không chỉ so tên); mốc neo ghi sau lúc thay khóa mà ký bằng khóa neo cũ bị từ chối. `backup.sh`, `restore.sh` lưu và trả token HSM. Ca HSM-01 đến HSM-04, OPS-RESTORE với `HSM_OPTIONAL=1`, kiểm thử đơn vị `hsm.test.js`; CI chạy thêm bước HSM.
+- Z-09 OPC UA: profile `opcua` chạy cổng `services/opcua-gateway` (node-opcua 2.189.0, MIT), máy khách OPC UA nối PLC/SCADA, theo dõi các nút khai trong `OPCUA_MAP` và chuyển số đo thành `POST /telemetry/<mã>` kèm token thiết bị, nên kiểm token, mở hồ sơ sửa chữa và thông báo giống HTTP, MQTT. Chỉ kênh `SignAndEncrypt` (mặc định Basic256Sha256), không lùi về `None`; chỉ tin chứng thư máy chủ đã đặt sẵn; tên và mật khẩu OPC UA tùy chọn; `applicationUri` cố định để chứng thư đã lưu vẫn khớp khi tạo lại container. Bridge sập thì giữ số đo trong bộ nhớ và gửi bù; nút khai sai chỉ làm hỏng nút đó. Profile `opcua-sim` là nhà máy giả lập để chạy thử. Ca OPC-01 đến OPC-04 (`tests/opcua.test.js`), kiểm thử đơn vị `gateway.test.js` với máy chủ OPC UA thật trong tiến trình; CI chạy cả hai.
+
+### Security
+- workflow-bridge kiểm chữ ký, hạn dùng, `iss` và `azp` của token Keycloak ở mọi yêu cầu (RS256, JWKS), trước đây chỉ giải mã. Token tự viết gọi thẳng cổng bridge trong mạng Docker nay bị 401. Biến mới: `JWT_EXTRA_ISSUERS` (trống), `JWT_ALLOWED_CLIENTS` (`dxlab-app,dxlab-cli`); bridge nhận thêm `KEYCLOAK_PUBLIC_URL`. Ca BAUTH-01, BAUTH-02.
+- WebSocket `/ws`: đóng kết nối mã 4401 khi token hết hạn; đếm cả kết nối đang chờ xác thực; giới hạn theo IP (`WS_MAX_CLIENTS=500`, `WS_MAX_PER_IP=20`, `WS_TRUSTED_PROXIES=172.16.0.0/12`). APISIX giới hạn `/ws` theo `remote_addr`, không theo `X-Forwarded-For` do người gọi đặt.
+- MQTT: tên người dùng phải là mã cảm biến, mật khẩu là token thiết bị, kiểm ngay lúc CONNECT bằng tuyến mới `POST /telemetry/<mã>/auth`; thiết bị chỉ gửi được vào `telemetry/<mã của mình>`; keepalive 0 hoặc quá `MQTT_KEEPALIVE_MAX` (300) bị từ chối; tối đa `MQTT_MAX_PER_IP` (20) kết nối mỗi IP.
+- Chữ ký số: `PKI_MASTER_KEY` bắt buộc và phải khác `HASURA_ADMIN_SECRET` (bridge không khởi động nếu trống hoặc trùng; mẫu `change-me-pki-key`); `PKI_MASTER_KEY_PREVIOUS` để đọc khóa đã mã hóa bằng khóa cũ (bảng `pki_key` cấm UPDATE nên dòng cũ giữ nguyên). Chứng thư người ký còn dưới 30 ngày tự cấp lại, giữ bản cũ. `GET /pki/ca` chỉ đọc chứng thư, chưa có CA thì 404 (không tự tạo CA, không giải mã khóa riêng).
+- Mốc neo `audit_log` làm lại: ký bằng khóa neo riêng (CA `anchor`), mỗi mốc một đối tượng trong bucket riêng (`ANCHOR_S3_BUCKET=dxlab-anchor`, kho riêng qua `ANCHOR_S3_URL`, `ANCHOR_S3_ACCESS_KEY`, `ANCHOR_S3_SECRET_KEY`), có bản sao ở stream NATS `DX_ANCHOR` (cấm xóa, cấm dọn) và bảng `chain_anchor` (chỉ thêm). Mốc nối băm với mốc trước; `GET /audit/verify` kiểm chữ ký, chuỗi mốc và so chéo các nơi cất. Chu kỳ neo `ANCHOR_INTERVAL_S=60` (0 là tắt); `AUDIT_ANCHOR_MINUTES` và `audit-anchor/latest.json` bị bỏ. Sự cố giữ tới khi giám đốc tổ chức `default` xác nhận bằng `POST /audit/anchor?ack=1`; `POST /audit/anchor` chỉ giám đốc `default`; giám đốc tổ chức khác chỉ nhận `{ok, rows, anchored_at}`. Ca AUDIT-05, AUDIT-07 đến AUDIT-10.
+- `audit_log`: chuỗi băm và khóa tư vấn theo từng tổ chức (cột `chain`; dòng cũ là `legacy`, vẫn kiểm được), hai tổ chức ghi song song không chờ nhau.
+- APISIX: `/auth/*` chỉ chuyển `/auth/realms/*`, `/auth/resources/*`, `/auth/js/*`; chặn `/auth/admin*`, `/auth/metrics*`, `/auth/health*`. Caddy (profile `tls`) chặn `/admin`, `/metrics`, `/health` của Keycloak. Cổng Keycloak chỉ mở trên `127.0.0.1` (`KEYCLOAK_BIND`, `KEYCLOAK_PORT=8081`), Prometheus chỉ `127.0.0.1:9092`. Ca T1-HL-01b đến T1-HL-01d, T1-GW-13.
+- Vector không còn gắn `docker.sock`: đọc nhật ký qua `tecnativa/docker-socket-proxy` v0.5.0 (chỉ GET `containers`, `events`; POST tắt) trên mạng nội bộ `logsnet`. Ca HARDEN-01 đến HARDEN-04.
+- NATS tài khoản `reader` thu về mức tối thiểu: chỉ tạo consumer, đọc tin, ack trên stream `DX`; bỏ `STREAM.MSG.GET` và xóa consumer; hộp thư trả lời riêng `_INBOX_reader.>`. Cổng giám sát 8222 chỉ lắng nghe trong container. Ca HARDEN-05 đến HARDEN-10.
+- GitOps: đặt `GITOPS_ALLOWED_SIGNERS` thì chỉ triển khai commit có chữ ký SSH của khóa trong tệp đó (đọc cả từ `.env` của kho); để trống là không kiểm chữ ký và mỗi vòng có cảnh báo. Khóa vòng bằng `flock`, tự nhả khi tiến trình bị kill. Ca SIGN-01 đến SIGN-06, LOCK-01 đến LOCK-03.
+- Che thông tin cá nhân (PII) thêm: số điện thoại mọi cách nhóm, CCCD có gạch, và CMND, hộ chiếu, BHXH, ngày sinh khi có nhãn đi kèm; `maskMessages` che cả nội dung dạng mảng. Vẫn chưa nhận họ tên và địa chỉ.
+- NGSI-LD: chặn thêm IPv6 Teredo `2001::/32` và NAT64 `64:ff9b:1::/48` khi gửi thông báo.
+- Ghim đủ ba số phiên bản cho mọi image (postgres 16.16-alpine3.24, keycloak 26.0.8, alpine 3.24.4, nginx 1.30.8-alpine, text-embeddings-inference cpu-1.9.4, caddy 2.11.7 cho ảnh Coraza, python 3.12.13-alpine3.24). Ca T1-GW-14. CI quét CVE image bằng Trivy (`aquasecurity/trivy-action` v0.36.0, chỉ báo cáo, không chặn); không còn đẩy thẻ `latest` lên ghcr.
+- `.env.example` không còn đặt `ngsi-sink`: `NGSI_NOTIFY_ALLOW` và `NGSI_NOTIFY_PRIVATE` để trống (CI tự đặt khi chạy kiểm thử).
+- Trạm HSM, trạm đọc chữ và ảnh DuckDB chuyển từ nền Debian (`python:3.12.13-slim`, còn hàng chục đến hàng trăm lỗ hổng HIGH chưa có bản vá của Debian) sang `python:3.12.13-alpine3.24` (poppler, Tesseract kèm dữ liệu tiếng Việt và tiếng Anh lấy từ gói Alpine); ảnh DuckDB nâng pyarrow 23.0.1, pg8000 1.31.5 để có bản vá, và DuckDB 1.3.2 (bản đầu tiên có phần mở rộng `httpfs` dựng cho musl, cài sẵn lúc dựng ảnh).
+- Ảnh Caddy tự dựng (`infra/coraza`) dựng bằng Go 1.27.4, Caddy 2.11.7 và ghim các thư viện Go đã vá: go-jose v4 4.1.6, x/net, x/crypto 0.60.0, klauspost/compress 1.20.5, OpenTelemetry 1.47.0. Profile `tls` dùng chung ảnh này thay cho `caddy:2.8.4-alpine` (Trivy: 98 lỗ hổng HIGH). govulncheck: không còn lỗ hổng; Trivy còn một: go-jose v3 3.0.5 (CVE-2026-116587, thư viện ngừng phát triển, chưa có bản vá) do mô-đun CA nội bộ của Caddy kéo theo; govulncheck xác nhận mã có lỗi không nằm trong đường chạy.
+- Image tự dựng (workflow-bridge, opcua, web, hsm) cài bản vá bảo mật của hệ điều hành lúc dựng (`apk upgrade`, `apt-get upgrade`); workflow-bridge và opcua bỏ npm, npx, corepack sau khi cài thư viện (npm đi kèm image node mang theo lỗ hổng của tar, cross-spawn, minimatch). Trivy: không còn lỗ hổng HIGH/CRITICAL đã có bản vá trong mọi image tự dựng.
+- Thêm `SECURITY.md`: cách báo lỗ hổng, phiên bản được hỗ trợ, phạm vi.
+
+### Changed
+- Cổng Keycloak (8081) và Prometheus (9092) chỉ mở trên `127.0.0.1`. Triển khai nhiều máy: đặt `KEYCLOAK_BIND=0.0.0.0` và chặn bằng tường lửa, hoặc dùng profile `tls` (Caddy) cho đường vào từ ngoài.
+- `PKI_MASTER_KEY` bắt buộc: nâng cấp từ bản cũ phải đặt khóa mới trong `.env` (xem `docs/VAN_HANH.md`).
+- Thiết bị MQTT phải dùng tên người dùng bằng mã cảm biến (trước đây tên tùy ý).
+- Mốc neo: bỏ `AUDIT_ANCHOR_MINUTES`, dùng `ANCHOR_*`.
+- `workflow-bridge` thay thư viện `nats` 2.29.3 bằng `@nats-io/transport-node` và `@nats-io/jetstream` (Apache-2.0, nhóm thư viện mới của NATS.io); hành vi phát sự kiện không đổi. Số phiên bản và giấy phép ở `THIRD_PARTY.md`.
+- Thêm mục "Giới hạn đã biết" ở `docs/KY_THUAT.md`, cập nhật `docs/VAN_HANH.md` và `docs/KIEM_THU.md` theo các thay đổi trên.
+- `pki_key.key_enc` nhận thêm nhãn khóa HSM (`hsm:<nhãn>`), vẫn không bao giờ nhận khóa trần (`06-pki.sql` chạy lại được).
+- Thời gian chờ mô hình AI đặt được bằng `AI_TIMEOUT_SECONDS` (mặc định 45, từ 5 đến 100; trước đây cố định 45 giây). Soạn quy trình giữ cả lần gọi đầu và lần tự sửa trong 100 giây để không quá hạn 110 giây của action Hasura. `docs/TRI_TUE.md` ghi số đo mô hình tại chỗ trên máy không GPU.
+- PoF-5 kiểm cả thư viện của cổng OPC UA; hai gói không khai trường `license` (`dequeue`, `precond`) được kiểm bằng chính tệp giấy phép của gói.
+- Kiểm thử gọi cổng API qua `gwFetch`: gặp 429 thì chờ hết cửa sổ giới hạn tần suất rồi gọi lại (các tệp chạy song song từ một IP).
+- Mạng `hsmnet` khai báo ở `docker-compose.yml` để `docker compose up -d` chỉ với tệp lõi (`restore.sh`, `gitops.sh`) không tạo lại bridge thiếu đường tới HSM.
+
+### Fixed
+- `GET /audit/verify` trả `ok: true` khi chuỗi băm có dòng bị sửa mà các mốc neo vẫn khớp (kết quả kiểm mốc ghi đè kết quả kiểm chuỗi). Nay `ok` chỉ đúng khi cả hai đều đúng.
+- Tạo thuê bao NGSI-LD lỗi vì `run_sql` của Hasura bị gọi với vai trò giám đốc (chỉ `admin` được chạy); nay gọi bằng quyền quản trị của bridge, người làm vẫn ghi đúng vào `audit_log`.
+- Ảnh WAF không dựng được: coraza-caddy 2.6.2 cần Caddy 2.11.4 trở lên (ghim `caddy:2.11.7-builder`, `caddy:2.11.7-alpine`).
+- Hai tổ chức xuất bản ứng dụng cùng lúc, hoặc xuất bản trong lúc `migrate.sh` áp `08-tenant.sql`, có thể lỗi `tuple concurrently updated` hay `deadlock detected` vì cùng sửa quyền của lược đồ `bi`. Nay hai nơi chờ nhau bằng khóa cố vấn `dxlab-bi-grant`.
+- Xuất bản ứng dụng chậm dần theo số ứng dụng đã có: mỗi lần tạo view `bi.app_<mã>` qua `run_sql`, Hasura dựng lại toàn bộ schema cache (vài giây với 130 ứng dụng, lâu hơn khi máy bận). Các lần xuất bản xếp hàng quá 30 giây của sự kiện, bị gửi lại liên tục, Flowable báo trùng định nghĩa và PostgreSQL hết kết nối. View `bi` không do Hasura theo dõi nên nay bỏ bước kiểm metadata (`check_metadata_consistency: false`).
+- Lần khởi động đầu trên máy yếu (Docker 4 GB, đang dựng image), Keycloak mất tới 9 phút và Flowable 4 phút nên bị đánh dấu hỏng; `docker compose up` bỏ cuộc, APISIX, Hasura, web không được bật. Nay hai dịch vụ có `start_period: 600s` (kiểm 5 giây một lần trong lúc chờ, máy nhanh vẫn khỏe ngay khi sẵn sàng).
+- Tìm kiếm: tệp vừa tải lên có thể không bao giờ vào chỉ mục (tới khi khởi động lại workflow-bridge). Dòng tệp được ghi trước khi tệp vào kho S3; lần nạp chỉ mục rơi vào giữa hai bước thì gặp 404 và coi tệp là không đọc được vĩnh viễn. Nay đó là lỗi tạm thời, lần nạp sau đọc lại.
+- `scripts/migrate.sh` trên hệ thống đang chạy có thể làm hỏng thao tác của người dùng: tệp áp lại DROP/CREATE TRIGGER khóa nhiều bảng nối nhau, gặp giao dịch khóa theo thứ tự khác thì PostgreSQL hủy một bên vì deadlock, và bên bị hủy có thể là người dùng (ví dụ giám đốc chấp nhận đề xuất quy trình). Nay phiên của migrate đặt `deadlock_timeout=20ms` nên chính nó bị hủy rồi áp lại tệp, và `lock_timeout=3s` để không chặn truy vấn của người dùng lâu; thử lại tối đa 10 lần.
+- `scripts/migrate.sh` áp lại tệp khi PostgreSQL báo `deadlock detected` (tối đa 3 lần) thay vì dừng nâng cấp giữa chừng.
+- Cổng API trả 502 tới vài phút sau khi workflow-bridge được tạo lại: APISIX giữ địa chỉ IP cũ của tên dịch vụ tới 600 giây. Nay phân giải lại sau 5 giây (`dns_resolver_valid`).
+- `lake.py` ghi cột `data`, `events` có số thập phân (`Decimal`) bị lỗi; nay ghi đúng từng chữ số.
+- `LAKE_DECIMAL_SCALE` được truyền vào dịch vụ `lakehouse`.
+- Mốc neo: mô tả cách neo cũ (S3 `dxlab-cold/audit-anchor/`, `AUDIT_ANCHOR_MINUTES`) ở 2.6.0 đã được thay, xem mục Security.
+- NGSI-LD: giới hạn thuê bao và giãn cách thông báo (`throttling`) không còn bị vượt khi nhiều yêu cầu song song; `%` sai trong đường dẫn trả 400 thay vì 500. Ca IOT-13, IOT-14.
+- Iceberg (`lake.py`): số nguyên là `LongType`, số thập phân là `DecimalType(38, scale)` không sai số (`LAKE_DECIMAL_SCALE`, mặc định 4); số nguyên từ 2^53 trở lên giữ dạng chuỗi; mật khẩu PostgreSQL mã hóa phần trăm trong chuỗi kết nối; nạp tăng dần qua thuộc tính bảng `dxlab.loaded_mtime_ns`. Ca LAKE-10.
+- `scripts/migrate.sh` chạy mỗi tệp SQL trong một giao dịch (`psql -1`, `ON_ERROR_STOP`): tệp hỏng giữa chừng không để lại thay đổi nửa vời. Tệp cần chạy ngoài giao dịch (ví dụ `CREATE INDEX CONCURRENTLY`) ghi dòng `-- migrate: no-transaction`. Ca HARDEN-11 đến HARDEN-14, UPG-02.
+- `scripts/gitops.sh install-unit [tệp]` sinh tệp unit systemd theo thư mục kho và người dùng hiện tại, không phải sửa tay `WorkingDirectory`, `User` nữa; từ chối đường dẫn có khoảng trắng hay `%`. Ca UNIT-01 đến UNIT-04.
+- Ca TRACE-02 kiểm `docker.sock` chỉ gắn cho proxy.
+- `docs/VAN_HANH.md` ghi đúng thuật toán ký là ECDSA P-256 (trước ghi nhầm RSA-2048).
+
 ## [2.6.0] - 2026-12-04
 
 ### Added

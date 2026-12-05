@@ -10,3 +10,4 @@ dist/
 *.pdf
 backups/
 /.vault-keys
+__pycache__/

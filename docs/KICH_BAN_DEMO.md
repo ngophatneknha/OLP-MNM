@@ -53,7 +53,7 @@ Chạy `node scripts/demo-platform.mjs` và đọc to từng bước khi nó hi�
 3. **Phả hệ (nguyên lý iii):** báo cáo nào đọc từ bảng nào, lấy tự động từ danh mục PostgreSQL.
 4. **Đa tổ chức:** tổ chức B không thấy quy trình, hồ sơ hay kho lạnh của tổ chức mặc định.
 5. **Zero-Trust (nguyên lý iv):** không token và token giả đều bị cổng API chặn 401 trước khi tới dữ liệu.
-6. **Chữ ký số:** trưởng phòng duyệt hồ sơ sửa chữa; hành động có chữ ký X.509 do CA của tổ chức cấp, kiểm chứng hợp lệ. Nói thẳng: PKI phần mềm, chưa HSM và chưa có giá trị pháp lý theo luật.
+6. **Chữ ký số:** trưởng phòng duyệt hồ sơ sửa chữa; hành động có chữ ký X.509 do CA của tổ chức cấp, kiểm chứng hợp lệ. Có thể bật profile `hsm`: khóa nằm trong SoftHSM2, CSDL chỉ giữ nhãn khóa. Nói thẳng: SoftHSM2 là HSM bằng phần mềm, chưa có giá trị pháp lý theo luật.
 7. **Không gian dữ liệu:** chính cảm biến đó đọc được theo chuẩn NGSI-LD kèm vị trí; web có mục "Bản đồ cảm biến" dùng cùng điểm cuối.
 
 Nếu được hỏi về tự phục hồi: `docker compose kill hasura` rồi chỉ cho thấy dịch vụ tự khởi động lại (có kiểm thử OPS và `tests/recovery.test.js`).
@@ -93,9 +93,9 @@ Nếu được hỏi về tự phục hồi: `docker compose kill hasura` rồi 
 | Dữ liệu có bị gửi ra ngoài không? | Chỉ khi cấu hình dịch vụ AI ngoài, và thông tin cá nhân (email, số điện thoại, CCCD, số thẻ) đã bị thay bằng nhãn; có thể chạy mô hình tại chỗ bằng Ollama |
 | Giấy phép? | Apache-2.0; SPDX trong từng tệp, kiểm bằng REUSE trong CI; không thành phần AGPL; thành phần bên thứ ba là container riêng, không sửa |
 | Kiểm thử thế nào? | `node --test tests/*.test.js`: kiểm đối chiếu đề thi và thể lệ trên hệ thống thật, xem `docs/KIEM_THU.md` |
-| Điều gì chưa làm? | Nói thẳng: HSM và thu hồi chứng thư (PKI mới ở mức phần mềm), WebSocket, MQTT, GitOps nhiều máy (ArgoCD/Flux); lakehouse Iceberg, NGSI-LD ghi và thuê bao, nhật ký tập trung, trục sự kiện NATS đã có ở mức một máy; nằm trong báo cáo kiểm thử dưới dạng `todo` hoặc mục giới hạn |
+| Điều gì chưa làm? | Nói thẳng: máy chủ OCSP (thu hồi chứng thư đã có qua CRL), HSM phần cứng (đang dùng SoftHSM2 qua PKCS#11), GitOps bằng ArgoCD/Flux (đang có bộ điều khiển riêng cho Docker Compose); lakehouse Iceberg, NGSI-LD ghi và thuê bao, nhật ký tập trung, trục sự kiện NATS đã có ở mức một máy; xem mục giới hạn trong `docs/KY_THUAT.md` |
 | Đa tổ chức làm thế nào? | `org_id` trong token Keycloak, Hasura thêm điều kiện tổ chức vào mọi quyền, trigger gắn tổ chức cho hồ sơ; kho lạnh và cảm biến theo tổ chức; có 11 ca kiểm thử |
-| Chữ ký phê duyệt có giá trị pháp lý không? | Chưa theo luật: mỗi duyệt được ký bằng chứng thư X.509 do CA của tổ chức cấp (PKI phần mềm, kiểm chứng được trên trang hồ sơ), nhưng chưa có HSM, CRL/OCSP và chưa dùng CA được cấp phép |
+| Chữ ký phê duyệt có giá trị pháp lý không? | Chưa theo luật: mỗi duyệt được ký bằng chứng thư X.509 do CA của tổ chức cấp (PKI phần mềm, kiểm chứng được trên trang hồ sơ), khóa có thể nằm trong SoftHSM2 (profile `hsm`), nhưng chưa có HSM phần cứng, CRL/OCSP và chưa dùng CA được cấp phép |
 | Cài đặt có khó không? | Ba lệnh: sao chép `.env`, `docker compose up -d --build`, nạp dữ liệu mẫu |
 | Triển khai thật? | Bật TLS qua Caddy, đổi mật khẩu mẫu, két bí mật OpenBao, sao lưu theo `docs/VAN_HANH.md` |
 

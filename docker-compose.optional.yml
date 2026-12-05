@@ -14,6 +14,8 @@
 #   Truy vết OpenTelemetry:     OTEL_SAMPLER=always_on OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 ... --profile logs up -d
 #   Trục sự kiện NATS:          NATS_URL=nats://nats:4222 ... --profile stream up -d   (xem docs/VAN_HANH.md)
 #   Thiết bị nói MQTT:          ... --profile mqtt up -d   (cổng 1883, chủ đề telemetry/<mã cảm biến>, mật khẩu là token thiết bị)
+#   Thiết bị nói OPC UA:        đăng ký cảm biến, đặt OPCUA_ENDPOINT, OPCUA_MAP rồi ... --profile opcua up -d --build (thêm --profile opcua-sim: nhà máy giả lập)
+#   Khóa ký số trong HSM:       đặt HSM_URL=http://hsm:8100, HSM_TOKEN, HSM_PIN, HSM_SO_PIN rồi ... --profile hsm up -d --build
 #   Mô hình AI chạy tại chỗ:      ... --profile ai up -d
 # Hướng dẫn: docs/VAN_HANH.md, docs/TRI_TUE.md
 
@@ -31,13 +33,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       # Số ngày giữ ảnh chụp Iceberg (lake.sh expire); ảnh chụp cũ vẫn chứa dữ liệu cá nhân đã sửa, xóa.
       LAKE_SNAPSHOT_DAYS: ${LAKE_SNAPSHOT_DAYS:-30}
+      LAKE_DECIMAL_SCALE: ${LAKE_DECIMAL_SCALE:-4}
     depends_on:
       seaweedfs:
         condition: service_healthy
 
   # Sao lưu CSDL theo lịch vào ./backups (mặc định mỗi 24 giờ, giữ 7 bản). Kho tệp S3: dùng scripts/backup.sh.
   backup:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     profiles: ["backup"]
     restart: unless-stopped
     entrypoint: ["sh", "/backup-loop.sh"]
@@ -56,7 +59,9 @@ services:
 
   # TLS tại biên: Caddy cấp chứng chỉ nội bộ (tls internal) cho web, API và đăng nhập. Triển khai thật thì thay bằng tên miền để Caddy tự lấy chứng chỉ Let's Encrypt.
   caddy:
-    image: caddy:2.8.4-alpine
+    # Cùng ảnh Caddy tự dựng với profile waf (Caddy 2.11.7, thư viện Go đã vá): image caddy dựng sẵn trên Docker Hub còn hàng chục
+    # lỗ hổng HIGH của thư viện Go kèm theo. Coraza nằm trong ảnh nhưng chỉ chạy khi Caddyfile gọi `coraza_waf`.
+    build: ./infra/coraza
     profiles: ["tls"]
     restart: unless-stopped
     volumes:
@@ -109,7 +114,7 @@ services:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus
     ports:
-      - "${PROMETHEUS_PORT:-9092}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9092}:9090"
     depends_on:
       - apisix
 
@@ -149,7 +154,7 @@ services:
   # Tải mô hình mặc định một lần vào volume: bản lượng tử int8 chính thức của MiniLM (118 MB), kiểm sha256 từng tệp.
   # Dịch vụ nhúng tự tải chỉ lấy được bản fp32; bản int8 đã đo: cùng độ đúng 33/39, RAM 0,48 GB thay vì 0,96 GB, nhanh hơn (cần CPU có AVX2).
   embedder-model:
-    image: alpine:3.21 # MIT; wget của BusyBox (GPL-2.0), chỉ chạy, không phân phối lại
+    image: alpine:3.24.4 # MIT; wget của BusyBox (GPL-2.0), chỉ chạy, không phân phối lại
     profiles: ["vector"]
     volumes:
       - embedmodel:/model
@@ -174,7 +179,7 @@ services:
         LIST
 
   embedder:
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9 # Text Embeddings Inference, Apache-2.0
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4 # Text Embeddings Inference, Apache-2.0
     profiles: ["vector"]
     restart: unless-stopped
     depends_on:
@@ -207,19 +212,37 @@ services:
     ports:
       - "127.0.0.1:9428:9428"
 
-  # Bộ gom nhật ký (profile logs): đọc nhật ký container qua Docker API. Socket gắn chỉ đọc nhưng vẫn cho Vector thấy mọi container
-  # trên máy, nên chỉ bật trên máy chủ do đội vận hành quản lý (xem docs/VAN_HANH.md).
+  # Bộ gom nhật ký (profile logs): đọc nhật ký container qua Docker API, nhưng KHÔNG gắn docker.sock: gắn `:ro` vẫn cho gọi mọi API Docker
+  # (chạy container đặc quyền là thành root trên máy chủ). Vector nói chuyện với docker-socket-proxy, proxy chỉ cho GET containers và events.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0 # Apache-2.0 (HAProxy bên trong là GPL-2.0, chạy container riêng, không sửa mã)
+    profiles: ["logs"]
+    restart: unless-stopped
+    environment:
+      POST: 0 # chỉ GET và HEAD: tạo, xóa, exec, build... đều bị từ chối (403)
+      CONTAINERS: 1 # GET /containers/json, /containers/<id>/json, /containers/<id>/logs
+      EVENTS: 1 # GET /events
+      PING: 1
+      VERSION: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - logsnet # mạng nội bộ (internal): chỉ Vector tới được proxy, proxy không ra ngoài
   vector:
     image: timberio/vector:0.61.0-alpine # MPL-2.0, chạy container riêng, không sửa mã
     profiles: ["logs"]
     restart: unless-stopped
     environment:
       COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-olp-mnm}
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
     volumes:
       - ./infra/vector/vector.yaml:/etc/vector/vector.yaml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - default
+      - logsnet
     depends_on:
       - victorialogs
+      - docker-socket-proxy
 
   # Truy vết phân tán OpenTelemetry (profile logs): Jaeger v2 nhận span từ APISIX và workflow-bridge (OTLP/HTTP), lưu bằng Badger.
   # Bật bằng OTEL_SAMPLER=always_on và OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 trong .env (xem docs/VAN_HANH.md).
@@ -271,6 +294,7 @@ services:
         condition: service_completed_successfully
 
   # workflow-bridge đọc CA của NATS để kiểm chứng thư khi nâng kết nối lên TLS (volume trống nếu chưa bật profile stream).
+  # Mạng hsmnet tới trạm HSM khai báo ở docker-compose.yml.
   workflow-bridge:
     volumes:
       - natscerts:/certs:ro
@@ -285,6 +309,8 @@ services:
     command: node mqtt.js
     environment:
       BRIDGE_URL: http://workflow-bridge:3000
+      MQTT_MAX_PER_IP: ${MQTT_MAX_PER_IP:-20}
+      MQTT_KEEPALIVE_MAX: ${MQTT_KEEPALIVE_MAX:-300}
     ports:
       - "${MQTT_BIND:-127.0.0.1}:1883:1883"
     healthcheck:
@@ -295,7 +321,71 @@ services:
     depends_on:
       - workflow-bridge
 
+  # Cổng OPC UA (profile opcua): máy khách OPC UA nối tới PLC/SCADA của nhà máy, theo dõi các nút trong OPCUA_MAP và chuyển số đo thành
+  # POST /telemetry/<mã cảm biến> kèm token thiết bị (services/opcua-gateway). Chỉ kênh Basic256Sha256 + SignAndEncrypt; chỉ tin máy chủ
+  # có chứng thư nằm trong /pki/trusted/certs (hoặc tệp OPCUA_TRUST_CERT). Không mở cổng nào: cổng tự gọi ra.
+  opcua:
+    build: ./services/opcua-gateway
+    profiles: ["opcua"]
+    restart: unless-stopped
+    environment:
+      BRIDGE_URL: http://workflow-bridge:3000
+      OPCUA_ENDPOINT: ${OPCUA_ENDPOINT:-opc.tcp://opcua-sim:4840/UA/dxlab}
+      OPCUA_MAP: ${OPCUA_MAP:-}
+      OPCUA_USER: ${OPCUA_USER:-}
+      OPCUA_PASSWORD: ${OPCUA_PASSWORD:-}
+      OPCUA_SECURITY_POLICY: ${OPCUA_SECURITY_POLICY:-Basic256Sha256}
+      OPCUA_SAMPLING_MS: ${OPCUA_SAMPLING_MS:-1000}
+      OPCUA_TRUST_CERT: ${OPCUA_TRUST_CERT:-/trust/server.pem}
+    volumes:
+      - opcuapki:/pki
+      - opcuatrust:/trust:ro
+    depends_on:
+      - workflow-bridge
+
+  # Nhà máy giả lập (profile opcua-sim, chỉ để chạy thử và kiểm thử): máy chủ OPC UA có nút lo_hoi_1.nhiet_do, tu_lanh_1.nhiet_do.
+  # Chép chứng thư của nó vào volume opcuatrust cho cổng tin. Chỉ trong mạng của compose, không công bố cổng.
+  opcua-sim:
+    build: ./services/opcua-gateway
+    profiles: ["opcua-sim"]
+    restart: unless-stopped
+    command: ["node", "sim.js"]
+    environment:
+      OPCUA_USER: ${OPCUA_USER:-}
+      OPCUA_PASSWORD: ${OPCUA_PASSWORD:-}
+    volumes:
+      - opcuasimpki:/pki
+      - opcuatrust:/share
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 4840"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # HSM cho chữ ký số (profile hsm): SoftHSM2 qua PKCS#11 (infra/hsm). Khóa CA, khóa người ký, khóa neo sinh trong token và không xuất được;
+  # bridge chỉ gửi "ký giúp" và nhận chữ ký. Mạng riêng hsmnet (internal): chỉ workflow-bridge tới được, không công bố cổng.
+  hsm:
+    build: ./infra/hsm
+    profiles: ["hsm"]
+    restart: unless-stopped
+    environment:
+      HSM_TOKEN: ${HSM_TOKEN:-}
+      HSM_PIN: ${HSM_PIN:-}
+      HSM_SO_PIN: ${HSM_SO_PIN:-}
+    volumes:
+      - hsmtokens:/var/lib/softhsm/tokens
+    networks:
+      - hsmnet
+
+networks:
+  logsnet:
+    internal: true # chỉ Vector và docker-socket-proxy; không có đường ra Internet
+
 volumes:
+  hsmtokens:
+  opcuapki:
+  opcuasimpki:
+  opcuatrust:
   natscerts:
   vlogsdata:
   jaegerdata:

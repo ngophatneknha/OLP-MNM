@@ -117,9 +117,9 @@ routes:
       limit-count:
         count: 120
         time_window: 60
-        # Trình duyệt đi qua nginx của web: tính theo địa chỉ gốc (X-Forwarded-For) để mọi người dùng không chung một hạn mức.
-        key_type: var_combination
-        key: "$remote_addr $http_x_forwarded_for"
+        # Tính theo địa chỉ nối trực tiếp tới cổng, không theo X-Forwarded-For (người gọi tự đặt được, đổi tiêu đề là có hạn mức mới).
+        key_type: var
+        key: remote_addr
         rejected_code: 429
     upstream:
       type: roundrobin
@@ -218,8 +218,21 @@ routes:
       type: roundrobin
       nodes:
         "workflow-bridge:3000": 1
+  # Chỉ phần đăng nhập SSO của Keycloak đi qua cổng (LUAT-09). /auth/admin*, /auth/metrics, /auth/health... không khớp tuyến nào nên nhận 404;
+  # tuyến auth-chan bên dưới chặn rõ ràng trang quản trị để không ai mở lại nhầm khi sửa tuyến auth.
+  - id: auth-chan
+    priority: 10
+    uris: ["/auth/admin", "/auth/admin/*", "/auth/metrics*", "/auth/health*"]
+    plugins:
+      response-rewrite:
+        status_code: 404
+        body: "Not Found"
+    upstream:
+      type: roundrobin
+      nodes:
+        "keycloak:8080": 1
   - id: auth
-    uris: ["/auth/*"]
+    uris: ["/auth/realms/*", "/auth/resources/*", "/auth/js/*"]
     upstream:
       type: roundrobin
       nodes:

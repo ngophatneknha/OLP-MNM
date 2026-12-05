@@ -6,6 +6,12 @@ deployment:
   role_data_plane:
     config_provider: yaml
 
+# DNS nội bộ của Docker trả TTL 600 giây: dịch vụ phía sau (workflow-bridge, hasura...) được tạo lại và nhận địa chỉ IP mới thì
+# APISIX vẫn gửi tới địa chỉ cũ tới 10 phút, trả 502 (CI hỏng khi bật profile tùy chọn làm tạo lại workflow-bridge). Phân giải lại
+# sau tối đa 5 giây; DNS của Docker nằm ngay trong máy nên chi phí không đáng kể.
+apisix:
+  dns_resolver_valid: 5
+
 # Chỉ nạp plugin thật sự dùng (danh sách này thay cho danh sách mặc định; opentelemetry mặc định bị tắt nên phải khai báo).
 plugins:
   - request-id

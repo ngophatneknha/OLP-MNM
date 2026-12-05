@@ -27,7 +27,7 @@ import https from 'node:https'
 import { HttpError } from './files.js'
 import { claimsOf, rolesOf, orgOf } from './cold.js'
 import { listSensors, createSensor, recordReadings, readJson, onReadings } from './sensors.js'
-import { sql, lit, gqlAs } from './db.js'
+import { sql, lit, gqlAs, adminHeaders } from './db.js'
 
 const CORE = 'https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld'
 const CONTEXT = [CORE, { '@vocab': 'https://dxlab.example/ns#' }]
@@ -114,7 +114,7 @@ const BLOCKED = new BlockList()
 for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24],
   ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]]) BLOCKED.addSubnet(net, bits, 'ipv4')
 // IPv4 dạng ánh xạ IPv6 (::ffff:a.b.c.d) được BlockList so với các dải IPv4 ở trên, nên không chặn cả dải ::ffff:0:0/96 (sẽ chặn nhầm mọi IPv4).
-for (const [net, bits] of [['::', 127], ['64:ff9b::', 96], ['100::', 64], ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) BLOCKED.addSubnet(net, bits, 'ipv6')
+for (const [net, bits] of [['::', 127], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2001::', 32], ['100::', 64], ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) BLOCKED.addSubnet(net, bits, 'ipv6')
 /** Địa chỉ IP thuộc dải nội bộ, đặc biệt hay metadata đám mây? */
 export const blockedIp = (ip) => { const v = isIP(ip); return v === 0 || BLOCKED.check(ip, v === 4 ? 'ipv4' : 'ipv6') }
 
@@ -152,6 +152,11 @@ export function postJson(url, body, headers, { privateHosts = allowList(process.
   })
 }
 
+/** Giải mã một đoạn đường dẫn; dấu % sai trả 400 thay vì để URIError thành lỗi 500. */
+export function decodePath(seg) {
+  try { return decodeURIComponent(seg) } catch { throw new HttpError(400, 'Đường dẫn mã hóa phần trăm không hợp lệ') }
+}
+
 const SUB_COLS = 'id, entity_id, watched, q, endpoint, throttling, created_at, times_sent, last_notification, last_success, last_failure, last_error'
 const iso = (t) => (t ? new Date(t).toISOString() : undefined)
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null))
@@ -177,6 +182,33 @@ function toSubscription([id, entity, watched, q, endpoint, throttling, created, 
   })
 }
 
+/**
+ * Câu lệnh tạo thuê bao có kiểm giới hạn trong CÙNG giao dịch: khóa tư vấn theo tổ chức (giữ đến hết giao dịch) làm các yêu cầu song
+ * song xếp hàng, rồi INSERT ... SELECT chỉ chèn khi số thuê bao hiện có còn nhỏ hơn giới hạn. Không dòng nào trả về là đã đủ chỗ.
+ */
+export function insertSubscriptionSql({ id, org, entity, watched, q, endpoint, throttling, owner, max }) {
+  const nul = (v) => (v === null || v === undefined ? 'NULL' : lit(v))
+  return `SELECT pg_advisory_xact_lock(hashtext(${lit(`ngsi_sub:${org}`)}));
+INSERT INTO ngsi_subscription (id, org_id, entity_id, watched, q, endpoint, throttling, owner_id)
+SELECT ${lit(id)}, ${lit(org)}, ${nul(entity)}, ${lit(`{${watched.join(',')}}`)}::text[], ${nul(q)}, ${lit(endpoint)}, ${throttling === null ? 'NULL' : Number(throttling)}, ${lit(owner)}
+WHERE (SELECT count(*) FROM ngsi_subscription WHERE org_id = ${lit(org)}) < ${Number(max)}
+RETURNING id`
+}
+
+/** Giữ chỗ gửi thông báo bằng một câu UPDATE nguyên tử: chỉ dòng nào còn hết giãn cách mới được cập nhật và trả về id. */
+export const claimNotifySql = (subId) => `UPDATE ngsi_subscription SET last_notification = now() WHERE id = ${lit(subId)}
+  AND (throttling IS NULL OR last_notification IS NULL OR last_notification < now() - make_interval(secs => throttling)) RETURNING id`
+
+/** Như sql() nhưng mang phiên người dùng (người làm ghi vào audit_log là họ, qua bridge), cho việc cần giao dịch nhiều câu.
+ *  Không gửi x-hasura-role: run_sql chỉ chạy với vai trò admin, đổi vai trò thì Hasura từ chối (access-denied). */
+async function sqlAs(claims, org, query) {
+  const headers = { ...adminHeaders(), 'x-hasura-user-id': String(claims.sub ?? ''), 'x-hasura-org-id': org }
+  const res = await fetch(`${process.env.HASURA_URL}/v2/query`, { method: 'POST', headers, body: JSON.stringify({ type: 'run_sql', args: { source: 'default', sql: query } }) })
+  const json = await res.json()
+  if (!res.ok || json.error) throw new Error(`run_sql: ${JSON.stringify(json)}`)
+  return (json.result ?? []).slice(1)
+}
+
 async function createSubscription(req, org) {
   const b = await readJson(req, 16 * 1024)
   if (!b || typeof b !== 'object' || b.type !== 'Subscription') throw new HttpError(400, 'type phải là Subscription')
@@ -193,10 +225,15 @@ async function createSubscription(req, org) {
   if (throttling !== null && !(Number.isInteger(throttling) && throttling >= 0 && throttling <= 86400)) throw new HttpError(400, 'throttling là số giây nguyên từ 0 đến 86400')
   const endpoint = checkEndpoint(b.notification?.endpoint?.uri)
   if ((await sql(`SELECT 1 FROM ngsi_subscription WHERE id = ${lit(id)}`)).length) throw new HttpError(409, 'Thuê bao đã tồn tại')
-  if (Number((await sql(`SELECT count(*) FROM ngsi_subscription WHERE org_id = ${lit(org)}`))[0][0]) >= MAX_SUBS) throw new HttpError(403, `Tổ chức đã có đủ ${MAX_SUBS} thuê bao, hãy hủy bớt (NGSI_MAX_SUBSCRIPTIONS)`)
-  await gqlAs(claimsOf(req), org, 'director', 'mutation($o: ngsi_subscription_insert_input!) { insert_ngsi_subscription(objects: [$o]) { affected_rows } }', { o: {
-    id, entity_id: entity ?? null, watched: `{${watched.join(',')}}`, q: b.q || null, endpoint, throttling,
-  } })
+  const claims = claimsOf(req)
+  let rows
+  try {
+    rows = await sqlAs(claims, org, insertSubscriptionSql({ id, org, entity: entity ?? null, watched, q: b.q || null, endpoint, throttling, owner: claims.sub, max: MAX_SUBS }))
+  } catch (err) {
+    if (/duplicate key/i.test(String(err?.message))) throw new HttpError(409, 'Thuê bao đã tồn tại')
+    throw err
+  }
+  if (!rows.length) throw new HttpError(403, `Tổ chức đã có đủ ${MAX_SUBS} thuê bao, hãy hủy bớt (NGSI_MAX_SUBSCRIPTIONS)`)
   return id
 }
 
@@ -215,17 +252,16 @@ export async function deliver(sub, entity, post = postJson) {
 /** Số đo mới của cảm biến key: gửi thông báo tới mọi thuê bao cùng tổ chức có q thỏa và hết thời gian giãn cách (throttling). */
 export async function fanOut(org, key) {
   const id = entityId(org, key)
-  const subs = await sql(`SELECT id, endpoint, q, throttling, last_notification FROM ngsi_subscription
+  const subs = await sql(`SELECT id, endpoint, q FROM ngsi_subscription
     WHERE org_id = ${lit(org)} AND (entity_id IS NULL OR entity_id = ${lit(id)})`)
   if (!subs.length) return
   const s = (await listSensors(org)).find((x) => x.key === key)
   if (!s) return
   const entity = toEntity(org, s)
-  await Promise.all(subs.map(async ([subId, endpoint, q, throttling, last]) => {
+  await Promise.all(subs.map(async ([subId, endpoint, q]) => {
     if (!parseQ(q)(entity)) return
-    if (throttling !== null && last && Date.now() - Date.parse(last) < Number(throttling) * 1000) return
-    // Giữ chỗ trước khi gửi để hai số đo sát nhau không cùng vượt qua giãn cách.
-    await sql(`UPDATE ngsi_subscription SET last_notification = now() WHERE id = ${lit(subId)}`)
+    // Giữ chỗ nguyên tử trước khi gửi: hai số đo sát nhau chỉ một bên giành được (còn lại không có dòng trả về).
+    if (!(await sql(claimNotifySql(subId))).length) return
     const error = await deliver({ id: subId, endpoint }, entity)
     await sql(error
       ? `UPDATE ngsi_subscription SET times_sent = times_sent + 1, last_failure = now(), last_error = ${lit(error)} WHERE id = ${lit(subId)}`
@@ -256,7 +292,7 @@ async function entities(req, res, url, org) {
   if (attrs) {
     if (req.method !== 'PATCH') throw new HttpError(405, 'Chỉ hỗ trợ PATCH trên /attrs')
     requireWrite(req)
-    const id = decodeURIComponent(attrs[1])
+    const id = decodePath(attrs[1])
     const s = (await listSensors(org)).find((x) => entityId(org, x.key) === id)
     if (!s) throw new HttpError(404, 'Không tìm thấy thực thể')
     const b = await readJson(req)
@@ -269,10 +305,11 @@ async function entities(req, res, url, org) {
   }
   if (req.method !== 'GET') throw new HttpError(405, 'Phương thức không được hỗ trợ')
   if (!canRead(req)) throw new HttpError(403, 'Chỉ trưởng phòng và giám đốc xem thực thể')
-  const all = (await listSensors(org)).map((s) => toEntity(org, s))
   const one = path.match(/^\/ngsi-ld\/v1\/entities\/([^/]+)$/)
+  const oneId = one ? decodePath(one[1]) : null // giải mã trước khi chạm CSDL: % sai là lỗi của người gọi (400)
+  const all = (await listSensors(org)).map((s) => toEntity(org, s))
   if (one) {
-    const found = all.find((e) => e.id === decodeURIComponent(one[1]))
+    const found = all.find((e) => e.id === oneId)
     if (!found) throw new HttpError(404, 'Không tìm thấy thực thể')
     return send(res, 200, found)
   }
@@ -292,7 +329,7 @@ async function subscriptions(req, res, url, org) {
   }
   if (req.method === 'DELETE' && one) {
     requireWrite(req)
-    const id = decodeURIComponent(one[1])
+    const id = decodePath(one[1])
     // Hasura chỉ cho xóa thuê bao của tổ chức trong phiên (quyền backend_only của giám đốc; giám đốc xem được mã thuê bao như qua NGSI-LD).
     const gone = (await gqlAs(claimsOf(req), org, 'director', 'mutation($id: String!) { delete_ngsi_subscription(where: {id: {_eq: $id}}) { affected_rows } }', { id })).delete_ngsi_subscription.affected_rows
     if (!gone) throw new HttpError(404, 'Không tìm thấy thuê bao')
@@ -300,7 +337,7 @@ async function subscriptions(req, res, url, org) {
   }
   if (req.method !== 'GET') throw new HttpError(405, 'Phương thức không được hỗ trợ')
   if (!canRead(req)) throw new HttpError(403, 'Chỉ trưởng phòng và giám đốc xem thuê bao')
-  const where = `org_id = ${lit(org)}${one ? ` AND id = ${lit(decodeURIComponent(one[1]))}` : ''}`
+  const where = `org_id = ${lit(org)}${one ? ` AND id = ${lit(decodePath(one[1]))}` : ''}`
   const rows = (await sql(`SELECT ${SUB_COLS} FROM ngsi_subscription WHERE ${where} ORDER BY created_at, id`)).map(toSubscription)
   if (!one) return send(res, 200, rows)
   if (!rows.length) throw new HttpError(404, 'Không tìm thấy thuê bao')

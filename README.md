@@ -47,7 +47,7 @@ docker compose up -d --build
 docker compose exec workflow-bridge node seed.js    # nạp dữ liệu mẫu (sau khi các dịch vụ đã lên)
 ```
 
-Lần đầu mất 1–2 phút (ClamAV tải thêm cơ sở dữ liệu nhận dạng vài phút nữa). Mở **http://localhost:3000**, đăng nhập `staff1` (nhân viên), gửi một hồ sơ; rồi đăng nhập `manager1` để duyệt. Mật khẩu tài khoản mẫu nằm trong [`infra/keycloak/realm/dxlab-realm.json`](infra/keycloak/realm/dxlab-realm.json), chỉ dùng để chạy thử; **đổi hết các giá trị `change-me` trong `.env` và mật khẩu mẫu trước khi đưa lên Internet**.
+Lần đầu mất 1–2 phút (ClamAV tải thêm cơ sở dữ liệu nhận dạng vài phút nữa). Mở **http://localhost:3000**, đăng nhập `staff1` (nhân viên), gửi một hồ sơ; rồi đăng nhập `manager1` để duyệt. Mật khẩu tài khoản mẫu nằm trong [`infra/keycloak/realm/dxlab-realm.json`](infra/keycloak/realm/dxlab-realm.json), chỉ dùng để chạy thử; **đổi hết các giá trị `change-me` trong `.env` và mật khẩu mẫu trước khi đưa lên Internet**. `PKI_MASTER_KEY` là biến bắt buộc (khác `HASURA_ADMIN_SECRET`, mẫu `.env.example` đã có giá trị giữ chỗ): workflow-bridge không khởi động nếu thiếu.
 
 Không muốn dựng từ mã nguồn: tải `.tar.gz` ở [bản phát hành](https://github.com/ngophatneknha/OLP-MNM/releases), giải nén, chạy bốn lệnh cuối.
 
@@ -63,9 +63,9 @@ Không muốn dựng từ mã nguồn: tải `.tar.gz` ở [bản phát hành](h
 |---|---|
 | Ứng dụng web | http://localhost:3000 |
 | Cổng API (lối vào duy nhất tới dữ liệu) | http://localhost:9080 |
-| Keycloak | http://localhost:8081 |
+| Keycloak (chỉ mở trên chính máy chủ, `127.0.0.1`) | http://localhost:8081 |
 
-Các dịch vụ còn lại chỉ nằm trong mạng nội bộ của Docker. Dừng: `docker compose down` (thêm `-v` để xóa dữ liệu). Dựng lại sạch trước mỗi lần diễn tập: `sh scripts/demo-reset.sh`.
+Các dịch vụ còn lại chỉ nằm trong mạng nội bộ của Docker. Cổng Keycloak (`KEYCLOAK_BIND`) và Prometheus chỉ mở trên `127.0.0.1`; triển khai nhiều máy thì dùng profile `tls` (xem [VAN_HANH.md](docs/VAN_HANH.md#tls-tại-biên-caddy)). Dừng: `docker compose down` (thêm `-v` để xóa dữ liệu). Dựng lại sạch trước mỗi lần diễn tập: `sh scripts/demo-reset.sh`.
 
 Hướng dẫn từng màn hình: [docs/HUONG_DAN.md](docs/HUONG_DAN.md). Kịch bản trình diễn 15 phút: [docs/KICH_BAN_DEMO.md](docs/KICH_BAN_DEMO.md), kèm [slide](docs/slides/index.html). Xem nền tảng Tầng 1 chạy trong hai phút (cảm biến, kho lạnh, phả hệ, đa tổ chức, cổng API): `node scripts/demo-platform.mjs`.
 
@@ -163,7 +163,7 @@ docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile tl
 | `vector` | Qdrant, Text Embeddings Inference | tìm ngữ nghĩa (khuyên dùng cùng `search`), dịch vụ nhúng tách riêng |
 | `ai` | Ollama | mô hình ngôn ngữ chạy tại chỗ |
 
-Hướng dẫn: [VAN_HANH.md](docs/VAN_HANH.md) (TLS, WAF, két, sao lưu tự động và khôi phục, GitOps, MQTT, MFA, giám sát), [TRI_TUE.md](docs/TRI_TUE.md) (tìm kiếm, AI).
+Hướng dẫn: [VAN_HANH.md](docs/VAN_HANH.md) (TLS, WAF, két, sao lưu tự động và khôi phục, GitOps có kiểm chữ ký commit, MQTT, mốc neo nhật ký, chữ ký số, MFA, giám sát), [TRI_TUE.md](docs/TRI_TUE.md) (tìm kiếm, AI).
 
 **Image dựng sẵn** (chỉ là tiện lợi, cách cài chuẩn vẫn là dựng từ mã nguồn): `ghcr.io/ngophatneknha/dxlab-web` và `ghcr.io/ngophatneknha/dxlab-workflow-bridge` (mount `library/` vào `/library`).
 
@@ -181,19 +181,19 @@ Các nhóm: Tầng 1 (`tang1`), ứng dụng H-P-D-I và Zero-Trust (`hpdi`), kh
 
 ## Còn thiếu gì (nói thẳng)
 
-Các mục dưới đây khai báo là `todo` trong báo cáo kiểm thử, không tô hồng:
+Các mục dưới đây khai báo là `todo` trong báo cáo kiểm thử, không tô hồng. Danh sách đầy đủ, kèm cách tự bảo vệ, ở [Giới hạn đã biết](docs/KY_THUAT.md#giới-hạn-đã-biết).
 
 - Bảng Iceberg của kho lạnh (`scripts/lake.sh`): một lệnh ghi tại một thời điểm (khóa `pg_advisory_lock`), `forget` chỉ xóa trong bảng Iceberg, tệp JSONL gốc của kho lạnh xử lý riêng; NGSI-LD là tập con của chuẩn (một kiểu `Device`, chỉ ghi được `value`, `q` đơn giản); nền bản đồ chỉ tới mức tỉnh, chưa có đường phố.
-- Gom nhật ký, truy vết OpenTelemetry và trục sự kiện (profile `logs`, `stream`) chạy một máy: Hasura bản cộng đồng không xuất span, Keycloak và Flowable chưa gửi span riêng; việc xóa dòng cuối của `audit_log` chỉ bị phát hiện khi dòng đó đã được neo ra kho S3 (5 phút một lần), tắt trigger từ trước thì không ghi được gì; NATS có TLS và tài khoản phát, nghe tách riêng nhưng chưa tách theo tổ chức sẵn.
+- Gom nhật ký, truy vết OpenTelemetry và trục sự kiện (profile `logs`, `stream`) chạy một máy: Hasura bản cộng đồng không xuất span, Keycloak và Flowable chưa gửi span riêng; việc xóa dòng cuối của `audit_log` chỉ bị phát hiện khi dòng đó đã được neo (mốc ký số, mặc định 60 giây một lần; thay đổi sau mốc cuối chưa được neo, và mặc định mốc nằm cùng kho S3, nên triển khai thật cần kho mốc ở máy khác có Object Lock), tắt trigger từ trước thì không ghi được gì; NATS có TLS và tài khoản phát, nghe tách riêng nhưng chưa tách theo tổ chức sẵn.
 - Tìm ngữ nghĩa là tùy chọn (profile `vector`, mặc định tắt, mô hình nhỏ MiniLM); OCR chỉ 10 trang đầu.
-- Chữ ký số là PKI phần mềm (chứng thư X.509 do CA của từng tổ chức cấp, ký phía máy chủ, khóa mã hóa trong CSDL): **chưa có HSM, CRL/OCSP** và chưa phải chữ ký số có giá trị pháp lý theo luật.
-- Thời gian thực dùng WebSocket (dự phòng SSE); thiết bị gọi HTTP hoặc MQTT 3.1.1 (chưa OPC UA, MQTT chưa có TLS riêng).
+- Chữ ký số là PKI phần mềm (chứng thư X.509 do CA của từng tổ chức cấp, ký phía máy chủ, khóa mã hóa trong CSDL): khóa riêng nằm trong CSDL (mã hóa) hoặc, khi bật profile `hsm`, trong SoftHSM2 qua PKCS#11 (HSM bằng phần mềm, chưa phải HSM phần cứng có chứng nhận); thu hồi chứng thư bằng CRL do CA của tổ chức ký (`POST /pki/revoke`, `GET /pki/crl`), chưa có máy chủ OCSP; chưa phải chữ ký số có giá trị pháp lý theo luật; che thông tin cá nhân chưa nhận họ tên và địa chỉ; GitOps chỉ kiểm chữ ký commit khi đặt `GITOPS_ALLOWED_SIGNERS`.
+- Thời gian thực dùng WebSocket (dự phòng SSE); thiết bị gọi HTTP, MQTT 3.1.1 hoặc OPC UA qua cổng `opcua` (chỉ đọc, kênh mã hóa và ký; MQTT chưa có TLS riêng).
 - Sao lưu tự động chỉ gồm CSDL (kho tệp dùng script); két bí mật mới có một khóa mở; GitOps là bộ điều khiển cho Docker Compose (tự hoàn tác, sửa lệch, rollout nhiều máy qua ssh), không phải ArgoCD/Flux, chưa có giao diện xem cả cụm.
 - Đa tổ chức đã cách ly ở CSDL, có quản trị người dùng theo tổ chức và vai trò BI riêng; còn thiếu: mã ứng dụng (`app.key`) vẫn duy nhất toàn hệ thống, bước Keycloak của nâng cấp từ bản cũ làm tay.
 
 ## Đóng góp
 
-Báo lỗi, đề xuất: [Issues](https://github.com/ngophatneknha/OLP-MNM/issues). Việc nhỏ hợp người mới có nhãn [`good first issue`](https://github.com/ngophatneknha/OLP-MNM/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22): đóng góp quy trình mẫu vào `library/`, thêm quy tắc cảnh báo, viết thêm ca kiểm thử. Cách làm từng bước: [CONTRIBUTING.md](CONTRIBUTING.md). Mọi đóng góp đi qua pull request và CI.
+Báo lỗi, đề xuất: [Issues](https://github.com/ngophatneknha/OLP-MNM/issues). **Lỗ hổng bảo mật thì không mở issue công khai**: xem [SECURITY.md](SECURITY.md). Việc nhỏ hợp người mới có nhãn [`good first issue`](https://github.com/ngophatneknha/OLP-MNM/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22): đóng góp quy trình mẫu vào `library/`, thêm quy tắc cảnh báo, viết thêm ca kiểm thử. Cách làm từng bước: [CONTRIBUTING.md](CONTRIBUTING.md). Mọi đóng góp đi qua pull request và CI.
 
 Tài liệu: [người dùng](docs/HUONG_DAN.md) · [kỹ thuật](docs/KY_THUAT.md) · [vận hành](docs/VAN_HANH.md) · [kiến trúc](docs/architecture.md) · [kiểm thử](docs/KIEM_THU.md) · [AI và tìm kiếm](docs/TRI_TUE.md) · [đầu việc](docs/BACKLOG.md) · [nộp bài](docs/NOP_BAI.md) · [lịch sử thay đổi](CHANGELOG.md).
 

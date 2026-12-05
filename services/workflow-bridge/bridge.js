@@ -21,18 +21,21 @@ import { validateSpec, toBpmn, toViewSql, simulate } from './compile.js'
 import { generateApp } from './ai.js'
 import { handleFiles } from './files.js'
 import { handleEvents, notify } from './events.js'
-import { handleCold, archiveAll, anchorAudit, claimsOf } from './cold.js'
+import { handleCold, archiveAll, claimsOf } from './cold.js'
+import { startAnchoring } from './anchor.js'
 import { serveTraced, current, withSpan, traceIdOfHeader } from './trace.js'
 import { handleIngest } from './ingest.js'
 import { handleSensors } from './sensors.js'
 import { handleFill } from './fill.js'
-import { handlePki, signEvent } from './pki.js'
+import { handlePki, signEvent, pkiConfigError } from './pki.js'
+import { hsmConfigError } from './hsm.js'
 import { handleNgsi } from './ngsi.js'
 import { handleOrgs } from './orgs.js'
 import { sql, lit, adminHeaders } from './db.js'
 import { maskPii } from './pii.js'
 import { startRelay } from './stream.js'
 import { attachSocket } from './ws.js'
+import { authenticate } from './auth.js'
 import { handleSearch, syncIndex } from './search.js'
 import { opine, ensureAutonomy, ensureAllAutonomy } from './probation.js'
 
@@ -40,6 +43,8 @@ const { BRIDGE_SECRET, FLOWABLE_URL, FLOWABLE_USER, FLOWABLE_PASSWORD, HASURA_UR
 for (const name of ['BRIDGE_SECRET', 'FLOWABLE_URL', 'FLOWABLE_USER', 'FLOWABLE_PASSWORD', 'HASURA_URL', 'HASURA_ADMIN_SECRET']) {
   if (!process.env[name]) throw new Error(`Thiếu biến môi trường ${name}`)
 }
+const pkiError = pkiConfigError() ?? hsmConfigError()
+if (pkiError) throw new Error(pkiError)
 const flowableAuth = 'Basic ' + Buffer.from(`${FLOWABLE_USER}:${FLOWABLE_PASSWORD}`).toString('base64')
 
 async function flowable(method, path, body) {
@@ -76,7 +81,9 @@ async function publishApp(app) {
   const form = new FormData()
   form.append('file', new Blob([toBpmn(app.key, app.name, app.spec)], { type: 'text/xml' }), `app_${app.key}.bpmn20.xml`)
   await flowable('POST', '/repository/deployments', form)
-  await hasuraPost('/v2/query', { type: 'run_sql', args: { source: 'default', sql: toViewSql(app.key, app.spec, app.org_id ?? (await sql(`SELECT org_id FROM app WHERE key = ${lit(app.key)}`))[0]?.[0]) } })
+  // View bi.* không do Hasura theo dõi: bỏ bước kiểm metadata, nếu không mỗi lần xuất bản Hasura dựng lại toàn bộ schema cache
+  // (vài giây, lâu dần theo số ứng dụng), các lần xuất bản xếp hàng quá 30 giây của sự kiện và bị gửi lại liên tục.
+  await hasuraPost('/v2/query', { type: 'run_sql', args: { source: 'default', check_metadata_consistency: false, sql: toViewSql(app.key, app.spec, app.org_id ?? (await sql(`SELECT org_id FROM app WHERE key = ${lit(app.key)}`))[0]?.[0]) } })
   await setAppStatus(app.key, 'published')
   await ensureAutonomy(app)
 }
@@ -200,14 +207,19 @@ setInterval(async () => {
 // Trục sự kiện NATS (profile stream): chỉ chạy khi đặt NATS_URL.
 startRelay()
 
-// Neo dòng cuối của audit_log ra kho S3 định kỳ, để xóa lén dòng cuối cũng bị /audit/verify phát hiện (cold.js).
-setInterval(() => anchorAudit().catch((err) => console.error('Neo nhật ký kiểm toán:', err.message)), Number(process.env.AUDIT_ANCHOR_MINUTES ?? 5) * 60_000).unref()
+// Neo đầu các chuỗi băm (audit_log, sổ cái kho lạnh, nhật ký duyệt) định kỳ: ký số và cất ngoài CSDL, để sửa hay xóa lén
+// ở cuối chuỗi cũng bị /audit/verify phát hiện (anchor.js, chu kỳ ANCHOR_INTERVAL_S).
+startAnchoring()
 
 // Mỗi ngày đẩy hồ sơ đã kết thúc quá ARCHIVE_AFTER_DAYS (mặc định 90) xuống kho lạnh.
 setInterval(() => withSpan('archive daily', { root: true }, archiveAll).catch((err) => console.error('Xuất kho lạnh:', err.message)), 24 * 3600 * 1000).unref()
 
 async function route(req, res) {
   accessLog(req, res)
+  // Cổng 3000 mở cho mọi container cùng mạng: không tin phần giữa của JWT nếu chưa kiểm chữ ký (H1).
+  try { await authenticate(req) } catch (err) {
+    return res.writeHead(err.status ?? 401, { 'content-type': 'application/json' }).end(JSON.stringify({ message: err.message }))
+  }
   if (req.url.startsWith('/events')) return handleEvents(req, res)
   if (req.url.startsWith('/archive') || req.url.startsWith('/lineage') || req.url.startsWith('/audit')) return handleCold(req, res)
   if (req.url.startsWith('/ingest')) return handleIngest(req, res)
