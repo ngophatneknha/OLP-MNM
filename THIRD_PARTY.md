@@ -42,11 +42,11 @@ Các thành phần chạy dưới dạng **container độc lập, không sửa 
 | Vector (bộ gom nhật ký, tùy chọn, profile `logs`; image `timberio/vector`) | 0.61.0 | MPL-2.0 | `LICENSE` trong github.com/vectordotdev/vector, thẻ v0.61.0 | ☑ |
 | Jaeger v2 (kho và giao diện truy vết phân tán OpenTelemetry, tùy chọn, profile `logs`; image `jaegertracing/jaeger`) | 2.22.0 | Apache-2.0 | `LICENSE` trong github.com/jaegertracing/jaeger, thẻ v2.22.0 | ☑ |
 | NATS Server có JetStream (trục sự kiện, tùy chọn, profile `stream`; image `nats`) | 2.14.10 | Apache-2.0 | `LICENSE` trong github.com/nats-io/nats-server, thẻ v2.14.10 | ☑ |
-| SoftHSM2 (HSM bằng phần mềm nói PKCS#11, tùy chọn, profile `hsm`; gói Debian `softhsm2` trong ảnh dựng từ `infra/hsm`) | 2.6.1 (gói 2.6.1-3) | BSD-2-Clause | `/usr/share/doc/softhsm2-common/copyright` của gói trong ảnh; `LICENSE` trong github.com/opendnssec/SoftHSMv2 | ☑ |
+| SoftHSM2 (HSM bằng phần mềm nói PKCS#11, tùy chọn, profile `hsm`; gói Alpine `softhsm` trong ảnh dựng từ `infra/hsm`) | 2.7.0 (gói 2.7.0-r0) | BSD-2-Clause | `LICENSE` trong github.com/opendnssec/SoftHSMv2 | ☑ |
 | python-pkcs11 (gọi PKCS#11 từ Python, tùy chọn, profile `hsm`) | 0.10.1 | MIT | `License-Expression` trong `METADATA` của gói đã cài; `LICENSE` trong github.com/pyauth/python-pkcs11 | ☑ |
 | asn1crypto (mã hóa khóa công khai EC sang SPKI cho python-pkcs11, tùy chọn, profile `hsm`) | 1.5.1 | MIT | `License` trong `METADATA` của gói đã cài; `LICENSE` trong github.com/wbond/asn1crypto | ☑ |
 | Natural Earth 1:10m (dữ liệu ranh giới cho nền bản đồ `web/public/basemap-vn.json`, đã rút gọn) | 5.1.2 | Public domain | `LICENSE.md` trong github.com/nvkelso/natural-earth-vector, thẻ v5.1.2 | ☑ |
-| Python (image `python:3.12.13-slim`, nền của ảnh DuckDB, trạm đọc chữ và trạm HSM) | 3.12.13 | PSF-2.0 | `LICENSE` trong github.com/python/cpython | ☑ |
+| Python (image `python:3.12.13-slim`, nền của ảnh DuckDB và trạm đọc chữ; `python:3.12.13-alpine3.24`, nền của trạm HSM) | 3.12.13 | PSF-2.0 | `LICENSE` trong github.com/python/cpython | ☑ |
 | Node.js (image `node`) | 22.19.0 | MIT | `LICENSE` trong github.com/nodejs/node | ☑ |
 | nginx (image phục vụ tệp tĩnh) | 1.30.8 | BSD-2-Clause | `LICENSE` trong github.com/nginx/nginx | ☑ |
 | curl (image `curlimages/curl`, nạp cấu hình Hasura) | 8.10.1 | giấy phép curl (kiểu MIT) | `COPYING` trong github.com/curl/curl | ☑ |
