@@ -81,7 +81,9 @@ async function publishApp(app) {
   const form = new FormData()
   form.append('file', new Blob([toBpmn(app.key, app.name, app.spec)], { type: 'text/xml' }), `app_${app.key}.bpmn20.xml`)
   await flowable('POST', '/repository/deployments', form)
-  await hasuraPost('/v2/query', { type: 'run_sql', args: { source: 'default', sql: toViewSql(app.key, app.spec, app.org_id ?? (await sql(`SELECT org_id FROM app WHERE key = ${lit(app.key)}`))[0]?.[0]) } })
+  // View bi.* không do Hasura theo dõi: bỏ bước kiểm metadata, nếu không mỗi lần xuất bản Hasura dựng lại toàn bộ schema cache
+  // (vài giây, lâu dần theo số ứng dụng), các lần xuất bản xếp hàng quá 30 giây của sự kiện và bị gửi lại liên tục.
+  await hasuraPost('/v2/query', { type: 'run_sql', args: { source: 'default', check_metadata_consistency: false, sql: toViewSql(app.key, app.spec, app.org_id ?? (await sql(`SELECT org_id FROM app WHERE key = ${lit(app.key)}`))[0]?.[0]) } })
   await setAppStatus(app.key, 'published')
   await ensureAutonomy(app)
 }
