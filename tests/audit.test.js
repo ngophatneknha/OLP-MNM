@@ -140,6 +140,13 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
     assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'giám đốc default xác nhận thì hết sự cố')
   })
 
+  // Bridge tự neo ANCHOR_INTERVAL_S (60) giây sau lần neo tay. Máy chậm làm ca chạy lâu hơn thế thì mốc tự động rơi vào lúc dòng đang
+  // bị sửa: hệ thống ghi đúng việc sửa thành sự cố trong mốc đó (đã ký) và giữ tới khi giám đốc xác nhận. Cả hai cách đều là đã phát hiện.
+  const tampered = (p) => p.includes('audit_log (org:default)') && p.includes('bị sửa sau khi neo')
+  const unacked = (v) => {
+    const i = v.anchor?.incidents ?? {}
+    return (i.total ?? 0) > (i.acknowledged ?? 0) ? (i.last ?? []).filter((x) => !i.ack_at || x.at > i.ack_at).flatMap((x) => x.problems) : []
+  }
   test('AUDIT-07 (nghịch) sửa một dòng GIỮA chuỗi, tính lại mọi mã băm phía sau, rồi ghi đè mốc bằng khóa S3 của bridge: /audit/verify vẫn báo lỗi', async () => {
     await publishApp()
     const chain = 'org:default'
@@ -154,7 +161,7 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
       assert.equal(sql('select count(*) from audit_broken()'), '0', 'chuỗi tính lại khớp hoàn toàn: riêng chuỗi băm không thấy gì')
       const v1 = await (await call('director1', '/audit/verify')).json()
       assert.equal(v1.ok, false)
-      assert.ok(v1.problems.some((p) => p.includes(`audit_log (${chain})`) && p.includes('bị sửa sau khi neo')), `mốc cũ còn nguyên thì lộ: ${JSON.stringify(v1.problems)}`)
+      assert.ok(v1.problems.some(tampered) || unacked(v1).some(tampered), `mốc cũ còn nguyên thì lộ: ${JSON.stringify(v1.problems)} ${JSON.stringify(v1.anchor.incidents)}`)
       // Kẻ sửa tiếp tục: dùng khóa S3 của bridge ghi đè đối tượng mốc cho khớp CSDL vừa sửa, giữ nguyên chữ ký và chứng thư cũ.
       const forgedHash = sql(`select entry_hash from audit_log where id = ${head.last_id}`)
       const v2 = JSON.parse(inBridge(`
@@ -174,6 +181,13 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
       rewrite(chain, middle, original)
     }
     assert.equal(sql('select count(*) from audit_broken()'), '0')
+    assert.equal(sql(`select actor_id from audit_log where id = ${middle}`), original, 'trả lại đúng dòng')
+    // Sự cố do mốc tự động ghi lúc dòng đang bị sửa (xem unacked) phải đúng là việc sửa này; giám đốc xác nhận rồi mới so lần cuối.
+    const after = await (await call('director1', '/audit/verify')).json()
+    if (unacked(after).length) {
+      assert.ok(unacked(after).every(tampered), `chỉ được có sự cố của chính việc sửa này: ${JSON.stringify(after.anchor.incidents)}`)
+      assert.equal((await call('director1', '/audit/anchor?ack=1', { method: 'POST' })).status, 200)
+    }
     assert.equal((await (await call('director1', '/audit/verify')).json()).ok, true, 'trả lại đúng dòng và đúng mốc thì khớp')
   })
 
