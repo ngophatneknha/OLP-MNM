@@ -138,15 +138,19 @@ test('LAKE-06 hạn giữ ảnh chụp và gộp tệp: expire giữ ảnh hiệ
 test('LAKE-07 hai lệnh ghi cùng lúc: lệnh sau dừng ngay vì khóa pg_advisory_lock, không ghi chồng', LAKE, async () => {
   const { spawn } = await import('node:child_process')
   const { ROOT } = await import('./lib.js')
-  // Giữ khóa bằng psql trong 15 giây (cùng khóa lake.py dùng), rồi chạy sync.
-  const held = spawn('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'dxlab', '-d', 'dxlab', '-c', "SELECT pg_advisory_lock(hashtext('dxlab-lake')), pg_sleep(15)"], { cwd: ROOT, stdio: 'ignore' })
+  // Giữ khóa bằng psql (cùng khóa lake.py dùng) cho tới khi sync chạy xong, rồi mới trả: lake.sh dựng và khởi động container, nạp
+  // PyIceberg trước khi xin khóa, việc đó có thể quá một phút trên máy yếu, nên không giữ khóa theo một khoảng thời gian cố định.
+  const holders = "FROM pg_locks WHERE locktype = 'advisory' AND objid = hashtext('dxlab-lake')::oid"
+  const held = spawn('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'dxlab', '-d', 'dxlab', '-c', "SELECT pg_advisory_lock(hashtext('dxlab-lake')), pg_sleep(900)"], { cwd: ROOT, stdio: 'ignore' })
   try {
-    await new Promise((ok) => setTimeout(ok, 2000))
-    assert.equal(sql("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = hashtext('dxlab-lake')::oid"), '1')
+    await until(() => sql(`SELECT count(*) ${holders}`) === '1', 'psql giữ khóa dxlab-lake', 30_000)
     assert.throws(() => run('sh', ['scripts/lake.sh', 'sync'], { stdio: ['ignore', 'pipe', 'pipe'] }), /pg_advisory_lock/)
-  } finally { held.kill(); await new Promise((ok) => held.on('exit', ok)) }
-  // Dừng tiến trình psql ở máy kiểm thử không dừng phiên trên máy chủ CSDL: chờ pg_sleep hết và khóa được trả, để ca sau ghi được.
-  await until(() => sql("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = hashtext('dxlab-lake')::oid") === '0', 'khóa dxlab-lake được trả', 30_000)
+  } finally {
+    // Dừng tiến trình psql ở máy kiểm thử không dừng phiên trên máy chủ CSDL: kết thúc phiên đang giữ khóa để ca sau ghi được.
+    sql(`SELECT pg_terminate_backend(pid) ${holders}`)
+    if (held.exitCode === null && held.signalCode === null) { held.kill(); await new Promise((ok) => held.on('exit', ok)) }
+  }
+  await until(() => sql(`SELECT count(*) ${holders}`) === '0', 'khóa dxlab-lake được trả', 30_000)
 })
 
 test('LAKE-08 dòng đời hồ sơ đi tới bảng Iceberg: lineage chỉ đúng tệp kho lạnh, ảnh chụp đã nạp; sau forget thì ghi đã xóa theo yêu cầu (chỉ lưu mã băm)', LAKE, async () => {
