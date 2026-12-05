@@ -9,6 +9,8 @@ SPDX-License-Identifier: Apache-2.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-06
+
 ### Added
 - `seed.js` nạp thêm quy trình sửa chữa, 3 cảm biến có tọa độ (một cái đang vượt ngưỡng nên tự mở hồ sơ sửa chữa) và một hóa đơn đính kèm, để Bản đồ cảm biến, Tài liệu và Hỏi đáp không trống trong buổi trình diễn. Tất cả đi qua API như người dùng thật.
 - Hỏi đáp tài liệu có 3 câu hỏi mẫu bấm được, khớp dữ liệu mẫu.

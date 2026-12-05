@@ -1,7 +1,7 @@
 {
   "name": "dxlab-web",
   "private": true,
-  "version": "2.7.2",
+  "version": "2.8.0",
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
