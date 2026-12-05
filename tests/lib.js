@@ -23,10 +23,22 @@ export const PASSWORD = 'dxlab-dev'
  * Gọi cổng API như một máy khách đúng mực: bị giới hạn tần suất (429) thì chờ hết cửa sổ theo `X-RateLimit-Reset` rồi gọi lại.
  * Giới hạn mỗi tuyến tính theo địa chỉ IP và dành cho một người dùng; các tệp kiểm thử chạy song song từ cùng một IP nên cộng dồn
  * có thể vượt (vd. tuyến /audit, /lineage, /archive, /sensors, /ingest: 60 lần mỗi phút). Ca nào cần thấy 429 (T1-GW-12) gọi fetch trực tiếp.
+ *
+ * Kết nối giữ sống bị cổng đóng (sau 60 giây rảnh) trong lúc vòng sự kiện của Node đang bị chặn bởi sql()/run() (execFileSync,
+ * vd. chờ khóa ACCESS EXCLUSIVE của ALTER TABLE): bộ hẹn giờ đóng kết nối rảnh của fetch không chạy được, nên lần gọi sau đi trên
+ * kết nối đã chết và lỗi "other side closed" trước khi có phản hồi. Yêu cầu GET/HEAD (idempotent, RFC 9110 mục 9.2.2) thì gửi
+ * lại một lần trên kết nối mới; yêu cầu ghi không gửi lại để không ghi hai lần.
  */
 export async function gwFetch(url, init = {}) {
+  const idempotent = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase())
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, init)
+    let res
+    try {
+      res = await fetch(url, init)
+    } catch (err) {
+      if (!idempotent || attempt > 1 || err.cause?.code !== 'UND_ERR_SOCKET') throw err
+      continue
+    }
     if (res.status !== 429 || attempt >= 3) return res
     await res.arrayBuffer()
     const reset = Number(res.headers.get('x-ratelimit-reset'))
