@@ -27,9 +27,11 @@ async function holdAuditLock(chain = 'org:default') {
   await seen('DA_KHOA')
   return async () => { p.stdin.end(`SELECT pg_advisory_unlock(hashtext('dxlab-audit:${chain}'));\n`); await new Promise((r) => p.on('exit', r)) }
 }
-/** Sửa thẳng audit_log bằng quyền siêu quản trị (tắt trigger chặn sửa), như kẻ có quyền máy chủ CSDL. */
+/** Sửa thẳng audit_log bằng quyền siêu quản trị, như kẻ có quyền máy chủ CSDL: session_replication_role = replica tắt trigger chặn sửa
+ *  chỉ trong giao dịch này. Không dùng ALTER TABLE ... DISABLE TRIGGER: lệnh đó khóa cả bảng (AccessExclusiveLock) nên kẹt khóa chéo
+ *  (deadlock) với các tệp kiểm thử khác đang ghi audit_log song song. */
 /** Sửa actor_id của một dòng rồi tính lại mã băm của mọi dòng từ đó trở đi trong chuỗi: chuỗi vẫn khớp, như kẻ có quyền siêu quản trị làm. */
-const rewrite = (chain, id, actor) => sql(`BEGIN; SELECT pg_advisory_xact_lock(hashtext('dxlab-audit:${chain}')); ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable;
+const rewrite = (chain, id, actor) => sql(`BEGIN; SELECT pg_advisory_xact_lock(hashtext('dxlab-audit:${chain}')); SET LOCAL session_replication_role = replica;
   UPDATE audit_log SET actor_id = '${actor}' WHERE id = ${id};
   DO $$ DECLARE r audit_log; p text; BEGIN
     SELECT coalesce((SELECT entry_hash FROM audit_log WHERE chain = '${chain}' AND id < ${id} ORDER BY id DESC LIMIT 1), repeat('0', 64)) INTO p;
@@ -38,7 +40,7 @@ const rewrite = (chain, id, actor) => sql(`BEGIN; SELECT pg_advisory_xact_lock(h
       UPDATE audit_log SET prev_hash = r.prev_hash, entry_hash = r.entry_hash WHERE id = r.id; p := r.entry_hash;
     END LOOP;
   END $$;
-  ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+  COMMIT;`)
 /** Chạy một đoạn mã trong container cầu nối (có khóa S3 của bridge, như người lấy được khóa đó). */
 const inBridge = (script) => run('docker', ['compose', 'exec', '-T', 'workflow-bridge', 'node', '--input-type=module', '-e', script]).trim()
 // Kho mốc neo: kho riêng nếu có ANCHOR_S3_URL, không thì kho S3 của hệ thống (cùng cách anchor.js chọn).
@@ -47,7 +49,7 @@ const S3 = `import { s3fetch } from '/app/s3.js'
   const bucket = process.env.ANCHOR_S3_BUCKET || 'dxlab-anchor'`
 // Token thật của giám đốc cho lời gọi từ trong container: bridge kiểm chữ ký ở mọi yêu cầu, token dựng tay bị 401 (BAUTH-01).
 const directorToken = async () => `Bearer ${await login('director1')}`
-const tamper = (set, where) => sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; UPDATE audit_log SET ${set} WHERE ${where}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+const tamper = (set, where) => sql(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE audit_log SET ${set} WHERE ${where}; COMMIT;`)
 
 describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
   test('AUDIT-01 sửa qua GraphQL được ghi người làm, vai trò, cột đổi từ giá trị gì sang gì; cột nhạy cảm chỉ ghi "đã đổi", không chép giá trị', async () => {
@@ -117,7 +119,7 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
       const anchor = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
       const last = String(anchor.heads.audit_log['org:default'].last_id) // đang giữ khóa chuỗi: không dòng nào nối thêm sau mốc
       const row = sql(`select row_to_json(l)::text from audit_log l where id = ${last}`)
-      sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; DELETE FROM audit_log WHERE id = ${last}; ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+      sql(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM audit_log WHERE id = ${last}; COMMIT;`)
       try {
         assert.equal(sql('select count(*) from audit_broken()'), '0', 'riêng chuỗi băm không thấy được việc xóa dòng cuối')
         const v = await (await call('director1', '/audit/verify')).json()
@@ -127,7 +129,7 @@ describe('AUDIT: ai sửa dữ liệu, lúc nào, sửa gì (Z-11)', () => {
         const again = await (await call('director1', '/audit/anchor', { method: 'POST' })).json()
         assert.ok(again.problems.length >= 1 && again.incidents.total > again.incidents.acknowledged, JSON.stringify(again.incidents))
       } finally {
-        sql(`BEGIN; ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable; INSERT INTO audit_log OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(null::audit_log, '${row.replaceAll("'", "''")}'); ALTER TABLE audit_log ENABLE TRIGGER audit_log_immutable; COMMIT;`)
+        sql(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO audit_log OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(null::audit_log, '${row.replaceAll("'", "''")}'); COMMIT;`)
       }
     } finally { await release() }
     const after = await (await call('director1', '/audit/verify')).json()
