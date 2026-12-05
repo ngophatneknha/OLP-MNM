@@ -86,12 +86,19 @@ async function upload(req, res) {
     const put = await s3fetch(`/${BUCKET}/${key}`, { method: 'PUT', body })
     if (!put.ok) throw new Error(`S3 ${put.status}`)
   } catch (err) {
-    // Không để lại dòng dữ liệu trỏ vào tệp không tồn tại.
-    await fetch(`${HASURA_URL}/v1/graphql`, {
-      method: 'POST',
-      headers: adminHeaders(),
-      body: JSON.stringify({ query: 'mutation($id: uuid!) { delete_attachment_by_pk(id: $id) { id } }', variables: { id: row.id } }),
-    })
+    console.error('Lưu tệp vào S3 lỗi:', err.message)
+    // Không để lại dòng dữ liệu trỏ vào tệp không tồn tại. Gỡ không được thì ghi rõ để xử lý, không lặng lẽ bỏ qua.
+    try {
+      const del = await fetch(`${HASURA_URL}/v1/graphql`, {
+        method: 'POST',
+        headers: adminHeaders(),
+        body: JSON.stringify({ query: 'mutation($id: uuid!) { delete_attachment_by_pk(id: $id) { id } }', variables: { id: row.id } }),
+      })
+      const out = await del.json()
+      if (!del.ok || out.errors || out.data?.delete_attachment_by_pk?.id !== row.id) throw new Error(JSON.stringify(out.errors ?? del.status))
+    } catch (e) {
+      console.error(`Không gỡ được dòng tệp đính kèm ${row.id} (khóa ${key}) sau khi lưu S3 lỗi:`, e.message)
+    }
     throw new HttpError(502, 'Chưa lưu được tệp, hãy thử lại')
   }
   notify()
