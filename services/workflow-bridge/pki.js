@@ -11,13 +11,15 @@
 //  - Bật HSM (HSM_URL, profile hsm, hsm.js): khóa CA, khóa người ký và khóa ký mốc neo sinh NGAY TRONG token PKCS#11, không xuất được;
 //    CSDL chỉ giữ chứng thư công khai và nhãn khóa (key_enc = 'hsm:<nhãn>'). Khóa phần mềm có sẵn từ trước được thay dần: lần dùng kế
 //    tiếp cấp CA, chứng thư người ký, khóa neo mới trong HSM (dòng mới '#<số>'), dòng cũ giữ lại để kiểm các chữ ký cũ.
-// shortcut: ký thay người dùng ngay tại máy chủ sau khi họ đăng nhập và duyệt; chưa thu hồi chứng thư (CRL/OCSP), chưa có dấu thời gian của
+// Thu hồi: giám đốc thu hồi chứng thư của một người trong tổ chức (POST /pki/revoke); GET /pki/crl trả danh sách thu hồi (CRL X.509 v2)
+// do CA của tổ chức ký; chữ ký làm sau lúc thu hồi bị coi là không hợp lệ, lần ký kế tiếp người đó được cấp chứng thư mới.
+// shortcut: ký thay người dùng ngay tại máy chủ sau khi họ đăng nhập và duyệt; chưa có dấu thời gian của
 // bên thứ ba; HSM mặc định là SoftHSM2 (phần mềm). Cần giá trị pháp lý thì ký ở thiết bị người dùng, dùng HSM phần cứng và CA được cấp phép.
 import { createPrivateKey, createPublicKey, randomBytes, scryptSync, createCipheriv, createDecipheriv, sign, verify, X509Certificate, webcrypto } from 'node:crypto'
 import 'reflect-metadata' // tsyringe (bên trong @peculiar/x509) cần
 import * as x509 from '@peculiar/x509'
 import { HttpError, asUser } from './files.js'
-import { claimsOf, orgOf } from './cold.js'
+import { claimsOf, orgOf, rolesOf } from './cold.js'
 import { sql, lit } from './db.js'
 import { hsmEnabled, hsmCreateKey, hsmSign, hsmKey, hsmCrypto, p1363ToDer } from './hsm.js'
 
@@ -135,6 +137,17 @@ export const store = {
   async renewals(subject) {
     return Number((await sql(`SELECT count(*) FROM pki_key WHERE starts_with(subject, ${lit(`${subject}#`)})`))[0][0])
   },
+  /** Các chứng thư đã thu hồi của tổ chức: số sê-ri, lý do, lúc thu hồi (ms), dấu vân tay CA cấp. */
+  async revocations(org) {
+    return (await sql(`SELECT serial, reason, (extract(epoch FROM revoked_at) * 1000)::bigint, issuer_fp FROM pki_revocation WHERE org_id = ${lit(org)} ORDER BY revoked_at, serial`))
+      .map(([serial, reason, at, issuer]) => ({ serial, reason, at: Number(at), issuer }))
+  },
+  async revoke(r) {
+    await sql(`INSERT INTO pki_revocation (serial, org_id, subject, issuer_fp, reason, revoked_by) VALUES (${lit(r.serial)}, ${lit(r.org)}, ${lit(r.subject)}, ${lit(r.issuer)}, ${lit(r.reason)}, ${lit(r.by)}) ON CONFLICT DO NOTHING`)
+  },
+  async isRevoked(serial) {
+    return (await sql(`SELECT 1 FROM pki_revocation WHERE serial = ${lit(serial)}`)).length > 0
+  },
   async insert(subject, org, kind, certPem, keyEnc) {
     await sql(`INSERT INTO pki_key (subject, org_id, kind, cert_pem, key_enc) VALUES (${lit(subject)}, ${lit(org)}, ${lit(kind)}, ${lit(certPem)}, ${lit(keyEnc)}) ON CONFLICT DO NOTHING`)
   },
@@ -194,7 +207,7 @@ export async function ensureLeaf(org, actorId, actorName, now = Date.now()) {
   const ca = await ensureCa(org)
   // Còn hạn, đúng nơi giữ khóa (HSM khi bật) và do CA hiện tại cấp thì dùng tiếp; không thì cấp lại (thêm dòng mới, giữ dòng cũ).
   if (have && !needsHsm(have) && Date.parse(new X509Certificate(have.certPem).validTo) > now + LEAF_RENEW_MS
-    && issuedBy(have.certPem, ca.certPem)) return have
+    && issuedBy(have.certPem, ca.certPem) && !(await store.isRevoked(serialOf(have.certPem)))) return have
   const subject = await nextSubject(base, have)
   return storeKey(subject, org, 'user', await newLeaf(ca, org, actorId, actorName, new Date(now), subject), base)
 }
@@ -214,8 +227,9 @@ export async function signWith(key, payload) {
   return signPayload(payload, key.keyPem)
 }
 
-/** Kiểm một chữ ký: chứng thư do CA cấp, chữ ký đúng với khóa công khai trong chứng thư, và lúc ký chứng thư còn hiệu lực. */
-export function verifySignature({ payload, signature, certPem, caPem, signedAt }) {
+/** Kiểm một chữ ký: chứng thư do CA cấp, chữ ký đúng với khóa công khai trong chứng thư, lúc ký chứng thư còn hiệu lực và chưa bị
+ *  thu hồi (`revokedAt`: lúc thu hồi, ms; chữ ký làm TRƯỚC lúc thu hồi vẫn hợp lệ). */
+export function verifySignature({ payload, signature, certPem, caPem, signedAt, revokedAt = null }) {
   try {
     const cert = new X509Certificate(certPem)
     const ca = new X509Certificate(caPem)
@@ -223,6 +237,7 @@ export function verifySignature({ payload, signature, certPem, caPem, signedAt }
     if (!cert.checkIssued(ca) || !cert.verify(ca.publicKey)) return { valid: false, reason: 'Chứng thư người ký không do CA của tổ chức cấp' }
     const at = new Date(signedAt).getTime()
     if (at < Date.parse(cert.validFrom) || at > Date.parse(cert.validTo)) return { valid: false, reason: 'Lúc ký chứng thư không còn hiệu lực' }
+    if (revokedAt !== null && at >= revokedAt) return { valid: false, reason: `Chứng thư đã bị thu hồi lúc ${new Date(revokedAt).toISOString()}, trước khi ký` }
     if (!verify('sha256', Buffer.from(payload), { key: createPublicKey(certPem), dsaEncoding: 'der' }, Buffer.from(signature, 'base64'))) return { valid: false, reason: 'Chữ ký không khớp nội dung' }
     return { valid: true }
   } catch (err) {
@@ -244,6 +259,59 @@ export async function signEvent(ev) {
   return { event: ev.id }
 }
 
+// ---- Thu hồi chứng thư và CRL ----
+/** Số sê-ri chứng thư: hex thường, bỏ số 0 ở đầu (cùng một dạng cho node:crypto, @peculiar/x509 và cột pki_revocation.serial). */
+export const serialOf = (certPem) => new X509Certificate(certPem).serialNumber.toLowerCase().replace(/^0+(?=.)/, '')
+// Mã lý do theo RFC 5280 mục 5.3.1 (X509CrlReason).
+export const REVOKE_REASONS = { unspecified: 0, keyCompromise: 1, affiliationChanged: 3, superseded: 4, cessationOfOperation: 5, privilegeWithdrawn: 9 }
+
+/** Thu hồi mọi chứng thư người ký (cả các bản cấp lại) của `userId` trong tổ chức `org`. Trả số chứng thư mới bị thu hồi. */
+export async function revokeUser(org, userId, reason, by) {
+  if (!(reason in REVOKE_REASONS)) throw new HttpError(400, `Lý do thu hồi phải là một trong: ${Object.keys(REVOKE_REASONS).join(', ')}`)
+  const certs = await store.certs(`user:${org}:${userId}`)
+  if (!certs.length) throw new HttpError(404, 'Người này chưa có chứng thư ký số trong tổ chức')
+  const cas = await caCerts(org)
+  const done = new Set((await store.revocations(org)).map((r) => r.serial))
+  const fresh = certs.filter((c) => !done.has(serialOf(c)))
+  for (const c of fresh) {
+    const ca = issuerAmong(c, cas)
+    if (!ca) continue
+    await store.revoke({ serial: serialOf(c), org, subject: `user:${org}:${userId}`, issuer: fingerprint(ca), reason, by })
+  }
+  return { revoked: fresh.length, serials: fresh.map(serialOf) }
+}
+
+/** CRL X.509 v2 của CA hiện tại của tổ chức (ký bằng khóa CA, trong HSM nếu khóa ở đó), hiệu lực 1 ngày. null nếu chưa có CA. */
+export async function crlFor(org, now = new Date()) {
+  const ca = await loadKey(`ca:${org}`)
+  if (!ca) return null
+  const fp = fingerprint(ca.certPem)
+  const rows = (await store.revocations(org)).filter((r) => r.issuer === fp)
+  const { signerKey, issuer } = await caSigner(ca)
+  // RFC 5280 mục 5.2: CRL phải có số thứ tự tăng dần (cRLNumber, lấy theo giây) và mã khóa của CA cấp (authorityKeyIdentifier).
+  const hex = Math.floor(now.getTime() / 1000).toString(16)
+  const number = Buffer.from(hex.length % 2 ? `0${hex}` : hex, 'hex') // số dương, mã hóa DER tối giản (byte đầu < 0x80 với số giây hiện nay)
+  const extensions = [
+    new x509.Extension('2.5.29.20', false, Buffer.concat([Buffer.from([0x02, number.length]), number])),
+    await x509.AuthorityKeyIdentifierExtension.create(new x509.X509Certificate(ca.certPem).publicKey, false, hsmCrypto),
+  ]
+  const crl = await x509.X509CrlGenerator.create({
+    issuer, thisUpdate: now, nextUpdate: new Date(now.getTime() + 86_400_000), signingAlgorithm: EC, signingKey: signerKey, extensions,
+    entries: rows.map((r) => ({ serialNumber: r.serial.length % 2 ? `0${r.serial}` : r.serial, revocationDate: new Date(r.at), reason: REVOKE_REASONS[r.reason] })),
+  }, hsmCrypto)
+  // Nhãn PEM chuẩn của CRL là "X509 CRL" (RFC 7468 mục 6), OpenSSL không đọc nhãn "CRL".
+  return crl.toString('pem').replace(/-----(BEGIN|END) CRL-----/g, '-----$1 X509 CRL-----') + '\n'
+}
+
+async function readJson(req, max = 16 * 1024) {
+  let body = ''
+  for await (const chunk of req) {
+    body += chunk
+    if (body.length > max) throw new HttpError(413, 'Nội dung quá lớn')
+  }
+  try { return JSON.parse(body) } catch { throw new HttpError(400, 'Nội dung không phải JSON hợp lệ') }
+}
+
 // ---- API ----
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 
@@ -254,11 +322,12 @@ async function verifySubmission(req, submissionId) {
   const org = orgOf(req)
   const cas = await caCerts(org) // mọi CA của tổ chức: chữ ký cũ có thể do CA trước khi chuyển sang HSM cấp
   const issuerOf = (certPem) => issuerAmong(certPem, cas) ?? cas.at(-1)
+  const revoked = new Map((await store.revocations(org)).map((r) => [r.serial, r.at]))
   return data.submission_event.map((e) => {
     const base = { event: Number(e.id), step: e.step_key, action: e.action, actor: e.actor_name }
     if (!e.signature) return { ...base, signed: false }
     const s = e.signature
-    const result = cas.length ? verifySignature({ payload: s.payload, signature: s.signature, certPem: s.cert_pem, caPem: issuerOf(s.cert_pem), signedAt: s.signed_at }) : { valid: false, reason: 'Tổ chức chưa có CA' }
+    const result = cas.length ? verifySignature({ payload: s.payload, signature: s.signature, certPem: s.cert_pem, caPem: issuerOf(s.cert_pem), signedAt: s.signed_at, revokedAt: revoked.get(serialOf(s.cert_pem)) ?? null }) : { valid: false, reason: 'Tổ chức chưa có CA' }
     return { ...base, signed: true, fingerprint: s.cert_fingerprint, signed_at: s.signed_at, ...result }
   })
 }
@@ -273,6 +342,17 @@ export async function handlePki(req, res) {
       const certPem = await store.cert(`ca:${orgOf(req)}`)
       if (!certPem) throw new HttpError(404, 'Tổ chức chưa có CA (CA được tạo ở lần ký số đầu tiên)')
       return res.writeHead(200, { 'content-type': 'application/x-pem-file', 'content-disposition': 'attachment; filename="ca.pem"' }).end(certPem)
+    }
+    if (req.method === 'GET' && url.pathname === '/pki/crl') {
+      const crl = await crlFor(orgOf(req))
+      if (!crl) throw new HttpError(404, 'Tổ chức chưa có CA (CA được tạo ở lần ký số đầu tiên)')
+      return res.writeHead(200, { 'content-type': 'application/x-pem-file', 'content-disposition': 'attachment; filename="crl.pem"' }).end(crl)
+    }
+    if (req.method === 'POST' && url.pathname === '/pki/revoke') {
+      if (!rolesOf(req).includes('director')) throw new HttpError(403, 'Chỉ giám đốc thu hồi chứng thư của tổ chức')
+      const b = await readJson(req)
+      if (typeof b?.user_id !== 'string' || !UUID.test(b.user_id)) throw new HttpError(400, 'user_id phải là mã người dùng (UUID)')
+      return json(res, 200, await revokeUser(orgOf(req), b.user_id, b.reason ?? 'unspecified', String(claimsOf(req).sub)))
     }
     throw new HttpError(404, 'Không tìm thấy')
   } catch (err) {

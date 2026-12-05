@@ -44,6 +44,7 @@ const fakeStore = () => {
     renewals: async (subject) => rows.filter((r) => r.subject.startsWith(`${subject}#`)).length,
     certs: async (subject) => rows.filter((r) => r.subject === subject || r.subject.startsWith(`${subject}#`)).map((r) => r.certPem),
     insert: async (subject, _org, _kind, certPem, keyEnc) => { if (!rows.some((r) => r.subject === subject)) rows.push({ subject, certPem, keyEnc }) },
+    isRevoked: async () => false, // không thu hồi gì trong các ca HSM
   })
   return rows
 }

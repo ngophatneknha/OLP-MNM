@@ -6,6 +6,10 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { X509Certificate, createVerify } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { GW, ROLE, login, publishApp, submit, act, waitStatus, until, as, sql, run, gwFetch } from './lib.js'
 
 const ONE_STEP = { fields: [{ key: 'so_tien', label: 'Số tiền', type: 'number', required: true }], steps: [{ key: 'truong_phong', name: 'Trưởng phòng duyệt', role: 'manager' }] }
@@ -91,6 +95,44 @@ describe('PKI: chữ ký số cho phê duyệt', () => {
 
   test('PKI-07 hành động của AI không bị ký thay người', () => {
     assert.equal(sql(`select count(*) from event_signature s join submission_event e on e.id = s.event_id where e.actor_id = 'ai'`), '0')
+  })
+
+  test('PKI-08 thu hồi chứng thư: chỉ giám đốc của tổ chức; CRL do CA ký liệt kê đúng chứng thư; chữ ký cũ vẫn hợp lệ, lần ký sau dùng chứng thư mới', async () => {
+    const manager = JSON.parse(Buffer.from((await login('manager1')).split('.')[1], 'base64url')).sub
+    const certBefore = sql(`select s.cert_pem from event_signature s where s.event_id = ${eventA}`) + '\n'
+    const serial = new X509Certificate(certBefore).serialNumber.replace(/^0+(?=.)/, '')
+    const revoke = (user, body) => call(user, '/pki/revoke', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    assert.equal((await revoke('manager1', { user_id: manager })).status, 403, 'trưởng phòng không thu hồi được')
+    assert.equal((await revoke('directorb1', { user_id: manager })).status, 404, 'giám đốc tổ chức B không thu hồi được người của A')
+    const r = await revoke('director1', { user_id: manager, reason: 'keyCompromise' })
+    assert.equal(r.status, 200)
+    assert.ok((await r.json()).serials.includes(serial.toLowerCase()))
+    assert.throws(() => sql(`delete from pki_revocation where serial = '${serial.toLowerCase()}'`), 'thu hồi không gỡ được')
+    // CRL: kiểm độc lập bằng OpenSSL với chứng thư CA tải từ API.
+    const dir = mkdtempSync(join(tmpdir(), 'crl-'))
+    try {
+      writeFileSync(join(dir, 'crl.pem'), await (await call('director1', '/pki/crl')).text())
+      writeFileSync(join(dir, 'ca.pem'), await (await call('director1', '/pki/ca')).text())
+      const out = spawnSync('openssl', ['crl', '-in', join(dir, 'crl.pem'), '-CAfile', join(dir, 'ca.pem'), '-noout', '-text'], { encoding: 'utf8' })
+      assert.equal(out.status, 0, out.stderr)
+      assert.match(out.stderr + out.stdout, /verify OK/)
+      assert.match(out.stdout, new RegExp(`Serial Number: 0*${serial}\\b`, 'i'))
+      assert.match(out.stdout, /Key Compromise/)
+      const crlB = await (await call('directorb1', '/pki/crl')).text()
+      writeFileSync(join(dir, 'crlb.pem'), crlB)
+      const outB = spawnSync('openssl', ['crl', '-in', join(dir, 'crlb.pem'), '-noout', '-text'], { encoding: 'utf8' })
+      assert.doesNotMatch(outB.stdout, new RegExp(serial, 'i'), 'CRL của tổ chức B không lẫn chứng thư của A')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+    // Chữ ký làm trước lúc thu hồi vẫn hợp lệ.
+    for (const e of (await (await call('manager1', `/signatures/verify?submission=${subA}`)).json()).filter((x) => x.signed)) assert.equal(e.valid, true, JSON.stringify(e))
+    // Lần duyệt sau: chứng thư mới (không nằm trong CRL), chữ ký hợp lệ.
+    const app = await publishApp(ONE_STEP)
+    const s = (await submit('staff1', app, { so_tien: 1 })).data.insert_submission_one.id
+    await waitStatus('manager1', s, { current_step: 'truong_phong' })
+    assert.ok(!(await act('manager1', s, 'truong_phong', 'approve')).errors)
+    const certAfter = await until(() => sql(`select s.cert_pem from event_signature s join submission_event e on e.id = s.event_id where e.submission_id = '${s}'`) || false, 'chữ ký sau khi thu hồi')
+    assert.notEqual(new X509Certificate(certAfter + '\n').serialNumber, new X509Certificate(certBefore).serialNumber, 'phải dùng chứng thư mới')
+    for (const e of (await (await call('manager1', `/signatures/verify?submission=${s}`)).json()).filter((x) => x.signed)) assert.equal(e.valid, true, JSON.stringify(e))
   })
 })
 

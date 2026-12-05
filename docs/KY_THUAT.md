@@ -141,7 +141,7 @@ Mọi yêu cầu đi qua APISIX (cổng 9080), nơi kiểm JWT, giới hạn t�
 | `/ingest` | Nạp hàng loạt hồ sơ CSV/JSON | người dùng nạp, bằng quyền của mình |
 | `/archive`, `/archive/verify`, `/lineage` | Kho lạnh, kiểm chứng sổ cái, phả hệ dữ liệu | giám đốc |
 | `/sensors` | Đăng ký cảm biến (giám đốc), xem trạng thái (trưởng phòng, giám đốc) | người dùng |
-| `/signatures/verify`, `/pki/ca` | Kiểm chứng chữ ký số của hồ sơ, tải chứng thư CA của tổ chức (300 lần/phút) | người dùng |
+| `/signatures/verify`, `/pki/ca`, `/pki/crl`, `/pki/revoke` | Kiểm chứng chữ ký số của hồ sơ, tải chứng thư CA và danh sách thu hồi (CRL) của tổ chức; thu hồi chứng thư của một người (300 lần/phút) | người dùng; thu hồi: giám đốc |
 | `/ngsi-ld/v1/entities` | Cảm biến theo chuẩn NGSI-LD: đọc (trưởng phòng, giám đốc), `POST` và `PATCH .../attrs` (giám đốc) (300 lần/phút) | trưởng phòng, giám đốc |
 | `/ngsi-ld/v1/subscriptions` | Thuê bao NGSI-LD: số đo thỏa `q` thì gửi `Notification` tới máy trong `NGSI_NOTIFY_ALLOW` | đọc: trưởng phòng, giám đốc; ghi: giám đốc |
 | `/orgs/users` | Giám đốc thêm, xem, khóa người dùng của tổ chức mình (300 lần/phút) | giám đốc |
@@ -154,7 +154,7 @@ Mọi yêu cầu đi qua APISIX (cổng 9080), nơi kiểm JWT, giới hạn t�
 Những điều dưới đây chưa làm hoặc làm chưa hết. Chúng được khai ra để người triển khai biết đường tự bảo vệ, không phải để tô hồng. Chi tiết từng mục nằm ở [VAN_HANH.md](VAN_HANH.md); báo cáo kiểm thử đánh dấu chúng là `todo` hoặc ghi ở cột giới hạn. Mô tả ngắn cách báo lỗ hổng: [SECURITY.md](../SECURITY.md).
 
 **Chữ ký số và khóa**
-- Mặc định khóa ký số lưu trong CSDL, mã hóa bằng `PKI_MASTER_KEY`; ai giữ cả CSDL lẫn khóa này ký thay được. Bật profile `hsm` thì khóa sinh và nằm trong SoftHSM2 (PKCS#11, không xuất được), CSDL chỉ giữ nhãn ([VAN_HANH.md](VAN_HANH.md#khóa-ký-số-trong-hsm-profile-hsm)). SoftHSM2 là HSM bằng phần mềm: không chống can thiệp vật lý, không có chứng nhận FIPS 140; ai có volume token và `HSM_PIN` vẫn dùng được khóa. Dù có HSM, ký vẫn diễn ra phía máy chủ nên ai kiểm soát bridge vẫn nhờ HSM ký được (chỉ không lấy được khóa ra). Chưa có CRL/OCSP, CA tự cấp nên không có giá trị pháp lý theo luật chữ ký số.
+- Mặc định khóa ký số lưu trong CSDL, mã hóa bằng `PKI_MASTER_KEY`; ai giữ cả CSDL lẫn khóa này ký thay được. Bật profile `hsm` thì khóa sinh và nằm trong SoftHSM2 (PKCS#11, không xuất được), CSDL chỉ giữ nhãn ([VAN_HANH.md](VAN_HANH.md#khóa-ký-số-trong-hsm-profile-hsm)). SoftHSM2 là HSM bằng phần mềm: không chống can thiệp vật lý, không có chứng nhận FIPS 140; ai có volume token và `HSM_PIN` vẫn dùng được khóa. Dù có HSM, ký vẫn diễn ra phía máy chủ nên ai kiểm soát bridge vẫn nhờ HSM ký được (chỉ không lấy được khóa ra). Thu hồi chứng thư qua CRL (`GET /pki/crl`, hiệu lực 1 ngày, bên kiểm tra phải tải lại); chưa có máy chủ OCSP để hỏi trạng thái tức thời. CA tự cấp nên không có giá trị pháp lý theo luật chữ ký số.
 - Đổi `PKI_MASTER_KEY` không mã hóa lại khóa cũ (bảng `pki_key` cấm UPDATE): phải giữ khóa cũ trong `PKI_MASTER_KEY_PREVIOUS`.
 
 **Chống sửa lén dữ liệu**

@@ -33,3 +33,18 @@ DROP TRIGGER IF EXISTS event_signature_immutable ON event_signature;
 CREATE TRIGGER event_signature_immutable BEFORE UPDATE OR DELETE ON event_signature FOR EACH ROW EXECUTE FUNCTION forbid_change();
 DROP TRIGGER IF EXISTS event_signature_no_truncate ON event_signature;
 CREATE TRIGGER event_signature_no_truncate BEFORE TRUNCATE ON event_signature FOR EACH STATEMENT EXECUTE FUNCTION forbid_change();
+-- Thu hồi chứng thư người ký (danh sách thu hồi CRL, GET /pki/crl). Chỉ thêm: chứng thư đã thu hồi không "hết thu hồi" được.
+--   serial: số sê-ri của chứng thư (hex thường, bỏ số 0 đầu); issuer_fp: dấu vân tay SHA-256 của CA đã cấp nó (CRL theo từng CA).
+CREATE TABLE IF NOT EXISTS pki_revocation (
+  serial     text PRIMARY KEY CHECK (serial ~ '^[0-9a-f]{1,64}$'),
+  org_id     text NOT NULL REFERENCES org,
+  subject    text NOT NULL,
+  issuer_fp  text NOT NULL CHECK (issuer_fp ~ '^[0-9a-f]{64}$'),
+  reason     text NOT NULL CHECK (reason IN ('unspecified', 'keyCompromise', 'affiliationChanged', 'superseded', 'cessationOfOperation', 'privilegeWithdrawn')),
+  revoked_by text NOT NULL,
+  revoked_at timestamptz NOT NULL DEFAULT now()
+);
+DROP TRIGGER IF EXISTS pki_revocation_immutable ON pki_revocation;
+CREATE TRIGGER pki_revocation_immutable BEFORE UPDATE OR DELETE ON pki_revocation FOR EACH ROW EXECUTE FUNCTION forbid_change();
+DROP TRIGGER IF EXISTS pki_revocation_no_truncate ON pki_revocation;
+CREATE TRIGGER pki_revocation_no_truncate BEFORE TRUNCATE ON pki_revocation FOR EACH STATEMENT EXECUTE FUNCTION forbid_change();

@@ -356,7 +356,7 @@ describe('Z: Nguyên lý Zero-Trust và vận hành (đề thi mục 4, nguyên 
   })
   test('Z-05 sao lưu và khôi phục thảm họa: script thủ công đã có (ca chạy thật ở tests/restore.test.js), chưa có lịch tự động', () => assert.ok(existsSync(join(ROOT, 'scripts/restore.sh'))))
   test('Z-06 TLS tại biên và giám sát: thành phần tùy chọn đã có (ca chạy thật ở tests/ops.test.js)', () => assert.match(readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8'), /caddy:[\s\S]*prometheus:/))
-  test('Z-07 chữ ký số cho phê duyệt, khóa có thể nằm trong HSM (SoftHSM2 qua PKCS#11, profile hsm); ca chạy thật PKI-xx, HSM-xx (tests/pki.test.js); chưa có CRL/OCSP', () => {
+  test('Z-07 chữ ký số cho phê duyệt, khóa có thể nằm trong HSM (SoftHSM2 qua PKCS#11, profile hsm); thu hồi chứng thư qua CRL; ca chạy thật PKI-xx, HSM-xx (tests/pki.test.js); chưa có máy chủ OCSP', () => {
     for (const f of ['services/workflow-bridge/pki.js', 'services/workflow-bridge/hsm.js', 'infra/hsm/server.py']) assert.ok(existsSync(join(ROOT, f)), f)
   })
   test('Z-08 sao lưu tự động theo lịch: dịch vụ backup (ca chạy thật OPS-BACKUP ở tests/ops.test.js)', () => assert.match(readFileSync(join(ROOT, 'docker-compose.optional.yml'), 'utf8'), /backup:[\s\S]*profiles: \["backup"\]/))
