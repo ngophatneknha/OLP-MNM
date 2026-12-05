@@ -46,6 +46,7 @@ Bản vá bảo mật cho 2.6.0, các lỗi tìm ra khi chạy toàn bộ kiểm
 - `workflow-bridge` thay thư viện `nats` 2.29.3 bằng `@nats-io/transport-node` và `@nats-io/jetstream` (Apache-2.0, nhóm thư viện mới của NATS.io); hành vi phát sự kiện không đổi. Số phiên bản và giấy phép ở `THIRD_PARTY.md`.
 - Thêm mục "Giới hạn đã biết" ở `docs/KY_THUAT.md`, cập nhật `docs/VAN_HANH.md` và `docs/KIEM_THU.md` theo các thay đổi trên.
 - `pki_key.key_enc` nhận thêm nhãn khóa HSM (`hsm:<nhãn>`), vẫn không bao giờ nhận khóa trần (`06-pki.sql` chạy lại được).
+- Thời gian chờ mô hình AI đặt được bằng `AI_TIMEOUT_SECONDS` (mặc định 45, từ 5 đến 100; trước đây cố định 45 giây). Soạn quy trình giữ cả lần gọi đầu và lần tự sửa trong 100 giây để không quá hạn 110 giây của action Hasura. `docs/TRI_TUE.md` ghi số đo mô hình tại chỗ trên máy không GPU.
 - PoF-5 kiểm cả thư viện của cổng OPC UA; hai gói không khai trường `license` (`dequeue`, `precond`) được kiểm bằng chính tệp giấy phép của gói.
 - Kiểm thử gọi cổng API qua `gwFetch`: gặp 429 thì chờ hết cửa sổ giới hạn tần suất rồi gọi lại (các tệp chạy song song từ một IP).
 - Mạng `hsmnet` khai báo ở `docker-compose.yml` để `docker compose up -d` chỉ với tệp lõi (`restore.sh`, `gitops.sh`) không tạo lại bridge thiếu đường tới HSM.

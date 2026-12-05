@@ -184,6 +184,7 @@ services:
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-45}
     volumes:
       - ./library:/library:ro
     # hsmnet: mạng riêng tới trạm HSM (profile hsm). Khai báo ở tệp lõi để `docker compose up -d` chỉ với tệp này (restore.sh, gitops.sh)

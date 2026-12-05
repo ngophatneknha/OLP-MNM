@@ -73,7 +73,18 @@ docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile ai
 docker compose -f docker-compose.yml -f docker-compose.optional.yml exec ollama ollama pull qwen2.5:7b
 ```
 
-Rồi đặt trong `.env`: `AI_BASE_URL=http://ollama:11434/v1`, `AI_MODEL=qwen2.5:7b`, `AI_API_KEY=ollama`, và dựng lại `workflow-bridge`. Mô hình 7 tỷ tham số cần khoảng 8 GB RAM; máy yếu hãy dùng dịch vụ ngoài như Mistral. Thành phần này chưa được kiểm thử tự động trong CI vì tải mô hình quá nặng.
+Rồi đặt trong `.env`: `AI_BASE_URL=http://ollama:11434/v1`, `AI_MODEL=qwen2.5:7b`, `AI_API_KEY=ollama`, `AI_TIMEOUT_SECONDS=100`, và dựng lại `workflow-bridge`. Mô hình 7 tỷ tham số cần khoảng 8 GB RAM; máy yếu hãy dùng dịch vụ ngoài như Mistral. Thành phần này chưa được kiểm thử tự động trong CI vì tải mô hình quá nặng.
+
+**Thời gian chờ.** Mỗi lần gọi mô hình chờ tối đa `AI_TIMEOUT_SECONDS` giây (mặc định 45, giới hạn 5 đến 100). Soạn quy trình gọi mô hình tối đa hai lần (lần hai để tự sửa khi bản đầu sai) nhưng cả hai lần phải xong trong 100 giây, vì action `generateApp` của Hasura chỉ chờ 110 giây; hết giờ thì báo lỗi, không treo.
+
+**Cần máy mạnh cỡ nào.** Đo ngày 05/12/2026 trên laptop i5-7200U (2 nhân 4 luồng, AVX2, không GPU), Ollama 0.5.7 trong Docker Desktop, lời nhắc soạn quy trình dài 878 token và một bản quy trình trả về khoảng 210 token:
+
+| Mô hình | Đọc lời nhắc | Sinh kết quả | Kết quả mẫu "tạm ứng, trên 5 triệu giám đốc duyệt, kế toán chi" |
+|---|---|---|---|
+| qwen2.5:3b | khoảng 50 giây | 1,4 token/giây, khoảng 150 giây | quá 100 giây, bị cắt |
+| qwen2.5:1.5b | dưới 1 giây khi lời nhắc đã nằm trong bộ đệm của Ollama | 2 token/giây, khoảng 105 giây | đúng điều kiện 5 triệu nhưng bỏ sót bước kế toán |
+
+Vậy máy cỡ laptop văn phòng không đủ để soạn quy trình bằng mô hình tại chỗ: cần CPU nhiều nhân hơn hoặc GPU (mô hình 7B trên GPU 8 GB sinh hàng chục token mỗi giây), hoặc dùng dịch vụ ngoài. Ngữ cảnh mặc định 2048 token của Ollama là đủ (878 token lời nhắc cộng kết quả); Ollama giữ phần lời nhắc hệ thống đã đọc trong bộ đệm nên từ lần gọi thứ hai chỉ còn tốn thời gian sinh kết quả.
 
 Mọi tính năng AI (soạn quy trình, hỏi đáp, ý kiến chạy bóng, AI điền form từ chứng từ ở `/fill`) cùng đọc `AI_BASE_URL`, nên đổi từ Mistral sang Ollama chỉ là đổi ba biến này, không sửa mã. Chứng từ đã được che số điện thoại, email, CCCD, số thẻ trước khi gửi ra ngoài; chạy Ollama thì chữ không rời máy chủ.
 
