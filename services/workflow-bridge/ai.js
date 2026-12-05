@@ -55,6 +55,12 @@ export async function chat(messages, timeoutMs = AI_TIMEOUT_MS) {
     body: JSON.stringify({ model: AI_MODEL, temperature: 0, response_format: { type: 'json_object' }, messages: maskMessages(messages) }),
     signal: AbortSignal.timeout(timeoutMs),
   })
+  if (res.status === 400) {
+    // Máy chủ ép JSON (Groq...) trả 400 json_validate_failed khi mô hình viết ra thứ không phải JSON, kể cả khi mô hình từ chối
+    // một mô tả có lệnh tiêm vào. Đó là kết quả sai của mô hình, không phải máy chủ hỏng: coi như JSON không hợp lệ để còn tự sửa.
+    const err = (await res.json().catch(() => ({}))).error
+    if (err?.code === 'json_validate_failed') return { content: String(err.failed_generation ?? ''), json: null }
+  }
   if (!res.ok) throw new Error(`Máy chủ AI trả mã ${res.status}`)
   const content = (await res.json()).choices[0].message.content
   try {
