@@ -9,6 +9,11 @@ SPDX-License-Identifier: Apache-2.0
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-06
+
+### Fixed
+- Ảnh `dxlab-web` đóng gói hai phông OFL-1.1 (Be Vietnam Pro, Noto Serif) nhưng nhãn OCI ghi cả ảnh là Apache-2.0 và không kèm văn bản giấy phép phông. Nay nhãn là `Apache-2.0 AND OFL-1.1` và giấy phép của hai phông nằm trong ảnh ở `/usr/share/licenses/`.
+
 ## [2.7.1] - 2026-12-06
 
 Bản vá cho 2.7.0: CI của `main` đỏ ở bước kho dữ liệu (LAKE-02, LAKE-03) và các lỗi tìm ra khi chạy đủ kiểm thử trên máy yếu.
