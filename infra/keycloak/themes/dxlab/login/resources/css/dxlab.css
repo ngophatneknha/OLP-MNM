@@ -127,7 +127,7 @@
 }
 .login-pf .pf-v5-c-login__main-body .pf-v5-c-form-control:not(.pf-v5-c-input-group .pf-v5-c-form-control):focus-within,
 .login-pf .pf-v5-c-input-group:focus-within { border-color: #18181b; box-shadow: 0 0 0 2px rgb(24 24 27 / 0.1); }
-.login-pf .pf-v5-c-form-control > input { min-height: calc(2.75rem - 2px); padding-block: 0; padding-inline: 0.875rem; color: #18181b; font-size: 0.875rem; }
+.login-pf .pf-v5-c-form-control > input { min-height: calc(2.75rem - 2px); padding-block: 0; padding-inline: 0.875rem; color: #18181b; caret-color: #18181b; font-size: 0.875rem; }
 /* Viền của khung bên ngoài đã cho thấy ô đang gõ, nên bỏ viền của trình duyệt bên trong. */
 .login-pf .pf-v5-c-form-control > input:focus { outline: none; }
 .login-pf .pf-v5-c-form-control > input:-webkit-autofill { -webkit-text-fill-color: #18181b; box-shadow: 0 0 0 100px #fff inset; }
@@ -267,7 +267,7 @@
 .login-pf[data-theme="dark"] .pf-v5-c-input-group { border-color: rgb(255 255 255 / 0.08); background: rgb(255 255 255 / 0.04); }
 .login-pf[data-theme="dark"] .pf-v5-c-login__main-body .pf-v5-c-form-control:not(.pf-v5-c-input-group .pf-v5-c-form-control):focus-within,
 .login-pf[data-theme="dark"] .pf-v5-c-input-group:focus-within { border-color: rgb(255 255 255 / 0.25); box-shadow: 0 0 0 2px rgb(255 255 255 / 0.08); }
-.login-pf[data-theme="dark"] .pf-v5-c-form-control > input { color: #fff; }
+.login-pf[data-theme="dark"] .pf-v5-c-form-control > input { color: #fff; caret-color: #fff; }
 .login-pf[data-theme="dark"] .pf-v5-c-form-control > input:-webkit-autofill { -webkit-text-fill-color: #fff; box-shadow: 0 0 0 100px #12141a inset; }
 .login-pf[data-theme="dark"] .pf-v5-c-button.pf-m-primary { --pf-v5-c-button--m-primary--BackgroundColor: #fff; --pf-v5-c-button--m-primary--hover--BackgroundColor: #e4e4e7; --pf-v5-c-button--m-primary--focus--BackgroundColor: #e4e4e7; --pf-v5-c-button--m-primary--Color: #09090b; background-color: #fff; color: #09090b; box-shadow: 0 0 24px rgb(255 255 255 / 0.12); }
 .login-pf[data-theme="dark"] .pf-v5-c-button.pf-m-primary:hover { background-color: #e4e4e7; }
