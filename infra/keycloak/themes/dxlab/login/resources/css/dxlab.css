@@ -209,6 +209,13 @@
     letter-spacing: 0.2em;
   }
   #kc-header::after { content: "Hệ điều hành Chuyển đổi số Doanh nghiệp"; bottom: 2.5rem; color: #27272a; font-size: 1rem; font-weight: 500; letter-spacing: -0.025em; white-space: nowrap; }
+  /* Trang thiết lập OTP: ngăn phải bỏ trang trí, hiện các bước hướng dẫn và mã QR của Keycloak; ngăn trái chỉ còn form. */
+  .pf-v5-c-login__container:has(#kc-totp-settings)::after { background-image: none !important; }
+  .pf-v5-c-login__container:has(#kc-totp-settings) #kc-header::before,
+  .pf-v5-c-login__container:has(#kc-totp-settings) #kc-header::after,
+  .pf-v5-c-login__container:has(#kc-totp-settings) #kc-header-wrapper::after { content: none; }
+  #kc-totp-settings { position: absolute; top: 2.5rem; bottom: 2.5rem; left: calc(50% + 2.5rem); right: 2.5rem; margin: 0; overflow-y: auto; font-size: 0.875rem; }
+  #kc-totp-secret-qr-code { width: 9rem; } /* vừa ngăn phải cao 32,5rem không phải cuộn */
 }
 /* Điện thoại: một cột, ảnh sóng mờ phía sau. */
 @media (max-width: 47.99rem) {
