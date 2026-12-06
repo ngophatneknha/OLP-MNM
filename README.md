@@ -16,7 +16,7 @@ Hệ điều hành chuyển đổi số mã nguồn mở cho doanh nghiệp nh�
 [![Giấy phép](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-Apache--2.0-blue.svg)](LICENSE)
 [![REUSE](https://img.shields.io/badge/REUSE-compliant-green.svg)](https://reuse.software)
 
-[**Chạy thử trong 5 phút**](#cài-đặt-và-chạy-thử-trong-5-phút) · [Kịch bản demo](docs/KICH_BAN_DEMO.md) · [Slide](docs/slides/index.html) · [Kiến trúc](#kiến-trúc) · [Còn thiếu gì](#còn-thiếu-gì-nói-thẳng)
+[**Chạy thử trong 5 phút**](#cài-đặt-và-chạy-thử-trong-5-phút) · [Kịch bản demo](docs/KICH_BAN_DEMO.md) · [Kiến trúc](#kiến-trúc) · [Còn thiếu gì](#còn-thiếu-gì-nói-thẳng)
 
 ![Bàn làm việc: việc đang chờ bạn ký duyệt và hồ sơ bạn đã gửi](docs/images/ban-lam-viec.jpg)
 
@@ -67,7 +67,7 @@ Không muốn dựng từ mã nguồn: tải `.tar.gz` ở [bản phát hành](h
 
 Các dịch vụ còn lại chỉ nằm trong mạng nội bộ của Docker. Cổng Keycloak (`KEYCLOAK_BIND`) và Prometheus chỉ mở trên `127.0.0.1`; triển khai nhiều máy thì dùng profile `tls` (xem [VAN_HANH.md](docs/VAN_HANH.md#tls-tại-biên-caddy)). Dừng: `docker compose down` (thêm `-v` để xóa dữ liệu). Dựng lại sạch trước mỗi lần diễn tập: `sh scripts/demo-reset.sh`.
 
-Hướng dẫn từng màn hình: [docs/HUONG_DAN.md](docs/HUONG_DAN.md). Kịch bản trình diễn 15 phút: [docs/KICH_BAN_DEMO.md](docs/KICH_BAN_DEMO.md), kèm [slide](docs/slides/index.html). Xem nền tảng Tầng 1 chạy trong hai phút (cảm biến, kho lạnh, phả hệ, đa tổ chức, cổng API): `node scripts/demo-platform.mjs`.
+Hướng dẫn từng màn hình: [docs/HUONG_DAN.md](docs/HUONG_DAN.md). Kịch bản trình diễn 15 phút: [docs/KICH_BAN_DEMO.md](docs/KICH_BAN_DEMO.md). Xem nền tảng Tầng 1 chạy trong hai phút (cảm biến, kho lạnh, phả hệ, đa tổ chức, cổng API): `node scripts/demo-platform.mjs`.
 
 ## Vấn đề và cách giải
 

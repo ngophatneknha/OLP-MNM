@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Kịch bản trình diễn 15 phút
 
-Đề quy định bốn nội dung cho 15 phút: **(1) giải pháp thiết kế và lựa chọn công nghệ, (2) tính năng của nền tảng và bài toán ứng dụng minh họa, (3) kết quả sản phẩm và demo, (4) định hướng phát triển**. Kịch bản bám đúng bốn mục đó. Câu chuyện xuyên suốt: **Tầng 1 là nền tảng lõi chạy ngầm bằng công nghệ nguồn mở; Tầng 2 là một ứng dụng chạy trên nó, giúp doanh nghiệp nhỏ số hóa quy trình mà không phải thuê viết phần mềm**. Slide đi kèm: [slides/index.html](slides/index.html) (mở bằng trình duyệt, phím mũi tên để chuyển, F để toàn màn hình, Ctrl+P để in ra PDF).
+Đề quy định bốn nội dung cho 15 phút: **(1) giải pháp thiết kế và lựa chọn công nghệ, (2) tính năng của nền tảng và bài toán ứng dụng minh họa, (3) kết quả sản phẩm và demo, (4) định hướng phát triển**. Kịch bản bám đúng bốn mục đó. Câu chuyện xuyên suốt: **Tầng 1 là nền tảng lõi chạy ngầm bằng công nghệ nguồn mở; Tầng 2 là một ứng dụng chạy trên nó, giúp doanh nghiệp nhỏ số hóa quy trình mà không phải thuê viết phần mềm**.
 
 ## Chuẩn bị (làm trước, không làm trên sân khấu)
 
