@@ -78,6 +78,7 @@ Phiên bản và giấy phép dưới đây lấy từ chính gói đã cài; ba
 | @fontsource/be-vietnam-pro | 5.3.0 | OFL-1.1 | phông chữ đi kèm | ☑ |
 | @fontsource/noto-serif | 5.3.0 | OFL-1.1 | phông chữ đi kèm | ☑ |
 | @fontsource/inter | 5.3.0 | OFL-1.1 | phông chữ đi kèm | ☑ |
+| Be Vietnam Pro (6 tệp woff2 trong `infra/keycloak/themes/dxlab/login/resources/fonts/`, chép nguyên từ @fontsource/be-vietnam-pro) | 5.3.0 | OFL-1.1 | phông trang đăng nhập Keycloak | ☑ |
 | Vite, @vitejs/plugin-vue | 8.3.8 / 6.0.11 | MIT | chỉ lúc build | ☑ |
 | Tailwind CSS, @tailwindcss/vite | 4.3.5 | MIT | chỉ lúc build | ☑ |
 | ESLint, eslint-plugin-vue, globals | 10.15.0 / 10.12.1 / 17.14.0 | MIT | chỉ lúc kiểm tra mã (lint) | ☑ |
