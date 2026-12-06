@@ -153,6 +153,44 @@ if (existing.length > 0 && !force) {
   })
 }
 
+// 3. Cảm biến có tọa độ và một tệp đính kèm, để Bản đồ cảm biến và Tài liệu không trống trong buổi trình diễn.
+// Đi qua đúng API của người dùng (đăng ký cảm biến, thiết bị gửi số đo, tải tệp qua trạm kiểm dịch), không ghi thẳng CSDL.
+async function bridge(user, path, body, headers = {}) {
+  const res = await fetch(`http://127.0.0.1:3000${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { authorization: `Bearer ${await token(user)}`, 'x-hasura-role': ROLE[user], 'content-type': 'application/json', ...headers },
+    body,
+  })
+  if (!res.ok) throw new Error(`${user} ${path}: ${res.status} ${await res.text()}`)
+  return res.json()
+}
+if (!(await bridge('director1', '/sensors')).length) {
+  const repair = JSON.parse(readFileSync('/library/iot/sua_chua.json', 'utf8'))
+  if (!(await gql('manager1', '{ app_by_pk(key: "sua_chua") { key } }')).app_by_pk) {
+    await gql('manager1', 'mutation($o: app_insert_input!) { insert_app_one(object: $o) { key } }', { o: { key: repair.key, name: repair.name, description: repair.description, category: repair.category, spec: repair.spec } })
+  }
+  await until('xuất bản sua_chua', async () => (await gql('manager1', '{ app_by_pk(key: "sua_chua") { status } }')).app_by_pk.status === 'published')
+  // [mã, tên, đơn vị, ngưỡng, chiều, vĩ độ, kinh độ, số đo gần nhất]; tủ đông kho Đà Nẵng đang vượt ngưỡng để thấy cảnh báo và hồ sơ sửa chữa tự mở.
+  const SENSORS = [
+    ['lanh_kho_cau_giay', 'Tủ lạnh kho Cầu Giấy', '°C', 8, 'above', 21.0362, 105.7906, [4.1, 4.3, 4.0]],
+    ['dong_kho_da_nang', 'Tủ đông kho Đà Nẵng', '°C', -15, 'above', 16.0752, 108.1514, [-18.2, -16.5, -12.4]],
+    ['do_am_kho_thu_duc', 'Độ ẩm kho Thủ Đức', '%', 75, 'above', 10.8494, 106.7537, [61, 63, 62]],
+  ]
+  for (const [key, name, unit, threshold, direction, lat, lon, values] of SENSORS) {
+    const { token: device } = await bridge('director1', '/sensors', JSON.stringify({ key, name, unit, threshold, direction, lat, lon, repair_app: 'sua_chua' }))
+    const at = (i) => new Date(Date.now() - (values.length - i) * 3_600_000).toISOString()
+    const res = await fetch(`http://127.0.0.1:3000/telemetry/${key}`, { method: 'POST', headers: { 'x-sensor-token': device, 'content-type': 'application/json' }, body: JSON.stringify(values.map((value, i) => ({ value, at: at(i) }))) })
+    if (!res.ok) throw new Error(`số đo ${key}: ${res.status} ${await res.text()}`)
+    console.log(`Đã đăng ký cảm biến ${key} (${lat}, ${lon})`)
+  }
+  const pay = (await gql('manager1', '{ submission(where: {app_key: {_eq: "thanh_toan"}}, limit: 1) { id attachments { id } } }')).submission[0]
+  if (pay && !pay.attachments.length) {
+    const text = 'HÓA ĐƠN GIÁ TRỊ GIA TĂNG\nSố: HD-2026-1187\nĐơn vị bán: Công ty TNHH Văn phòng phẩm An Phát\nNội dung: giấy in A4, mực in, bìa hồ sơ\nTổng tiền thanh toán: 6.400.000 đồng\n'
+    await bridge('manager1', '/files', text, { 'content-type': 'text/plain', 'x-submission-id': pay.id, 'x-file-name': encodeURIComponent('hoa-don-HD-2026-1187.txt') })
+    console.log('Đã đính kèm hóa đơn mẫu vào hồ sơ đề nghị thanh toán.')
+  }
+}
+
 // --ai-demo: cho trợ lý chạy bóng ở bước trưởng phòng của "Xin tạm ứng" trên 12 hồ sơ có người quyết định thật,
 // để có bằng chứng thật (không phải số giả) về độ khớp. Cần trợ lý AI đã cấu hình; mỗi hồ sơ gọi AI một lần.
 if (process.argv.includes('--ai-demo')) {

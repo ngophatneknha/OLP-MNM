@@ -4,6 +4,7 @@
 // Tìm kiếm toàn văn và hỏi đáp có dẫn nguồn (RAG) trên hồ sơ và tệp đính kèm dạng văn bản. Qua cổng API:
 //   POST /search   { q }         -> các đoạn khớp
 //   POST /ask      { question }  -> câu trả lời của AI chỉ dựa trên các đoạn khớp, kèm nguồn
+//   GET  /ask      -> { enabled }: giao diện biết trước tìm kiếm có bật không, khỏi để người dùng gõ câu hỏi rồi mới báo lỗi
 // Chỉ mục (Meilisearch) KHÔNG quyết định quyền: mọi kết quả đều được Hasura kiểm lại bằng chính token của người hỏi,
 // nên người không được xem hồ sơ thì không bao giờ thấy nội dung của nó, cả trong kết quả lẫn trong ngữ cảnh gửi cho AI.
 // PDF và ảnh được đọc chữ bằng trạm extractor (poppler, Tesseract OCR); tìm ngữ nghĩa (véc-tơ) bật bằng SEARCH_EMBEDDER
@@ -215,8 +216,14 @@ async function flushVectors() {
   }
 }
 
+/** Meilisearch có chạy không (chỉ bật khi có profile search), hỏi nhanh để giao diện báo trước. */
+async function searchUp() {
+  if (!MEILI_URL) return false
+  try { return (await fetch(`${MEILI_URL}/health`, { signal: AbortSignal.timeout(2000) })).ok } catch { return false }
+}
+
 class Unavailable extends HttpError {
-  constructor() { super(503, 'Tìm kiếm chưa được bật trên máy chủ này (profile search trong docker-compose.optional.yml)') }
+  constructor() { super(503, 'Tổ chức chưa bật tìm kiếm tài liệu. Hãy báo quản trị viên.') }
 }
 
 /** Thân yêu cầu tìm; có mô hình nhúng thì tìm lai (từ khóa + ngữ nghĩa), tỉ lệ ngữ nghĩa mặc định 0.5. */
@@ -292,6 +299,7 @@ const clean = (v, name) => {
 export async function handleSearch(req, res) {
   try {
     const path = req.url.split('?')[0]
+    if (req.method === 'GET' && path === '/ask') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ enabled: await searchUp() }))
     if (req.method !== 'POST' || !['/search', '/ask'].includes(path)) throw new HttpError(404, 'Không tìm thấy')
     const body = await readJson(req)
     const out = {}

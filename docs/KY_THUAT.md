@@ -106,7 +106,7 @@ Nhật ký ký duyệt (`submission_event`) **bất biến ở tầng cơ sở d
 | Tải tệp lên báo 422 | Tệp bị phát hiện mã độc | Đúng thiết kế; kiểm tra tệp |
 | Quy trình mới kẹt ở trạng thái "đang chờ" | Cầu nối chưa biên dịch xong hoặc Flowable chưa sẵn sàng | Chờ vài giây (cầu nối tự quét mỗi 10 giây); xem `docker compose logs workflow-bridge` |
 | Quy trình hiện trạng thái "lỗi" | Bản mô tả không hợp lệ (bị chặn đúng thiết kế) | Mở quy trình, đọc thông báo lỗi, sửa rồi xuất bản lại |
-| Hỏi đáp báo "Tìm kiếm chưa được bật" | Chưa bật profile `search` | `docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile search up -d` |
+| Hỏi đáp báo "Tổ chức chưa bật tìm kiếm tài liệu" | Chưa bật profile `search` | `docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile search up -d` |
 | Hỏi đáp có nguồn nhưng không có câu trả lời | Chưa cấu hình AI, hoặc dịch vụ AI giới hạn tần suất | Điền `AI_*` trong `.env`; nguồn vẫn dùng được |
 | Báo 429 | Vượt giới hạn tần suất của cổng API | Chờ một phút |
 | Trưởng phòng/giám đốc mất OTP | Mất ứng dụng OTP | Quản trị Keycloak (`http://127.0.0.1:8081` trên chính máy chủ hoặc qua đường hầm SSH, tài khoản quản trị trong `.env`): người dùng > Credentials > xóa OTP, lần sau thiết lập lại |
@@ -140,6 +140,7 @@ Mọi yêu cầu đi qua APISIX (cổng 9080), nơi kiểm JWT, giới hạn t�
 | `/events` | Kênh thời gian thực (SSE), dự phòng khi WebSocket bị chặn | mọi người dùng |
 | `/ingest` | Nạp hàng loạt hồ sơ CSV/JSON | người dùng nạp, bằng quyền của mình |
 | `/archive`, `/archive/verify`, `/lineage` | Kho lạnh, kiểm chứng sổ cái, phả hệ dữ liệu | giám đốc |
+| `/apps/<mã>/bpmn` | Tải quy trình dạng BPMN 2.0 có sơ đồ (BPMNDI) để mở bằng công cụ khác; đọc bằng quyền Hasura của người gọi (300 lần/phút) | mọi người dùng |
 | `/sensors` | Đăng ký cảm biến (giám đốc), xem trạng thái (trưởng phòng, giám đốc) | người dùng |
 | `/signatures/verify`, `/pki/ca`, `/pki/crl`, `/pki/revoke` | Kiểm chứng chữ ký số của hồ sơ, tải chứng thư CA và danh sách thu hồi (CRL) của tổ chức; thu hồi chứng thư của một người (300 lần/phút) | người dùng; thu hồi: giám đốc |
 | `/ngsi-ld/v1/entities` | Cảm biến theo chuẩn NGSI-LD: đọc (trưởng phòng, giám đốc), `POST` và `PATCH .../attrs` (giám đốc) (300 lần/phút) | trưởng phòng, giám đốc |

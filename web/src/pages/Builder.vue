@@ -10,8 +10,9 @@ Sửa quy trình đang chạy không xuất bản thẳng mà mở một đề x
 import { t } from '../i18n.js'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2, Download } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, PenLine, Plus, Trash2, Download, Upload } from 'lucide-vue-next'
 import { gql, slug, toast, ROLE_LABEL, CATEGORIES } from '../lib.js'
+import { appJson, download } from '../exporter.js'
 import SignatureRow from '../components/SignatureRow.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
 
@@ -32,6 +33,7 @@ const existing = ref([])
 const library = ref([])
 const note = ref('')
 const busy = ref(false)
+const actError = ref('') // lỗi khi gửi đề xuất hoặc xuất bản: hiện ngay dưới nút, quy trình đang soạn giữ nguyên
 let timer
 
 const editing = computed(() => existing.value.some((a) => a.key === app.key))
@@ -73,6 +75,22 @@ function fromScratch() {
 function fork(item) {
   const taken = existing.value.some((a) => a.key === item.key)
   load({ ...item, key: taken ? '' : item.key, name: taken ? t('bld.copy', { name: item.name }) : item.name })
+}
+
+const importError = ref('')
+/** Nhập quy trình từ tệp JSON (tệp "Tải JSON" xuất ra, hay tệp trong thư mục library/). Máy chủ vẫn kiểm tra đầy đủ khi xuất bản. */
+async function importFile(event) {
+  const [file] = event.target.files
+  event.target.value = ''
+  importError.value = ''
+  try {
+    const item = JSON.parse(await file.text())
+    const spec = item?.spec
+    if (!Array.isArray(spec?.fields) || !Array.isArray(spec.steps) || !spec.fields.every((f) => typeof f?.label === 'string') || !spec.steps.every((s) => typeof s?.name === 'string')) throw new Error('shape')
+    fork({ ...item, key: /^[a-z][a-z0-9_]{1,30}$/.test(item.key) ? item.key : '', name: String(item.name ?? '') })
+  } catch {
+    importError.value = t('bld.importBad', { name: file.name })
+  }
 }
 
 async function draft() {
@@ -122,16 +140,12 @@ const preview = computed(() => toSpec())
 
 function exportJson() {
   const key = app.key || slug(app.name)
-  const content = JSON.stringify({ key, name: app.name.trim(), category: app.category, description: app.description.trim() || app.name.trim(), spec: toSpec() }, null, 2)
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([content + '\n'], { type: 'application/json' }))
-  link.download = `${key}.json`
-  link.click()
-  URL.revokeObjectURL(link.href)
+  download(`${key}.json`, appJson({ key, name: app.name.trim(), category: app.category, description: app.description.trim(), spec: toSpec() }), 'application/json')
 }
 
 async function propose() {
   busy.value = true
+  actError.value = ''
   try {
     const { insert_app_change_one: change } = await gql(
       'mutation($o: app_change_insert_input!) { insert_app_change_one(object: $o) { id } }',
@@ -139,7 +153,7 @@ async function propose() {
     toast(t('bld.proposed', { id: change.id }))
     router.push('/quy-trinh')
   } catch (err) {
-    toast(t('bld.proposeFail', { err: err.message }), false)
+    actError.value = t('bld.proposeFail', { err: err.message })
   } finally {
     busy.value = false
   }
@@ -147,6 +161,7 @@ async function propose() {
 
 async function publish() {
   busy.value = true
+  actError.value = ''
   const key = app.key || slug(app.name)
   try {
     await gql('mutation($o: app_insert_input!) { insert_app_one(object: $o) { key } }',
@@ -162,21 +177,20 @@ async function publish() {
         toast(t('bld.published', { name: current.name }))
         router.push('/gui')
       } else {
-        toast(t('bld.publishFail', { err: current.error }), false)
+        actError.value = t('bld.publishFail', { err: current.error })
       }
     }, 1500)
   } catch (err) {
     busy.value = false
-    toast(err.message.includes('duplicate') || err.message.includes('Uniqueness')
+    actError.value = err.message.includes('duplicate') || err.message.includes('Uniqueness')
       ? t('bld.duplicate', { key })
-      : t('bld.saveFail', { err: err.message }), false)
+      : t('bld.saveFail', { err: err.message })
   }
 }
 </script>
 
 <template>
   <h1 class="page-title">{{ t('bld.title') }}</h1>
-  <p class="page-lead">{{ t('bld.lead') }}</p>
 
   <ol class="mt-6 flex gap-2 text-sm" :aria-label="t('bld.stagesAria')">
     <li v-for="(label, i) in STAGES" :key="label" class="flex flex-1 items-center gap-2 border-b-2 pb-2" :class="i <= stage ? 'border-pen font-medium' : 'border-line text-pencil'" :aria-current="i === stage ? 'step' : undefined">
@@ -192,11 +206,10 @@ async function publish() {
       <div class="panel mt-3 p-4">
         <label class="sr-only" for="description">{{ t('bld.descLabel') }}</label>
         <textarea
-id="description" v-model="description" class="input" rows="3"
-          :placeholder="t('bld.descPh')" />
+id="description" v-model="description" class="input" rows="3" />
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <button class="btn-primary" :disabled="drafting || description.trim().length < 10" @click="draft">
-            <Sparkles :size="16" aria-hidden="true" /> {{ drafting ? t('bld.drafting') : t('bld.draft') }}
+            <PenLine :size="16" aria-hidden="true" /> {{ drafting ? t('bld.drafting') : t('bld.draft') }}
           </button>
           <span class="text-sm text-pencil">{{ t('bld.aiOnlySuggests') }}</span>
         </div>
@@ -217,6 +230,8 @@ id="description" v-model="description" class="input" rows="3"
 
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
       <button class="btn-quiet" @click="fromScratch"><Plus :size="16" aria-hidden="true" /> {{ t('bld.scratch') }}</button>
+      <label class="btn-quiet cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pen"><Upload :size="16" aria-hidden="true" /> {{ t('bld.import') }}<input type="file" accept=".json,application/json" class="sr-only" @change="importFile" /></label>
+      <p v-if="importError" class="w-full text-sm text-seal" role="alert">{{ importError }}</p>
     </div>
 
     <section v-if="existing.length" aria-labelledby="mine-title">
@@ -245,7 +260,7 @@ id="description" v-model="description" class="input" rows="3"
     <section class="panel grid gap-4 p-5 sm:grid-cols-2" :aria-label="t('bld.general')">
       <div>
         <label class="label" for="app-name">{{ t('bld.nameLabel') }}</label>
-        <input id="app-name" v-model="app.name" class="input" :placeholder="t('bld.namePh')" />
+        <input id="app-name" v-model="app.name" class="input" />
       </div>
       <div>
         <label class="label" for="app-cat">{{ t('bld.group') }}</label>
@@ -253,7 +268,7 @@ id="description" v-model="description" class="input" rows="3"
       </div>
       <div class="sm:col-span-2">
         <label class="label" for="app-desc">{{ t('bld.shortDesc') }} <span class="font-normal text-pencil">{{ t('bld.shortDescHint') }}</span></label>
-        <input id="app-desc" v-model="app.description" class="input" maxlength="300" :placeholder="t('bld.shortDescPh')" />
+        <input id="app-desc" v-model="app.description" class="input" maxlength="300" />
       </div>
     </section>
 
@@ -261,7 +276,7 @@ id="description" v-model="description" class="input" rows="3"
       <h2 id="fields-title" class="section-title">{{ t('bld.fieldsTitle') }}</h2>
       <div class="panel mt-3">
         <div v-for="(field, i) in app.spec.fields" :key="i" class="panel-row items-end">
-          <div class="min-w-40 flex-[2]"><label class="label" :for="`fl${i}`">{{ t('bld.fieldLabel') }}</label><input :id="`fl${i}`" v-model="field.label" class="input" :placeholder="t('bld.fieldLabelPh')" /></div>
+          <div class="min-w-40 flex-[2]"><label class="label" :for="`fl${i}`">{{ t('bld.fieldLabel') }}</label><input :id="`fl${i}`" v-model="field.label" class="input" /></div>
           <div class="min-w-36 flex-1">
 <label class="label" :for="`ft${i}`">{{ t('bld.fieldType') }}</label>
             <select :id="`ft${i}`" v-model="field.type" class="input"><option v-for="type in FIELD_TYPES" :key="type" :value="type">{{ t('bld.type.' + type) }}</option></select>
@@ -281,7 +296,7 @@ id="description" v-model="description" class="input" rows="3"
           <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-pen-wash text-sm font-semibold text-pen">{{ i + 1 }}</span>
           <div class="min-w-0 flex-1 space-y-3">
             <div class="flex flex-wrap items-end gap-3">
-              <div class="min-w-44 flex-[2]"><label class="label" :for="`sn${i}`">{{ t('bld.stepName') }}</label><input :id="`sn${i}`" v-model="step.name" class="input" :placeholder="t('bld.stepNamePh')" /></div>
+              <div class="min-w-44 flex-[2]"><label class="label" :for="`sn${i}`">{{ t('bld.stepName') }}</label><input :id="`sn${i}`" v-model="step.name" class="input" /></div>
               <div class="min-w-36 flex-1">
 <label class="label" :for="`sr${i}`">{{ t('bld.who') }}</label>
                 <select :id="`sr${i}`" v-model="step.role" class="input"><option v-for="(label, role) in ROLE_LABEL" :key="role" :value="role">{{ label }}</option></select>
@@ -326,7 +341,7 @@ id="description" v-model="description" class="input" rows="3"
   <!-- Bước 3 -->
   <div v-else class="mt-8 max-w-2xl space-y-6">
     <section class="panel p-5">
-      <h2 class="font-serif text-xl font-bold">{{ app.name }}</h2>
+      <h2 class="text-xl font-bold tracking-tight">{{ app.name }}</h2>
       <p v-if="app.description" class="mt-1 text-pencil">{{ app.description }}</p>
       <div class="mt-4"><SignatureRow :spec="preview" /></div>
     </section>
@@ -335,7 +350,7 @@ id="description" v-model="description" class="input" rows="3"
       <section class="panel p-5">
         <p>{{ t('bld.proposeIntro', { name: app.name }) }}</p>
         <label class="label mt-4" for="change-note">{{ t('bld.why') }}</label>
-        <input id="change-note" v-model="note" class="input" :placeholder="t('bld.whyPh')" />
+        <input id="change-note" v-model="note" class="input" />
       </section>
       <div class="flex flex-wrap gap-3">
         <button class="btn-quiet" @click="stage = 1">{{ t('bld.backEdit') }}</button>
@@ -349,6 +364,7 @@ id="description" v-model="description" class="input" rows="3"
         <button class="btn-primary" :disabled="busy" @click="publish">{{ busy ? t('bld.publishing') : t('bld.publish') }}</button>
       </div>
     </template>
+    <p v-if="actError" class="text-sm text-seal" role="alert">{{ actError }}</p>
     <button class="inline-flex items-center gap-1.5 text-sm text-pen hover:underline" @click="exportJson"><Download :size="16" aria-hidden="true" /> {{ t('bld.exportJson') }}</button>
   </div>
 </template>

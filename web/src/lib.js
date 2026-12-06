@@ -7,7 +7,7 @@
 import { startStream, startSocket } from './live.js'
 import Keycloak from 'keycloak-js'
 import { reactive } from 'vue'
-import { i18n, locale, t } from './i18n.js'
+import { formatDate, i18n, locale, t } from './i18n.js'
 
 /** Tên vai trò theo ngôn ngữ đang chọn (getter để đổi ngôn ngữ là đổi ngay, không cần tải lại). */
 export const ROLE_LABEL = {
@@ -22,7 +22,8 @@ export const AUTONOMY = [
 /** Giá trị nhóm lưu trong cơ sở dữ liệu (dữ liệu, không phải chữ giao diện); tên hiển thị lấy qua t('cat.<giá trị>'). */
 export const CATEGORIES = ['Tài chính', 'Nhân sự', 'Mua sắm', 'Hành chính', 'Khác'] // i18n-ok: giá trị lưu trong cơ sở dữ liệu
 
-export const auth = reactive({ name: '', userId: '', role: 'staff', roles: [], orgName: '' })
+export const crumb = reactive({ text: '' }) // mục cuối breadcrumb do trang con đặt (vd. tên loại hồ sơ đang mở)
+export const auth = reactive({ name: '', username: '', userId: '', role: 'staff', roles: [], orgName: '' })
 let keycloak
 let apiUrl
 
@@ -41,6 +42,7 @@ export async function login() {
   await keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256', checkLoginIframe: false })
   const token = keycloak.tokenParsed
   auth.name = token.name || token.preferred_username
+  auth.username = token.preferred_username
   auth.userId = token.sub
   auth.roles = Object.keys(ROLE_LABEL).filter((r) => token.realm_access?.roles.includes(r))
   // Mỗi tài khoản làm việc dưới vai trò chuyên trách của mình; ai cũng có thể gửi hồ sơ.
@@ -93,11 +95,12 @@ export function slug(text) {
   return /^[a-z]/.test(s) ? s : `x_${s}`.slice(0, 31)
 }
 
+const MONEY = ['đồng', ' đ'] // i18n-ok: đơn vị tiền suy ra từ nhãn ô
 export const formatValue = (field, value) =>
   value === undefined || value === null || value === '' ? '—'
-    : field.type === 'number' ? Number(value).toLocaleString(locale()) : String(value)
+    : field.type === 'number' ? Number(value).toLocaleString(locale()) + (field.label.includes(MONEY[0]) ? MONEY[1] : '') : field.type === 'date' ? formatDate(value) : String(value)
 
-export const formatTime = (iso) => new Date(iso).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })
+export const formatTime = (iso) => formatDate(iso, true)
 
 /** "2 giờ trước", "hôm qua" — con người đọc khoảng cách thời gian dễ hơn dấu thời gian. */
 export function ago(iso) {
@@ -147,9 +150,14 @@ export function whereIs(s) {
 }
 
 /** Ô thông tin đáng nhìn nhất của hồ sơ (ô bắt buộc đầu tiên), để một dòng danh sách vẫn đủ ý. */
-export function headline(s) {
+/** Ô chính của hồ sơ (ô bắt buộc đầu tiên đã điền), để số tiền hay tên thiết bị nổi bật trên thẻ duyệt. */
+export function keyField(s) {
   const field = s.version.spec.fields.find((f) => f.required && s.data[f.key] !== undefined) ?? s.version.spec.fields[0]
-  return field ? `${field.label}: ${formatValue(field, s.data[field.key])}` : ''
+  return field ? { label: field.label, value: formatValue(field, s.data[field.key]) } : null
+}
+export function headline(s) {
+  const f = keyField(s)
+  return f ? `${f.label}: ${f.value}` : ''
 }
 
 /** "Trưởng phòng, Giám đốc (chỉ khi Số tiền trên 5.000.000), Kế toán" */
@@ -162,6 +170,10 @@ export async function sendAction(submission, action, note) {
     { o: { submission_id: submission.id, step_key: submission.current_step, action, note: note?.trim() || null } })
   toast(t(`toast.${action}`))
 }
+
+const SYM = { '>': '>', '>=': '≥', '<': '<', '<=': '≤', '==': '=', '!=': '≠' }
+/** Dạng ngắn như thiết kế: "> 5.000.000" (rỗng nếu bước không có điều kiện). */
+export const conditionShort = ({ when: w }) => (w ? `${SYM[w.op] ?? w.op} ${typeof w.value === 'number' ? w.value.toLocaleString(locale()) : w.value}` : '')
 
 /** "Chỉ khi Số tiền trên 5.000.000" (rỗng nếu bước không có điều kiện). */
 export function conditionText(spec, step) {
@@ -246,14 +258,15 @@ export async function uploadFile(submissionId, file) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message ?? t('err.upload', { name: file.name }))
 }
 
-/** Tải tệp về máy. Trình duyệt không gửi được token khi bấm liên kết, nên lấy qua fetch rồi lưu. */
-export async function downloadFile(file) {
+/** Tải một điểm cuối của gateway thành tệp. Trình duyệt không gửi được token khi bấm liên kết, nên lấy qua fetch rồi lưu. */
+export async function downloadPath(path, name) {
   await keycloak.updateToken(30)
-  const res = await fetch(`${apiUrl}/files/${file.id}`, { headers: { authorization: `Bearer ${keycloak.token}`, 'x-hasura-role': auth.role } })
+  const res = await fetch(`${apiUrl}${path}`, { headers: { authorization: `Bearer ${keycloak.token}`, 'x-hasura-role': auth.role } })
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message ?? t('err.download'))
   const link = document.createElement('a')
   link.href = URL.createObjectURL(await res.blob())
-  link.download = file.name
+  link.download = name
   link.click()
   URL.revokeObjectURL(link.href)
 }
+export const downloadFile = (file) => downloadPath(`/files/${file.id}`, file.name)

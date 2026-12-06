@@ -16,9 +16,9 @@ Hệ điều hành chuyển đổi số mã nguồn mở cho doanh nghiệp nh�
 [![Giấy phép](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-Apache--2.0-blue.svg)](LICENSE)
 [![REUSE](https://img.shields.io/badge/REUSE-compliant-green.svg)](https://reuse.software)
 
-[**Chạy thử trong 5 phút**](#cài-đặt-và-chạy-thử-trong-5-phút) · [Kịch bản demo](docs/KICH_BAN_DEMO.md) · [Slide](docs/slides/index.html) · [Kiến trúc](#kiến-trúc) · [Còn thiếu gì](#còn-thiếu-gì-nói-thẳng)
+[**Chạy thử trong 5 phút**](#cài-đặt-và-chạy-thử-trong-5-phút) · [Kịch bản demo](docs/KICH_BAN_DEMO.md) · [Kiến trúc](#kiến-trúc) · [Còn thiếu gì](#còn-thiếu-gì-nói-thẳng)
 
-![Bàn làm việc: việc đang chờ bạn ký duyệt và hồ sơ bạn đã gửi](docs/images/ban-lam-viec.jpg)
+![Bàn làm việc: việc đang chờ bạn ký duyệt và hồ sơ bạn đã gửi](docs/images/2.8/01-ban-lam-viec-sang.jpg)
 
 </div>
 
@@ -67,7 +67,7 @@ Không muốn dựng từ mã nguồn: tải `.tar.gz` ở [bản phát hành](h
 
 Các dịch vụ còn lại chỉ nằm trong mạng nội bộ của Docker. Cổng Keycloak (`KEYCLOAK_BIND`) và Prometheus chỉ mở trên `127.0.0.1`; triển khai nhiều máy thì dùng profile `tls` (xem [VAN_HANH.md](docs/VAN_HANH.md#tls-tại-biên-caddy)). Dừng: `docker compose down` (thêm `-v` để xóa dữ liệu). Dựng lại sạch trước mỗi lần diễn tập: `sh scripts/demo-reset.sh`.
 
-Hướng dẫn từng màn hình: [docs/HUONG_DAN.md](docs/HUONG_DAN.md). Kịch bản trình diễn 15 phút: [docs/KICH_BAN_DEMO.md](docs/KICH_BAN_DEMO.md), kèm [slide](docs/slides/index.html). Xem nền tảng Tầng 1 chạy trong hai phút (cảm biến, kho lạnh, phả hệ, đa tổ chức, cổng API): `node scripts/demo-platform.mjs`.
+Hướng dẫn từng màn hình: [docs/HUONG_DAN.md](docs/HUONG_DAN.md). Kịch bản trình diễn 15 phút: [docs/KICH_BAN_DEMO.md](docs/KICH_BAN_DEMO.md). Xem nền tảng Tầng 1 chạy trong hai phút (cảm biến, kho lạnh, phả hệ, đa tổ chức, cổng API): `node scripts/demo-platform.mjs`.
 
 ## Vấn đề và cách giải
 
@@ -75,7 +75,7 @@ Doanh nghiệp nhỏ thất bại khi chuyển đổi số vì phần mềm có 
 
 **1. Nói ra quy trình, có ngay ứng dụng.** Người quản lý viết *"nhân viên xin tạm ứng, trưởng phòng duyệt, trên 5 triệu phải thêm giám đốc, kế toán chi tiền"*. Trợ lý AI phác thảo ô thông tin và các bước; con người xem lại và sửa; bấm xuất bản thì hệ thống sinh quy trình BPMN, form, phân quyền theo vai trò và bảng cho báo cáo. Màn hình tự cập nhật khi có người ký (SSE). Không có AI vẫn dùng được: tự khai báo trên form hoặc lấy mẫu trong [library/](library).
 
-![Soạn quy trình: sửa từng ô thông tin và từng bước, hồ sơ sẽ trông thế nào hiện ngay bên dưới](docs/images/tao-ung-dung.jpg)
+![Quy trình: sơ đồ các bước và điều kiện](docs/images/2.8/09-quy-trinh-sang.jpg)
 
 **2. Quy trình là mã nguồn mở.**
 
@@ -86,15 +86,13 @@ Doanh nghiệp nhỏ thất bại khi chuyển đổi số vì phần mềm có 
 | Review bắt buộc | Người duyệt phải **khác người đề xuất** |
 | Issue, Fork | Ai cũng góp ý được; lấy quy trình từ **kho mẫu** về dùng |
 
-![Một đề xuất thay đổi: phần khác biệt viết bằng lời thường và kết quả chạy thử trên hồ sơ cũ](docs/images/de-xuat-thay-doi.jpg)
-
 **3. Trợ lý AI phải "thử việc".** Ở mỗi bước duyệt có bốn nấc: *người làm* → *chạy bóng* (trợ lý cho ý kiến ngầm để so với quyết định thật) → *gợi ý* → *tự duyệt* (không bao giờ tự từ chối). Chỉ giám đốc nâng được, từng nấc một, và chỉ khi có ít nhất 10 quyết định thật của người với từ 90% khớp; điều kiện này do cơ sở dữ liệu ép chứ không chỉ do giao diện. Thông tin cá nhân (email, số điện thoại, CCCD, số thẻ) bị thay bằng nhãn trước khi rời hệ thống tới máy chủ AI.
 
-![Trang Trợ lý AI: bốn nấc tự chủ và bằng chứng khớp ở từng bước](docs/images/tro-ly.jpg)
+![Trang Trợ lý AI: bốn nấc tự chủ và bằng chứng khớp ở từng bước](docs/images/2.8/14-tro-ly-ai-sang.jpg)
 
 **4. Điều hành bằng số liệu thật.** Trang Số liệu cho biết hồ sơ đang chờ, thời gian xử lý, bước làm hồ sơ chờ lâu nhất và điểm trưởng thành H-P-D-I (0–100, công thức công bố); mọi con số bấm được tới hồ sơ gốc.
 
-![Trang Số liệu](docs/images/so-lieu.jpg)
+![Trang Số liệu](docs/images/2.8/10-so-lieu-sang.jpg)
 
 Ngoài ra: **nhiều tổ chức dùng chung một hệ thống** mà không thấy dữ liệu của nhau (cách ly bằng `org_id` trong token, Hasura và CSDL), **kho lạnh bất biến** (hồ sơ đã kết thúc xuất ra JSONL trong kho S3, ghi vào sổ cái băm nối chuỗi mà cơ sở dữ liệu không cho sửa; `/archive/verify` phát hiện giả mạo), **phả hệ dữ liệu** tự lấy từ danh mục PostgreSQL, **nạp hàng loạt** CSV/JSON và **cảm biến IT/OT** (vượt ngưỡng thì tự mở hồ sơ sửa chữa đi qua quy trình duyệt của người). Tệp đính kèm lưu trong kho S3 có xác thực SigV4, quét mã độc trước khi nhận.
 

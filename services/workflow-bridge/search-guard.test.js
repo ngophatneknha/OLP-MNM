@@ -105,6 +105,29 @@ test('bảo mật: hỏi đáp chỉ đưa nguồn được phép vào ngữ c�
   assert.ok(!JSON.stringify(body).includes('bí mật'))
 })
 
+async function callAsk(mod, method) {
+  let status, body
+  const req = Object.assign((async function* () { yield JSON.stringify({ question: 'bảng lương' }) })(), { method, url: '/ask', ...asker })
+  const res = { writeHead: (s) => { status = s; return res }, end: (b) => { body = JSON.parse(b) } }
+  await mod.handleSearch(req, res)
+  return { status, body }
+}
+
+test('trạng thái: GET /ask cho giao diện biết tìm kiếm đang chạy', async (t) => {
+  fakeBackends(t)
+  assert.deepEqual((await callAsk(await load({}), 'GET')).body, { enabled: true })
+  assert.deepEqual((await callAsk(await load({ MEILI_URL: '' }), 'GET')).body, { enabled: false })
+})
+
+test('trạng thái: Meilisearch không chạy (chưa bật profile search) thì GET báo tắt, POST báo bằng lời thường', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('getaddrinfo ENOTFOUND meilisearch') })
+  const mod = await load({})
+  assert.deepEqual((await callAsk(mod, 'GET')).body, { enabled: false })
+  const asked = await callAsk(mod, 'POST')
+  assert.equal(asked.status, 503)
+  assert.doesNotMatch(asked.body.message, /docker|profile|yml|ENOTFOUND/i, 'không lộ chi tiết cấu hình cho người dùng')
+})
+
 test('bền vững: mô hình nhúng chưa sẵn sàng thì lùi về tìm từ khóa, không báo lỗi; kiểm quyền vẫn chạy', async (t) => {
   const calls = fakeBackends(t, { searchError: true })
   const { permittedHits } = await load({ SEARCH_EMBEDDER: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2' })

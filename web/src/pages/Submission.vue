@@ -37,11 +37,14 @@ watch(() => submission.value?.events?.length, async (n) => {
   try { sigs.value = (await getJson(`/signatures/verify?submission=${route.params.id}`)).filter((e) => e.signed) } catch { sigs.value = null }
 }, { immediate: true })
 
+const attachError = ref('') // tệp không đính kèm được (quá lớn, nhiễm mã độc…) thì báo ngay dưới nút, không tự biến mất
 const canAttach = () => submission.value.submitter_id === auth.userId || waitsOnMe(submission.value)
 async function attach(event) {
+  const failed = []
   for (const file of event.target.files) {
-    try { await uploadFile(submission.value.id, file); toast(t('sub.attached', { name: file.name })) } catch (err) { toast(err.message, false) }
+    try { await uploadFile(submission.value.id, file); toast(t('sub.attached', { name: file.name })) } catch (err) { failed.push(`${file.name}: ${err.message}`) }
   }
+  attachError.value = failed.join('; ')
   event.target.value = ''
   load()
 }
@@ -63,13 +66,13 @@ const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'p
   <template v-else>
     <div class="mt-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="font-serif text-2xl font-bold">{{ submission.app.name }}</h1>
+        <h1 class="page-title">{{ submission.app.name }}</h1>
         <p class="text-pencil">{{ t('sub.meta', { no: submission.no, who: submission.submitter_name, when: formatTime(submission.created_at) }) }}</p>
       </div>
       <span class="pill mt-1" :class="pill(submission)">{{ whereIs(submission) }}</span>
     </div>
 
-    <section v-if="waitsOnMe(submission)" class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pen/30 bg-pen-wash px-4 py-3" :aria-label="t('sub.aria.todo')">
+    <section v-if="waitsOnMe(submission)" class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pen/20 bg-pen-wash px-4 py-3" :aria-label="t('sub.aria.todo')">
       <p class="font-medium">
         {{ t('sub.needsYou', { action: t(stepOf(submission)?.type === 'task' ? 'act.do' : 'act.approve'), step: stepOf(submission)?.name }) }}
       </p>
@@ -99,6 +102,7 @@ const pill = (s) => ({ running: 'pill-wait', approved: 'pill-done', rejected: 'p
         <li v-if="!submission.attachments.length" class="panel-row text-pencil">{{ t('sub.noFiles') }}</li>
       </ul>
       <label v-if="canAttach()" class="btn-quiet mt-3 cursor-pointer"><Paperclip :size="16" aria-hidden="true" /> {{ t('sub.addFile') }}<input type="file" multiple class="sr-only" @change="attach" /></label>
+      <p v-if="attachError" class="mt-2 text-sm text-seal" role="alert">{{ attachError }}</p>
     </section>
 
     <section class="mt-8" aria-labelledby="flow-title">

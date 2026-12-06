@@ -64,7 +64,7 @@ node --test --test-reporter=spec tests/*.test.js
 | LUAT-08 | Mọi bản phát hành có ghi chú và tệp, bản mới nhất là "latest" |
 | LUAT-09, 10 | Tầng 1 không giao diện; dựng bằng đúng một lệnh |
 | LUAT-11 | Có mẫu thư nộp bài đúng quy cách (`docs/NOP_BAI.md`) |
-| LUAT-12 | Tài liệu người dùng, kỹ thuật, kịch bản demo, slide có đủ, README dẫn tới, liên kết không gãy |
+| LUAT-12 | Tài liệu người dùng, kỹ thuật, kịch bản demo có đủ, README dẫn tới, liên kết không gãy |
 
 Kết quả rà soát 1.2.1: cài sạch từ bản phát hành 1.2.0 giải nén ở thư mục tạm, 73 đạt, 0 lỗi; quét bí mật trên toàn bộ lịch sử không thấy gì. Điều khoản về con người (số thành viên, giảng viên, đăng ký qua trường, hạn nộp) không kiểm bằng máy: xem `docs/NOP_BAI.md`.
 
@@ -95,6 +95,7 @@ Kết quả rà soát 1.2.1: cài sạch từ bản phát hành 1.2.0 giải né
 | COLD-04 | Chỉ giám đốc vận hành kho lạnh | Nhân viên, trưởng phòng bị 403; không token bị 401 |
 | LAKE-01 | SQL trên kho lạnh bằng DuckDB (`scripts/cold-sql.sh`): hồ sơ đã xuất hiện trong bảng ảo `cold` theo đúng tổ chức, đọc được dữ liệu và nhật ký sự kiện | DuckDB đọc S3 bằng SigV4 |
 | LIN-01 | Phả hệ lấy tự động từ danh mục PostgreSQL: view báo cáo của ứng dụng vừa xuất bản truy ngược về bảng nguồn | `GET /lineage` |
+| LIN-02 | Quy trình tải ra BPMN 2.0 có sơ đồ (mở được bằng bpmn.io), mọi vai trò đọc được; mã lạ 404, không token 401 | `GET /apps/<mã>/bpmn` |
 | ING-01 | Nạp CSV nhiều dòng: dòng đúng được nhận, dòng sai bị từ chối kèm số dòng, rào chắn của CSDL vẫn nguyên | `POST /ingest?app=<mã>` bằng token nhân viên |
 | ING-02 | Nạp JSON; ứng dụng lạ 404; quá 500 dòng 413; không token 401 | như trên |
 
@@ -155,7 +156,7 @@ Hai tổ chức dùng chung một hệ thống: tổ chức mặc định (`staf
 | ORG-12 | Giám đốc thêm người vào tổ chức của mình; đăng nhập được, token mang đúng `org_id` và vai trò | Keycloak Admin API qua `/orgs/users` |
 | ORG-13 | Danh sách chỉ có người cùng tổ chức; gửi kèm `org_id` hay tiêu đề `x-hasura-org-id` không đổi được tổ chức của người mới | hai tổ chức |
 | ORG-14 | Chỉ giám đốc; đầu vào xấu 400; trùng tên 409; không token 401 | cổng API |
-| ORG-15 | Khóa/mở lại chỉ với người cùng tổ chức; người bị khóa không đăng nhập được; không tự khóa mình | đăng nhập thật |
+| ORG-15 | Khóa/mở lại chỉ với người cùng tổ chức; khóa phải gõ lại đúng tên đăng nhập; người bị khóa không đăng nhập được; giám đốc tự khóa được khi xác nhận, giám đốc khác mở lại | đăng nhập thật |
 | ORG-16 | Vai trò `bi_<tổ chức>` chỉ đọc được view báo cáo của tổ chức mình, không đọc được bảng gốc | `SET ROLE` trong PostgreSQL |
 | UPG-01 | Nâng cấp CSDL từ lược đồ 1.8.2 có dữ liệu: áp migration 05..08 hai lần không lỗi, dữ liệu cũ còn nguyên thuộc tổ chức mặc định | CSDL tạm |
 

@@ -2,117 +2,167 @@
  * SPDX-FileCopyrightText: 2026 DX-Lab Project Hub contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Ngôn ngữ thiết kế lấy từ bàn giấy văn phòng Việt Nam: mực bút bi xanh để ký, con dấu đỏ để xác nhận.
- * Khung và các nút là thứ ai cũng quen; điểm nhấn riêng duy nhất là hàng ô ký có đóng dấu (SignatureRow.vue).
+ * Ngôn ngữ thiết kế lấy từ bàn giấy văn phòng Việt Nam: chữ ký và con dấu đỏ để xác nhận (SignatureRow.vue).
+ * Khung theo lối tối giản của các phần mềm SaaS như Linear, Ramp: nền xám nhạt, thẻ trắng viền mảnh 1px, bóng rất nhẹ,
+ * nút và ô nhập cao 40px bo 8px, nút chính màu than, điểm nhấn indigo trầm, nhãn trạng thái nền nhạt chữ đậm.
  */
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
-  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  /* Inter đã đóng gói sẵn (có tiếng Việt); Be Vietnam Pro dự phòng. */
+  --font-sans: "Inter", "Be Vietnam Pro", system-ui, sans-serif;
   --font-serif: "Noto Serif", "Times New Roman", serif;
 
-  --color-ground: #f4f5f7;      /* nền bàn làm việc */
-  --color-surface: #ffffff;     /* mặt giấy */
-  --color-line: #d7dde6;        /* đường kẻ */
-  --color-ink: #131a26;         /* mực đen */
-  --color-pencil: #556070;      /* chữ phụ, 6.4:1 trên nền trắng */
-  --color-pen: #1f4aa8;         /* mực bút bi xanh: hành động chính, thanh điều hướng */
-  --color-pen-deep: #17377f;
-  --color-pen-wash: #eaf0fb;
-  --color-seal: #c4122f;        /* đỏ con dấu: chỉ dùng cho dấu duyệt và hành động từ chối */
-  --color-seal-wash: #fdecef;
-  --color-done: #18794e;
-  --color-done-wash: #e6f4ed;
-  --color-wait: #8a5a00;
-  --color-wait-wash: #fdf3d6;
-  --color-note: #fff1a8;        /* giấy nhớ: lời nhắn của trợ lý AI */
+  --color-ground: #f4f5f7;      /* nền xám khoáng dịu, để thẻ trắng nổi lên */
+  --color-surface: #ffffff;     /* mặt thẻ */
+  --color-line: rgb(228 228 231 / 0.85); /* viền thẻ, đường kẻ */
+  --color-edge: #e4e4e7;        /* viền ô nhập, đậm hơn viền thẻ một bậc để dễ thấy ô */
+  --color-ink: #18181b;         /* chữ chính, nút chính màu than */
+  --color-ink-soft: #1e293b;
+  --color-pencil: #71717a;      /* chữ phụ (zinc-500) */
+  --color-pen: #5e6ad2;         /* indigo trầm: liên kết, ô đang gõ, mục đang chờ */
+  --color-pen-deep: #4b55b8;
+  --color-pen-wash: #eef0fb;
+  --color-seal: #d70015;        /* đỏ con dấu: chỉ dùng cho dấu duyệt và hành động từ chối */
+  --color-seal-wash: #fef2f2;
+  --color-done: #15803d;
+  --color-done-wash: #f0fdf4;
+  --color-wait: #b45309;
+  --color-wait-wash: #fffbeb;
+  --color-note: #fff3b8;        /* giấy nhớ: lời nhắn của trợ lý AI */
+  --color-rail: #ffffff;        /* thanh bên: trắng */
+  --color-glass: rgb(244 245 247 / 0.8); /* thanh trên, thanh dưới điện thoại */
+  --color-hover: rgb(0 0 0 / 0.04);
+  --color-selected: rgb(244 244 245 / 0.9);
+  --color-on-ink: #ffffff;      /* chữ trên nền màu chính (nút chính, ô logo) */
+}
+
+/* Chế độ tối (Obsidian). Đổi biến màu là cả giao diện đổi. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ground: #0c0e12;
+  --color-surface: #161920;
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-edge: rgb(255 255 255 / 0.14);
+  --color-ink: #f4f4f5;
+  --color-ink-soft: #e4e4e7;
+  --color-pencil: #a1a1aa;
+  --color-pen: #7c86f0;
+  --color-pen-deep: #a5acf7;
+  --color-pen-wash: rgb(124 134 240 / 0.14);
+  --color-seal: #f87171;
+  --color-seal-wash: rgb(248 113 113 / 0.1);
+  --color-done: #4ade80;
+  --color-done-wash: rgb(74 222 128 / 0.1);
+  --color-wait: #fbbf24;
+  --color-wait-wash: rgb(251 191 36 / 0.1);
+  --color-note: #3a3413;
+  --color-rail: #111318;
+  --color-glass: rgb(12 14 18 / 0.8);
+  --color-hover: rgb(255 255 255 / 0.05);
+  --color-selected: rgb(255 255 255 / 0.06);
+  --color-on-ink: #09090b;
 }
 
 @layer base {
-  html { color: var(--color-ink); background: var(--color-ground); font-family: var(--font-sans); }
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; color-scheme: light; color: var(--color-ink); background: var(--color-ground); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
   body { background: var(--color-ground); }
-  body { font-size: 0.875rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  body { font-size: 13.5px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
   ::selection { background: var(--color-pen); color: #fff; }
   input, textarea, select { caret-color: var(--color-pen); }
-  :focus-visible { outline: 2px solid var(--color-pen); outline-offset: 2px; border-radius: 4px; }
-  h1, h2, h3 { text-wrap: balance; }
-  dialog::backdrop { background: rgb(19 26 38 / 0.45); }
+  :focus-visible { outline: 2px solid var(--color-pen); outline-offset: 2px; border-radius: 6px; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.01em; }
+  dialog { background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-line); box-shadow: 0 16px 48px rgb(15 23 42 / 0.12); }
+  dialog::backdrop { background: rgb(15 23 42 / 0.35); }
 }
 
 @layer components {
-  .page-title { @apply text-xl font-semibold tracking-tight; }
-  .page-lead { @apply mt-0.5 max-w-[75ch] text-sm text-pencil; }
-  .section-title { @apply text-sm font-semibold uppercase tracking-wide text-pencil; }
+  .page-title { @apply text-[22px] leading-[34px] font-semibold tracking-[-0.02em]; }
+  .section-title { @apply text-base font-semibold; }
+  /* Đầu trang: tiêu đề bên trái, một nút hành động chính bên phải. */
+  .page-head { @apply flex flex-wrap items-center justify-between gap-3; }
+  .btn-cta { @apply inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200; }
+  /* Thanh công cụ: tab xem bên trái, ô tìm và nút Lọc bên phải. */
+  .toolbar { @apply mt-5 flex flex-wrap items-center justify-between gap-3; }
+  .search { @apply h-8 w-44 rounded-lg border border-zinc-200 bg-surface pl-8 pr-2.5 text-[13px] dark:border-white/10 outline-none focus:border-edge; }
+  .btn-outline { @apply inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-surface px-3 text-[13px] font-medium dark:border-white/10 text-ink hover:bg-hover; }
 
-  /* Một khối nội dung: danh sách có đường kẻ, không phải lưới thẻ. */
-  .panel { @apply rounded-md border border-line bg-surface; }
-  .panel-row { @apply flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-2.5 first:border-t-0; }
-  a.panel-row, button.panel-row { @apply w-full text-left transition-colors hover:bg-pen-wash/50; }
+  /* Một khối nội dung: thẻ trắng viền mảnh, bóng rất nhẹ; các dòng trong thẻ ngăn bằng một đường kẻ. */
+  /* Thẻ việc của Bàn làm việc: Sáng không viền, chỉ bóng rất nhẹ; Tối viền trắng 6%. */
+  .card { @apply rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
+  .panel, .kpi { @apply rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
+  .panel-row { @apply relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 first:rounded-t-xl last:rounded-b-xl; }
+  .panel-row + .panel-row { @apply border-t border-line; }
+  a.panel-row, button.panel-row { @apply w-full text-left transition-colors hover:bg-hover; }
 
+  /* Nút cao 40px, bo 8px; nút chính màu than, nút phụ trắng viền mảnh. btn-sm cho nút nằm trong thẻ. */
   .btn, .btn-primary, .btn-quiet, .btn-danger {
-    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
   }
-  .btn-primary { @apply bg-pen text-white hover:bg-pen-deep; }
-  .btn-quiet { @apply border border-line bg-surface text-ink hover:bg-ground; }
-  .btn-danger { @apply border border-seal/40 bg-surface text-seal hover:bg-seal-wash; }
-  .btn-icon { @apply inline-grid h-9 w-9 place-items-center rounded-md text-pencil transition-colors hover:bg-ground hover:text-ink disabled:opacity-30; }
+  .btn-primary { @apply bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200; }
+  .btn-quiet { @apply border border-line bg-surface text-ink hover:bg-hover; }
+  .btn-danger { @apply border border-line bg-surface text-seal shadow-[0_1px_2px_rgb(15_23_42_/_0.04)] hover:border-seal/30 hover:bg-seal-wash; }
+  .btn-sm { @apply min-h-0 px-3 py-1.5; }
+  .btn-icon { @apply inline-grid h-9 w-9 place-items-center rounded-lg text-pencil transition-colors hover:bg-hover hover:text-ink disabled:opacity-30; }
 
   .label { @apply mb-1.5 block text-sm font-medium; }
   .hint { @apply mt-1 text-sm text-pencil; }
-  .input { @apply min-h-9 w-full rounded border border-line bg-surface px-3 py-1.5 text-sm placeholder:text-pencil/80 focus:border-pen focus:outline-2 focus:outline-offset-0 focus:outline-pen/25; }
+  .input { @apply min-h-9 w-full rounded-lg border border-edge bg-surface px-3 py-1.5 text-[13.5px] shadow-[0_1px_2px_rgb(15_23_42_/_0.04)] transition placeholder:text-pencil/80 focus:border-pen focus:outline-none focus:ring-2 focus:ring-pen/25; }
 
-  .pill { @apply inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium; }
-  .pill-wait { @apply bg-wait-wash text-wait; }
-  .pill-done { @apply bg-done-wash text-done; }
-  .pill-stop { @apply bg-seal-wash text-seal; }
-  .pill-plain { @apply bg-ground text-pencil; }
+  /* Nhãn trạng thái: nền nhạt, chữ đậm, viền cùng màu rất mờ, có chấm ở đầu để không chỉ dựa vào màu. */
+  .pill { @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap; }
+  .pill-wait, .pill-done, .pill-stop, .pill-info { @apply before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-['']; }
+  .pill-wait { @apply bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400; }
+  .pill-done { @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400; }
+  .pill-info { @apply bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400; }
+  .pill-stop { @apply bg-rose-500/[0.08] text-rose-600/90 dark:text-rose-400/90; }
+  .tag { @apply inline-flex h-[22px] items-center rounded-md border px-2 text-xs whitespace-nowrap; }
+  .tag-sky { @apply border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-400; }
+  .tag-emerald { @apply border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400; }
+  .tag-amber { @apply border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400; }
+  .tag-teal { @apply border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/20 dark:bg-teal-500/10 dark:text-teal-400; }
+  .tag-zinc { @apply border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400; }
+  .chip { @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-zinc-200 px-3 text-[12.5px] text-zinc-600 dark:border-white/10 dark:text-zinc-400; }
+  .chip-on { @apply border-emerald-200/70 bg-emerald-500/10 text-emerald-700 dark:border-emerald-500/20 dark:text-emerald-400; }
+  .late { @apply inline-flex h-[22px] items-center rounded-md bg-rose-500/[0.08] px-2 text-xs whitespace-nowrap text-rose-600/90 dark:text-rose-400/90; }
+  .pill-plain { @apply bg-hover text-pencil; }
+
+  /* Nhãn trạng thái phẳng: nền nhạt, chữ đậm, viền mảnh cùng tông. */
+  .badge { @apply inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap; }
+  .badge-done { @apply border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400; }
+  .badge-wait { @apply border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400; }
+  .badge-late { @apply border-rose-200/80 bg-rose-50 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400; }
 
   .num { font-variant-numeric: tabular-nums; }
 
-  /* Đầu trang Bàn làm việc: một dải phẳng có số liệu, không trang trí. */
-  .hero { @apply flex flex-wrap items-end justify-between gap-x-8 gap-y-3 rounded-md border border-line bg-surface px-5 py-4; }
-  .hero-stat { @apply min-w-24 border-l border-line pl-4; }
-  .hero-stat dt { @apply text-xs text-pencil; }
-  .hero-stat dd { @apply text-2xl font-semibold; }
+  /* Thẻ số liệu: nhãn nhỏ, con số lớn, chú thích dưới (kiểu thẻ KPI). */
+  .kpi { @apply p-5; }
+  .kpi dt { @apply text-sm font-medium text-pencil; }
+  .kpi dd { @apply mt-1 tabular-nums text-3xl font-semibold tracking-tight; }
 
-  .sidebar { background: #17233f; }
   .fade-up { animation: fade-up 450ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 
-  .avatar { @apply inline-grid h-7 w-7 shrink-0 place-items-center rounded-full bg-pen-wash text-xs font-semibold text-pen; }
-  .tile-icon { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded bg-pen-wash text-pen; }
+  .avatar { @apply inline-grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line bg-ground text-xs font-semibold text-pencil; }
 
   /* Giấy nhớ: cách trợ lý AI "dán" lời nhắn, để người dùng thấy đây là gợi ý chứ không phải dữ liệu. */
-  .sticky-note { @apply rounded-sm bg-note px-4 py-3 text-sm text-ink shadow-[0_2px_6px_rgb(19_26_38_/_0.12)]; }
+  .sticky-note { @apply rounded-lg bg-note px-4 py-3 text-sm text-ink shadow-[0_1px_3px_rgb(15_23_42_/_0.08)]; }
 
-  /* Con dấu: điểm nhấn riêng của sản phẩm. */
-  .stamp {
-    display: inline-block;
-    padding: 0.2rem 0.7rem;
-    border: 2px solid currentColor;
-    outline: 1px solid currentColor;
-    outline-offset: 2px;
-    border-radius: 0.4rem;
-    color: var(--color-seal);
-    font-family: var(--font-serif);
-    font-size: 0.8125rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    white-space: nowrap;
-    transform: rotate(-4deg);
-  }
-  .stamp-refused { color: var(--color-ink); }
-  .stamp-fresh { animation: stamp-press 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+  /* Thanh trên và thanh dưới của điện thoại: trắng gần đặc, làm mờ phần nội dung cuộn bên dưới. */
+  .glass { @apply bg-glass backdrop-blur-xl; }
 }
 
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes stamp-press {
-  from { opacity: 0; transform: rotate(-11deg) scale(1.9); filter: blur(2px); }
-  to { opacity: 1; transform: rotate(-4deg) scale(1); filter: blur(0); }
-}
+/* Chuyển Sáng / Tối: lớp mới mở rộng bằng clip-path từ tâm nút (ThemeToggle.vue), không viền, bóng hay bộ lọc.
+   Mọi transition tắt trong lúc chuyển để ảnh chụp không bắt màu giữa chừng. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 1; }
+.theme-switching, .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .stamp-fresh, .fade-up { animation: none; }
+  .fade-up { animation: none; }
   * { transition-duration: 0.01ms !important; }
 }

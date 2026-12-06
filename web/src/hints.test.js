@@ -29,6 +29,13 @@ test('improvementHints: bước chờ trung bình quá 48 giờ được gợi �
   assert.equal(h.count, 3)
 })
 
+test('improvementHints: hồ sơ chưa xong đang ùn ở một bước cũng được tính, không đợi có người ký', () => {
+  const stuck = [0, 1, 2].map(() => sub([], { status: 'running', current_step: 'tp' }))
+  const [h] = improvementHints(stuck, T0 + 100 * 3_600_000)
+  assert.deepEqual([h.kind, h.step, h.count, h.value], ['slow', 'Trưởng phòng', 3, 100])
+  assert.deepEqual(improvementHints(stuck, T0 + 10 * 3_600_000), [], 'mới chờ 10 giờ thì chưa đáng xem lại')
+})
+
 test('improvementHints: hay bị từ chối thì gợi ý, dưới 3 mẫu thì không kết luận', () => {
   const rejected = [ev('tp', 1, 'reject')]
   const hints = improvementHints([sub(rejected), sub(rejected), sub([ev('tp', 1)])])

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 const GUARDED = [
   'App.vue', 'lib.js', 'metrics.js',
   'pages/Home.vue', 'pages/Submission.vue', 'pages/Processes.vue', 'pages/Stats.vue', 'pages/Apps.vue', 'pages/Assistant.vue',
-  'pages/Documents.vue', 'pages/Builder.vue', 'pages/Ask.vue', 'pages/Board.vue', 'pages/Calendar.vue', 'pages/Profile.vue',
+  'pages/Documents.vue', 'pages/Builder.vue', 'pages/Ask.vue', 'pages/Board.vue', 'pages/Calendar.vue', 'pages/Profile.vue', 'pages/OrgUsers.vue',
   'components/SignatureRow.vue', 'components/DecisionBar.vue', 'components/ProcessFlow.vue', 'components/CategoryIcon.vue',
 ]
 const VIET = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i

@@ -115,6 +115,38 @@ export function toBpmn(appKey, appName, spec) {
 `
 }
 
+const SHAPE = { startEvent: [36, 36], endEvent: [36, 36], exclusiveGateway: [50, 50], userTask: [100, 80] }
+
+/** Thêm sơ đồ (BPMNDI) vào BPMN của toBpmn để mở được bằng bpmn.io hay Camunda Modeler: các nút xếp một hàng,
+ *  nhánh từ chối đi xuống nút "rejected", nhánh bỏ qua bước đi vòng phía trên. Chỉ dùng cho tệp tải về; Flowable nhận bản không sơ đồ. */
+export function withDiagram(bpmn) {
+  const MID = 160
+  const box = new Map()
+  let x = 40
+  for (const [, tag, id] of bpmn.matchAll(/<(startEvent|endEvent|userTask|exclusiveGateway) id="([^"]+)"/g)) {
+    const [w, h] = SHAPE[tag]
+    if (id === 'rejected') box.set(id, { x: box.get('approved').x, y: MID + 110, w, h })
+    else { box.set(id, { x, y: MID - h / 2, w, h }); x += w + 50 }
+  }
+  const cx = (b) => b.x + b.w / 2
+  const cy = (b) => b.y + b.h / 2
+  const edges = [...bpmn.matchAll(/<sequenceFlow id="([^"]+)" sourceRef="([^"]+)" targetRef="([^"]+)"/g)].map(([, id, from, to]) => {
+    const [s, t] = [box.get(from), box.get(to)]
+    const points = to === 'rejected' ? [[cx(s), s.y + s.h], [cx(s), cy(t)], [t.x, cy(t)]]
+      : id.startsWith('skip_') ? [[cx(s), s.y], [cx(s), MID - 90], [cx(t), MID - 90], [cx(t), t.y]]
+        : [[s.x + s.w, MID], [t.x, MID]]
+    return `<bpmndi:BPMNEdge id="${id}_di" bpmnElement="${id}">${points.map(([px, py]) => `<di:waypoint x="${px}" y="${py}"/>`).join('')}</bpmndi:BPMNEdge>`
+  })
+  const shapes = [...box].map(([id, b]) => `<bpmndi:BPMNShape id="${id}_di" bpmnElement="${id}"><dc:Bounds x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}"/></bpmndi:BPMNShape>`)
+  const processId = bpmn.match(/<process id="([^"]+)"/)[1]
+  return bpmn
+    .replace('<definitions ', '<definitions xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" ')
+    .replace('</definitions>', `  <bpmndi:BPMNDiagram id="diagram"><bpmndi:BPMNPlane id="plane" bpmnElement="${processId}">
+    ${[...shapes, ...edges].join('\n    ')}
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</definitions>`)
+}
+
 /** Sinh SQL tạo view phẳng bi.app_<key> để công cụ BI đọc mà không cần hiểu JSON, và cấp quyền đọc cho vai trò BI của tổ chức sở hữu (bi_<org>). */
 export function toViewSql(appKey, spec, org = 'default') {
   if (!KEY.test(appKey)) throw new Error('Mã ứng dụng không hợp lệ')
@@ -124,14 +156,19 @@ export function toViewSql(appKey, spec, org = 'default') {
     const raw = `data->>'${f.key}'`
     return f.type === 'number' ? `(${raw})::numeric AS ${f.key}` : f.type === 'date' ? `(${raw})::date AS ${f.key}` : `${raw} AS ${f.key}`
   })
+  const body = `SELECT id, status, submitter_id, created_at, finished_at, ${cols.join(', ')} FROM public.submission WHERE app_key = '${appKey}'`
   // Khóa chung với 08-tenant.sql: hai giao dịch cùng sửa quyền của lược đồ bi (hai tổ chức xuất bản cùng lúc, hay migrate.sh
   // đang áp) thì PostgreSQL không chờ mà báo "tuple concurrently updated". Khóa giữ tới hết giao dịch run_sql.
   return `SELECT pg_advisory_xact_lock(hashtext('dxlab-bi-grant'));
 CREATE SCHEMA IF NOT EXISTS bi;
-DROP VIEW IF EXISTS bi.app_${appKey};
-CREATE VIEW bi.app_${appKey} AS
-  SELECT id, status, submitter_id, created_at, finished_at, ${cols.join(', ')}
-  FROM public.submission WHERE app_key = '${appKey}';
+DO $v$ BEGIN
+  -- Thay tại chỗ để view giữ nguyên OID: DROP rồi CREATE làm pg_dump đang chạy (sao lưu) lỗi "could not open relation with OID".
+  -- Chỉ khi bỏ, đổi tên hay đổi kiểu cột (PostgreSQL không thay tại chỗ được) mới xóa rồi tạo lại.
+  CREATE OR REPLACE VIEW bi.app_${appKey} AS ${body};
+EXCEPTION WHEN invalid_table_definition THEN
+  DROP VIEW bi.app_${appKey};
+  CREATE VIEW bi.app_${appKey} AS ${body};
+END $v$;
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bi_${org}') THEN
     GRANT USAGE ON SCHEMA bi TO "bi_${org}";

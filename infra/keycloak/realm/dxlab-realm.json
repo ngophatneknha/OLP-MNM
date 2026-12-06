@@ -1,6 +1,11 @@
 {
   "realm": "dxlab",
   "enabled": true,
+  "displayName": "DX-Lab Project Hub",
+  "loginTheme": "dxlab",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["vi", "en"],
+  "defaultLocale": "vi",
   "bruteForceProtected": true,
   "failureFactor": 8,
   "waitIncrementSeconds": 60,

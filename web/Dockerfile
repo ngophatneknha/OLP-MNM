@@ -16,3 +16,4 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # OFL-1.1 điều 2: mỗi bản phông phải kèm thông báo bản quyền và giấy phép.
 COPY --from=build /app/node_modules/@fontsource/be-vietnam-pro/LICENSE /usr/share/licenses/be-vietnam-pro/OFL.txt
 COPY --from=build /app/node_modules/@fontsource/noto-serif/LICENSE /usr/share/licenses/noto-serif/OFL.txt
+COPY --from=build /app/node_modules/@fontsource/inter/LICENSE /usr/share/licenses/inter/OFL.txt

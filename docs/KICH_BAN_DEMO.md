@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Kịch bản trình diễn 15 phút
 
-Đề quy định bốn nội dung cho 15 phút: **(1) giải pháp thiết kế và lựa chọn công nghệ, (2) tính năng của nền tảng và bài toán ứng dụng minh họa, (3) kết quả sản phẩm và demo, (4) định hướng phát triển**. Kịch bản bám đúng bốn mục đó. Câu chuyện xuyên suốt: **Tầng 1 là nền tảng lõi chạy ngầm bằng công nghệ nguồn mở; Tầng 2 là một ứng dụng chạy trên nó, giúp doanh nghiệp nhỏ số hóa quy trình mà không phải thuê viết phần mềm**. Slide đi kèm: [slides/index.html](slides/index.html) (mở bằng trình duyệt, phím mũi tên để chuyển, F để toàn màn hình, Ctrl+P để in ra PDF).
+Đề quy định bốn nội dung cho 15 phút: **(1) giải pháp thiết kế và lựa chọn công nghệ, (2) tính năng của nền tảng và bài toán ứng dụng minh họa, (3) kết quả sản phẩm và demo, (4) định hướng phát triển**. Kịch bản bám đúng bốn mục đó. Câu chuyện xuyên suốt: **Tầng 1 là nền tảng lõi chạy ngầm bằng công nghệ nguồn mở; Tầng 2 là một ứng dụng chạy trên nó, giúp doanh nghiệp nhỏ số hóa quy trình mà không phải thuê viết phần mềm**.
 
 ## Chuẩn bị (làm trước, không làm trên sân khấu)
 
@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
 cp .env.example .env            # điền AI_BASE_URL, AI_MODEL, AI_API_KEY nếu muốn trợ lý AI thật
 docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile search up -d --build
 node tests/wait-ready.js
-docker compose exec workflow-bridge node seed.js     # 4 quy trình, 11 hồ sơ nhiều trạng thái
+docker compose exec workflow-bridge node seed.js     # 4 quy trình và quy trình sửa chữa, 11 hồ sơ, 3 cảm biến có tọa độ (1 đang vượt ngưỡng), 1 hóa đơn đính kèm
 # hoặc dựng lại sạch cả hệ thống trước mỗi lần diễn tập: sh scripts/demo-reset.sh
 node scripts/demo-platform.mjs                       # chạy thử một lần để chắc phần demo nền tảng ổn (rồi dựng lại sạch)
 ```

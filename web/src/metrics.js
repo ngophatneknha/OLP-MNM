@@ -21,6 +21,12 @@ export function stepWaits(submission) {
     })
 }
 
+/** Số giờ hồ sơ đang chờ ở bước hiện tại (từ dấu cuối cùng, hoặc từ lúc gửi). */
+export function hoursWaiting(s, now = Date.now()) {
+  const last = s.events.length ? Math.max(...s.events.map((e) => Date.parse(e.created_at))) : Date.parse(s.created_at)
+  return (now - last) / HOUR
+}
+
 const mean = (list) => list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0
 
 /**
@@ -53,9 +59,8 @@ export function computeMetrics(submissions, now = Date.now()) {
     }
 
     if (s.status === 'running') {
-      const last = s.events.length ? Math.max(...s.events.map((e) => Date.parse(e.created_at))) : Date.parse(s.created_at)
       const step = s.version.spec.steps.find((x) => x.key === s.current_step)
-      waiting.push({ id: s.id, no: s.no, process: s.app.name, step: step?.name ?? '', role: s.waiting_role, hours: (now - last) / HOUR })
+      waiting.push({ id: s.id, no: s.no, process: s.app.name, step: step?.name ?? '', role: s.waiting_role, hours: hoursWaiting(s, now) })
     }
   }
 

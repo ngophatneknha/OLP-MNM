@@ -30,6 +30,14 @@ test('H: chờ nhanh và đủ vai trò thì điểm tối đa; chờ quá 48 gi
   assert.equal(r.spaces.H.score, 75)
 })
 
+test('H: hồ sơ chưa xong đang chờ quá 48 giờ cũng làm mất điểm, không chỉ các bước đã ký', () => {
+  const waiting = sub({ status: 'running', events: [{ step_key: 'tp', action: 'approve', created_at: at(2) }] })
+  const r = computeMaturity({ submissions: [...many(4), waiting], apps: [app], autonomy: [], now: Date.parse(at(2 + 100)) })
+  assert.equal(r.spaces.H.parts[0].value, 9 / 10) // 9 bước đã ký đều nhanh, 1 hồ sơ đang chờ 100 giờ
+  const fresh = computeMaturity({ submissions: [...many(4), waiting], apps: [app], autonomy: [], now: Date.parse(at(3)) })
+  assert.equal(fresh.spaces.H.parts[0].value, 1)
+})
+
 test('P: nhiều phiên bản, một nửa đề xuất đã xử lý, không hồ sơ đang chạy thì bỏ thành phần đó', () => {
   const r = computeMaturity({ submissions: many(5), apps: [app], autonomy: [] })
   assert.equal(r.spaces.P.parts.find((p) => p.key === 'current').value, null)

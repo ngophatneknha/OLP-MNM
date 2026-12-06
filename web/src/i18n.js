@@ -19,6 +19,12 @@ export const t = (key, params) => {
 /** Ngôn ngữ cho định dạng số và ngày giờ của trình duyệt. */
 export const locale = () => (i18n.lang === 'en' ? 'en-GB' : 'vi-VN')
 
+/** Định dạng ngày duy nhất của giao diện: luôn 20/11/2026 (năm đủ 4 số), thêm giờ phút khi cần. */
+export function formatDate(value, withTime = false) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value) // ngày thuần đọc theo giờ địa phương, không lệch sang hôm trước
+  return date.toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', ...(withTime && { hour: '2-digit', minute: '2-digit' }) })
+}
+
 export function setLang(lang) {
   i18n.lang = lang
   document.documentElement.lang = lang

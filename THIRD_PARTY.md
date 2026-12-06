@@ -67,7 +67,7 @@ Ghi chú:
 
 ## Thư viện của ứng dụng web
 
-Phiên bản và giấy phép dưới đây lấy từ chính gói đã cài; hai phông chữ được `@fontsource` đóng gói và đi kèm trong tệp tĩnh của ứng dụng.
+Phiên bản và giấy phép dưới đây lấy từ chính gói đã cài; ba phông chữ được `@fontsource` đóng gói và đi kèm trong tệp tĩnh của ứng dụng.
 
 | Thư viện | Phiên bản | Giấy phép | Vai trò | Đã xác minh |
 |---|---|---|---|---|
@@ -77,6 +77,7 @@ Phiên bản và giấy phép dưới đây lấy từ chính gói đã cài; ha
 | lucide-vue-next (biểu tượng) | 1.0.0 | ISC | chạy trong trình duyệt | ☑ |
 | @fontsource/be-vietnam-pro | 5.3.0 | OFL-1.1 | phông chữ đi kèm | ☑ |
 | @fontsource/noto-serif | 5.3.0 | OFL-1.1 | phông chữ đi kèm | ☑ |
+| @fontsource/inter | 5.3.0 | OFL-1.1 | phông chữ đi kèm | ☑ |
 | Vite, @vitejs/plugin-vue | 8.3.8 / 6.0.11 | MIT | chỉ lúc build | ☑ |
 | Tailwind CSS, @tailwindcss/vite | 4.3.5 | MIT | chỉ lúc build | ☑ |
 | ESLint, eslint-plugin-vue, globals | 10.15.0 / 10.12.1 / 17.14.0 | MIT | chỉ lúc kiểm tra mã (lint) | ☑ |
