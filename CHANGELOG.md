@@ -45,6 +45,9 @@ SPDX-License-Identifier: Apache-2.0
 - Bàn làm việc dựng lại thành ba tầng kiểu Pickolab: bốn thẻ chỉ số (Chờ xử lý, Đã duyệt, Quá hạn, Hồ sơ của tôi) có mũi tên ↗; biểu đồ cột "Tổng quan xử lý" đếm lượt xử lý theo từng ngày T2 đến CN của tuần này (thay vòng tròn 0%) cạnh "Hoạt động gần đây"; rồi hai tab, ô tìm, Lọc, nút "Tạo hồ sơ" và danh sách thẻ mảnh. Mục đang chọn của thanh bên đổi sang nền xám nhạt kèm vạch dọc 3px đen (Tối: trắng). Chữ của web đổi sang Inter (thêm `@fontsource/inter`), chữ quá hạn dịu hơn. Trang đăng nhập Keycloak vẫn dùng Be Vietnam Pro.
 - Thanh bên đổi sang cây phân cấp H · Con người, P · Quy trình, D · Dữ liệu, I · Trí tuệ luôn mở sẵn (không đóng mở): chấm vuông màu từng trụ, trang con nối bằng đường kẻ dọc, mục gọn hơn (13px). Mục đang chọn có nền xanh ngọc nhạt (Tối: trắng 9%) và vạch dọc 3px emerald, thay cho vạch đen đợt trước.
 
+### Fixed
+- Sao lưu (`backup`) có thể ra tệp `dxlab.sql.gz` rỗng mà mã băm vẫn hợp lệ khi đúng lúc đó có quy trình được xuất bản: bridge xóa rồi tạo lại view `bi.app_<mã>` nên `pg_dump` báo "could not open relation with OID", và script không bắt lỗi trong đường ống. Nay view được thay tại chỗ (`CREATE OR REPLACE`, chỉ xóa rồi tạo khi đổi cột) và `backup-loop.sh` bật `pipefail`. Ca OPS-BACKUP đỏ trên CI vì lỗi này.
+
 ## [2.7.2] - 2026-12-06
 
 ### Fixed

@@ -7,6 +7,7 @@
 # giữ BACKUP_KEEP bản mới nhất. Biến BACKUP_ONCE=1: chỉ chạy một lần rồi thoát (dùng khi kiểm thử).
 # shortcut: chỉ sao lưu CSDL; kho tệp S3 vẫn dùng scripts/backup.sh (cần docker). Khôi phục: scripts/restore.sh.
 set -eu
+set -o pipefail # pg_dump lỗi thì dừng và báo, không để lại tệp sao lưu rỗng có mã băm hợp lệ
 : "${BACKUP_INTERVAL_HOURS:=24}" "${BACKUP_KEEP:=7}"
 export PGPASSWORD="$POSTGRES_PASSWORD"
 while :; do
