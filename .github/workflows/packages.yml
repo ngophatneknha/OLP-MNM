@@ -49,10 +49,13 @@ jobs:
     strategy:
       matrix:
         include:
+          # Ảnh web đóng gói hai phông OFL-1.1 (THIRD_PARTY.md), nên nhãn ghi cả hai giấy phép.
           - name: web
             context: web
+            licenses: Apache-2.0 AND OFL-1.1
           - name: workflow-bridge
             context: services/workflow-bridge
+            licenses: Apache-2.0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,6 +75,6 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/dxlab-${{ matrix.name }}:${{ steps.v.outputs.version }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.licenses=${{ matrix.licenses }}
             org.opencontainers.image.version=${{ steps.v.outputs.version }}
             org.opencontainers.image.title=dxlab-${{ matrix.name }}
