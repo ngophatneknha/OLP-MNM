@@ -44,7 +44,7 @@ jobs:
         run: |
           sudo systemctl start postgresql.service
           sudo -u postgres createuser -s "$USER"
-          MIGRATE_TEST_PG=1 PGHOST=/var/run/postgresql node --test --test-reporter=spec --test-name-pattern="HARDEN-1[34]" tests/hardening.test.js
+          MIGRATE_TEST_PG=1 PGHOST=/var/run/postgresql PGUSER="$USER" node --test --test-reporter=spec --test-name-pattern="HARDEN-1[34]" tests/hardening.test.js
           sudo systemctl stop postgresql.service
       - name: Dựng hệ thống từ đầu
         run: |
