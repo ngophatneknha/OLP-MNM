@@ -39,7 +39,13 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     var bar = document.querySelector(".pf-v5-c-login__main-header-utilities");
-    if (!bar) return;
+    if (!bar) { // realm chưa bật chọn ngôn ngữ thì Keycloak không vẽ thanh này: tự tạo để vẫn có nút
+      var head = document.querySelector(".pf-v5-c-login__main-header");
+      if (!head) return;
+      bar = document.createElement("div");
+      bar.className = "pf-v5-c-login__main-header-utilities";
+      head.appendChild(bar);
+    }
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "dx-theme-toggle";

@@ -17,9 +17,9 @@ precedence = "override"
 SPDX-FileCopyrightText = ["Natural Earth (public domain)", "2026 DX-Lab Project Hub contributors"]
 SPDX-License-Identifier = "LicenseRef-NaturalEarth-PD"
 
-# Font Be Vietnam Pro (từ @fontsource/be-vietnam-pro) dùng cho trang đăng nhập Keycloak.
+# Font Be Vietnam Pro (từ @fontsource/be-vietnam-pro) dùng cho trang đăng nhập Keycloak, trang giới thiệu và slide.
 [[annotations]]
-path = ["infra/keycloak/themes/dxlab/login/resources/fonts/**"]
+path = ["infra/keycloak/themes/dxlab/login/resources/fonts/**", "docs/fonts/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "2021 The Be Vietnam Pro Project Authors"
 SPDX-License-Identifier = "OFL-1.1"
