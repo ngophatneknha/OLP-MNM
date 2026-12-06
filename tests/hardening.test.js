@@ -44,7 +44,8 @@ describe('HARDEN M3: Vector đọc nhật ký qua proxy chỉ đọc, không g�
     // Ảnh vector (alpine) có nc của busybox: gửi thẳng yêu cầu HTTP tới proxy.
     const post = code(`printf 'POST /containers/create HTTP/1.0\\r\\nContent-Length: 2\\r\\n\\r\\n{}' | nc docker-socket-proxy 2375 | head -1`)
     assert.match(post, /403/)
-    const get = code(`printf 'GET /containers/json HTTP/1.0\\r\\n\\r\\n' | nc docker-socket-proxy 2375 | head -1`)
+    // Giữ chiều gửi mở thêm 1 giây: nc của busybox đóng ngay khi hết đầu vào, HAProxy coi là bên gọi bỏ ngang và trả 400.
+    const get = code(`(printf 'GET /containers/json HTTP/1.0\\r\\n\\r\\n'; sleep 1) | nc docker-socket-proxy 2375 | head -1`)
     assert.match(get, /200/)
   })
 })
@@ -110,7 +111,8 @@ describe('HARDEN M4: reader trên NATS thật', { skip: process.env.STREAM_OPTIO
     const { natsConnect, jetstreamManager } = await import('../services/workflow-bridge/stream.js')
     const reader = await natsConnect(URL, READER())
     const heard = []
-    reader.subscribe('_INBOX.>', { callback: (_e, m) => m && heard.push(m) })
+    // Máy chủ từ chối đăng ký thì thư viện gọi callback(lỗi, {}): chỉ đếm tin thật, không đếm lỗi quyền.
+    reader.subscribe('_INBOX.>', { callback: (e, m) => !e && heard.push(m) })
     const bridge = await natsConnect(URL, BRIDGE())
     const jsm = await jetstreamManager(bridge, { checkAPI: false })
     await jsm.streams.info('DX') // trả lời đi vào _INBOX.<mã> của bridge
