@@ -40,6 +40,12 @@ jobs:
         working-directory: services/opcua-gateway
       - name: Kiểm thử đơn vị (web cần vue đã cài ở bước trên)
         run: node --test services/workflow-bridge/*.test.js services/opcua-gateway/*.test.js web/src/*.test.js
+      - name: Áp migration trên PostgreSQL có sẵn của máy CI (HARDEN-13/14), tắt lại trước khi dựng hệ thống để cổng 5432 đóng
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres createuser -s "$USER"
+          MIGRATE_TEST_PG=1 PGHOST=/var/run/postgresql node --test --test-reporter=spec --test-name-pattern="HARDEN-1[34]" tests/hardening.test.js
+          sudo systemctl stop postgresql.service
       - name: Dựng hệ thống từ đầu
         run: |
           cp .env.example .env
@@ -61,7 +67,7 @@ jobs:
           export OTEL_SAMPLER=always_on OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 NATS_URL=nats://nats:4222
           docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile logs --profile stream up -d
           node tests/wait-ready.js 300
-          LOGS_OPTIONAL=1 OTEL_OPTIONAL=1 STREAM_OPTIONAL=1 node --test --test-reporter=spec tests/trace.test.js
+          LOGS_OPTIONAL=1 OTEL_OPTIONAL=1 STREAM_OPTIONAL=1 HARDEN_LOGS=1 node --test --test-reporter=spec tests/trace.test.js tests/hardening.test.js
       - name: Thiết bị gửi số đo bằng MQTT (thành phần tùy chọn)
         run: |
           docker compose -f docker-compose.yml -f docker-compose.optional.yml --profile mqtt up -d --wait mqtt

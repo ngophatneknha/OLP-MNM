@@ -153,8 +153,8 @@ describe('HARDEN L8: tệp SQL hỏng giữa chừng không để lại thay đ�
     t = mkdtempSync(join(tmpdir(), 'migrate-'))
     db = `mig_${Date.now().toString(36)}`
     mkdirSync(join(t, 'bin'))
-    // "docker compose up -d --wait ..." thành công; "docker compose exec -T postgres sh -c <lệnh> sh <đối số>" chạy lệnh ngay trên máy này.
-    writeFileSync(join(t, 'bin', 'docker'), '#!/bin/sh\ncase "$*" in *"up -d --wait"*) exit 0 ;; esac\nshift 4\nexec "$@"\n')
+    // "docker compose up -d --wait ..." thành công; "docker compose exec -T [-e BIẾN=giá trị] postgres sh -c <lệnh> sh <đối số>" chạy lệnh ngay trên máy này.
+    writeFileSync(join(t, 'bin', 'docker'), '#!/bin/sh\ncase "$*" in *"up -d --wait"*) exit 0 ;; esac\nshift 3\nif [ "$1" = -e ]; then export "$2"; shift 2; fi\nshift\nexec "$@"\n')
     chmodSync(join(t, 'bin', 'docker'), 0o755)
     assert.equal(spawnSync('psql', ['-d', 'postgres', '-c', `CREATE DATABASE ${db}`], { encoding: 'utf8' }).status, 0)
     try {
