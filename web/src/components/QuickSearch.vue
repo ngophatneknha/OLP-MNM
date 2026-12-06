@@ -50,10 +50,10 @@ onUnmounted(() => document.removeEventListener('keydown', hotkey))
 </script>
 
 <template>
-  <button type="button" class="hidden h-8 w-72 items-center gap-2 rounded-lg border border-line bg-hover px-2.5 text-left text-sm text-pencil hover:border-edge md:flex" @click="open">
-    <Search :size="16" :stroke-width="1.75" aria-hidden="true" />
+  <button type="button" class="hidden h-8 w-[300px] items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-left text-[13px] text-pencil md:flex" @click="open">
+    <Search :size="16" :stroke-width="1.6" aria-hidden="true" />
     <span class="flex-1">{{ t('nav.search') }}</span>
-    <kbd class="font-sans text-xs">⌘K</kbd>
+    <kbd class="rounded bg-hover px-1.5 py-px font-sans text-[11px]">⌘K</kbd>
   </button>
   <button type="button" class="btn-icon !h-8 !w-8 md:hidden" :aria-label="t('nav.search')" @click="open"><Search :size="16" :stroke-width="1.75" aria-hidden="true" /></button>
 

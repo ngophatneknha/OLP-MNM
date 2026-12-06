@@ -6,10 +6,10 @@ Gửi hồ sơ: chọn loại hồ sơ, điền form (dựng hoàn toàn từ qu
 -->
 <script setup>
 import { t, i18n } from '../i18n.js'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ChevronRight, Paperclip, PenLine, Search, Send, X } from 'lucide-vue-next'
-import { auth, gql, toast, uploadFile, formatSize, fillFromFile } from '../lib.js'
+import { auth, crumb, gql, toast, uploadFile, formatSize, fillFromFile } from '../lib.js'
 import ChainList from '../components/ChainList.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
 
@@ -52,7 +52,7 @@ const CATEGORY = {
   'Tài chính': { tag: 'tag-sky', tile: 'bg-sky-500/15 text-sky-700' }, // i18n-ok: khóa dữ liệu nhóm hồ sơ
   'Mua sắm': { tag: 'tag-amber', tile: 'bg-amber-500/15 text-amber-600' }, // i18n-ok: khóa dữ liệu nhóm hồ sơ
 }
-const dot = (st, i) => (st.when ? 'bg-emerald-200' : st.type === 'task' ? 'bg-amber-500' : ['bg-sky-500', 'bg-emerald-500'][i % 2])
+const dot = (st, i) => (st.type === 'task' ? 'bg-amber-500' : ['bg-sky-500', 'bg-emerald-500'][i % 2])
 // Thời gian xử lý trung bình của từng quy trình, tính từ các hồ sơ đã xong.
 const done = ref([])
 const avg = (key) => {
@@ -62,6 +62,8 @@ const avg = (key) => {
 const peekKey = ref('')
 const peek = computed(() => (apps.value ?? []).find((a) => a.key === peekKey.value) ?? apps.value?.[0])
 const selected = computed(() => apps.value?.find((a) => a.key === route.params.key))
+watchEffect(() => { crumb.text = selected.value?.name ?? '' })
+onUnmounted(() => { crumb.text = '' })
 watch(selected, () => {
   for (const key of Object.keys(form)) delete form[key]
   for (const key of Object.keys(errors)) delete errors[key]
@@ -113,7 +115,7 @@ async function submit() {
       <h1 class="page-title">{{ t('apps.title') }}</h1>
       <label class="relative">
         <Search :size="14" :stroke-width="1.75" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-pencil" aria-hidden="true" />
-        <input v-model="query" type="search" class="search" :placeholder="t('board.search')" :aria-label="t('board.search')">
+        <input v-model="query" type="search" class="search" :placeholder="t('home.search')" :aria-label="t('home.search')">
       </label>
     </div>
 
@@ -127,18 +129,18 @@ async function submit() {
       <ul class="grid grid-cols-1 content-start gap-4 md:grid-cols-2">
         <li v-for="app in listed" :key="app.key">
           <RouterLink
-:to="`/gui/${app.key}`" class="card block px-4 pb-3.5 pt-4 transition-colors hover:border-edge" :class="peek?.key === app.key ? '!border-emerald-500/60' : ''"
+:to="`/gui/${app.key}`" class="card block p-4 transition-colors hover:border-edge" :class="peek?.key === app.key ? '!border-emerald-500/60' : ''"
             @mouseenter="peekKey = app.key" @focus="peekKey = app.key">
             <div class="flex items-center gap-3">
-              <span class="grid size-[34px] shrink-0 place-items-center rounded-[9px]" :class="CATEGORY[app.category]?.tile ?? 'bg-zinc-500/15 text-zinc-500'"><CategoryIcon :category="app.category" class="!text-current" /></span>
-              <b class="font-medium">{{ app.name }}</b>
+              <span class="grid size-10 shrink-0 place-items-center rounded-[10px]" :class="CATEGORY[app.category]?.tile ?? 'bg-zinc-500/15 text-zinc-500'"><CategoryIcon :category="app.category" class="!text-current" /></span>
+              <b class="text-[14.5px] font-medium">{{ app.name }}</b>
               <ChevronRight :size="16" class="ml-auto text-pencil" aria-hidden="true" />
             </div>
-            <div class="mt-3.5 flex items-center gap-2 text-xs text-pencil">
-              <span v-if="app.category" class="tag !h-5" :class="CATEGORY[app.category]?.tag ?? 'tag-zinc'">{{ app.category }}</span>
-              <span>• {{ avg(app.key) === '—' ? t('apps.avgNone') : t('apps.avg', { h: avg(app.key) }) }} • {{ t('apps.stepsN', { n: app.spec.steps.length }) }}</span>
+            <div class="mt-4 flex items-center gap-2.5 text-[12.5px] text-pencil">
+              <span v-if="app.category" class="tag" :class="CATEGORY[app.category]?.tag ?? 'tag-zinc'">{{ app.category }}</span>
+              <span>•</span><span>{{ avg(app.key) === '—' ? t('apps.avgNone') : t('apps.avg', { h: avg(app.key) }) }}</span><span>•</span><span>{{ t('apps.stepsN', { n: app.spec.steps.length }) }}</span>
               <span class="ml-auto flex items-center gap-[3px]">
-                <template v-for="(st, i) in app.spec.steps" :key="st.key"><span v-if="i" class="h-px w-2 bg-edge" aria-hidden="true" /><span class="size-1.5 rounded-full" :class="dot(st, i)" aria-hidden="true" /></template>
+                <template v-for="(st, i) in app.spec.steps" :key="st.key"><span v-if="i" class="h-px w-2.5 bg-zinc-300 dark:bg-white/15" aria-hidden="true" /><span class="size-1.5 rounded-full" :class="dot(st, i)" aria-hidden="true" /></template>
               </span>
             </div>
           </RouterLink>
@@ -168,7 +170,7 @@ async function submit() {
               {{ field.label }} <span v-if="!field.required" class="font-normal text-pencil">{{ t('apps.optional') }}</span>
             </label>
             <textarea
-              v-if="field.type === 'longtext'" :id="`f-${field.key}`" v-model="form[field.key]" class="input" rows="3"
+              v-if="field.type === 'longtext'" :id="`f-${field.key}`" v-model="form[field.key]" class="input" rows="4"
               :aria-invalid="!!errors[field.key]" :aria-describedby="errors[field.key] ? `e-${field.key}` : undefined"
             />
             <select
@@ -197,7 +199,7 @@ async function submit() {
               <button type="button" class="btn-icon !h-7 !w-7" :aria-label="t('apps.removeFile', { name: file.name })" @click="files.splice(i, 1)"><X :size="14" aria-hidden="true" /></button>
             </li>
           </ul>
-          <label class="input flex cursor-pointer items-center gap-2 text-pencil"><Paperclip :size="16" aria-hidden="true" /> {{ t('apps.chooseFile') }}<input type="file" multiple class="sr-only" @change="pick" /></label>
+          <label class="input flex cursor-pointer items-center gap-2 border-dashed text-pencil"><Paperclip :size="16" aria-hidden="true" /> {{ t('apps.chooseFile') }}<input type="file" multiple class="sr-only" @change="pick" /></label>
           </div>
 
           <div>

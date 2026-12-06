@@ -60,11 +60,11 @@ const recent = computed(() => opinions.value.filter((o) => o.matched !== null).s
 <template>
   <h1 class="page-title">{{ t('ast.title') }}</h1>
 
-  <ol class="panel mt-5 flex items-center gap-3 px-5 py-3.5">
+  <ol class="panel mt-5 flex items-center gap-3 px-6 py-4">
     <template v-for="(a, level) in AUTONOMY.slice(1)" :key="level">
       <li v-if="level" class="h-px flex-1 bg-line" aria-hidden="true" />
-      <li class="flex items-center gap-2 text-sm" :aria-current="level + 1 === current ? 'step' : undefined">
-        <span class="grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold" :class="level + 1 === current ? 'bg-emerald-600 text-white' : 'text-pencil'">{{ level + 1 }}</span>
+      <li class="flex items-center gap-2.5 text-[14px]" :aria-current="level + 1 === current ? 'step' : undefined">
+        <span class="grid size-[22px] shrink-0 place-items-center rounded-full text-xs font-medium" :class="level + 1 === current ? 'bg-emerald-600 text-white' : 'border border-zinc-200 text-pencil dark:border-white/10'">{{ level + 1 }}</span>
         <span :class="level + 1 === current ? 'font-medium' : 'text-pencil'">{{ a.name }}</span>
       </li>
     </template>
@@ -86,22 +86,22 @@ const recent = computed(() => opinions.value.filter((o) => o.matched !== null).s
         </tr>
       </thead>
       <tbody v-for="s in sections" :key="s.app.key" class="border-t border-line">
-        <tr v-for="(item, i) in s.steps" :key="item.step.key" class="h-[52px]" :class="{ 'border-t border-line': i }">
-          <th v-if="i === 0" scope="rowgroup" :rowspan="s.steps.length" class="px-5 align-top font-medium"><span class="block pt-4">{{ s.app.name }}</span></th>
+        <tr v-for="(item, i) in s.steps" :key="item.step.key" class="h-[62px]" :class="{ 'border-t border-line': i }">
+          <th v-if="i === 0" scope="rowgroup" :rowspan="s.steps.length" class="px-5 align-top font-medium"><span class="block pt-5 text-[14px]">{{ s.app.name }}</span></th>
           <td class="px-4">
-            <span class="flex items-start gap-2"><span class="mt-1.5 size-1.5 shrink-0 rounded-full" :class="ROLE_DOT[item.step.role] ?? 'bg-sky-500'" aria-hidden="true" /><span class="leading-tight"><span class="block font-medium">{{ item.step.name }}</span><span class="block text-xs text-pencil">{{ ROLE_LABEL[item.step.role] }}</span></span></span>
+            <span class="flex items-start gap-2"><span class="mt-1.5 size-1.5 shrink-0 rounded-full" :class="ROLE_DOT[item.step.role] ?? 'bg-sky-500'" aria-hidden="true" /><span class="leading-tight"><span class="block text-[14px] font-medium">{{ item.step.name }}</span><span class="mt-1 block text-[12.5px] text-pencil">{{ ROLE_LABEL[item.step.role] }}</span></span></span>
           </td>
-          <td class="px-4"><span class="tag tag-zinc">{{ t('ast.level', { n: item.level, name: AUTONOMY[item.level].name }) }}</span></td>
+          <td class="px-4"><span class="tag !border-0 bg-zinc-100 text-zinc-700 dark:bg-white/5 dark:text-zinc-300">{{ t('ast.level', { n: item.level, name: AUTONOMY[item.level].name }) }}</span></td>
           <td class="min-w-48 px-4">
             <template v-if="isDirector && item.level < 4">
-              <span class="flex items-center gap-2.5"><span class="h-px w-16 bg-line"><span class="block h-px bg-emerald-500" :style="{ width: `${Math.min(100, item.ev.total / MIN_DECISIONS * 100)}%` }" /></span><span class="num text-[13px] text-pencil">{{ t('ast.sample', { n: item.ev.total, max: MIN_DECISIONS }) }}</span></span>
+              <span class="flex items-center gap-2.5"><span class="h-1 w-16 overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/10"><span class="block h-1 bg-emerald-500" :style="{ width: `${Math.min(100, item.ev.total / MIN_DECISIONS * 100)}%` }" /></span><span class="num text-[13px] text-pencil">{{ t('ast.sample', { n: item.ev.total, max: MIN_DECISIONS }) }}</span></span>
             </template>
             <span v-else class="text-pencil">—</span>
           </td>
           <td class="px-5">
             <div class="flex justify-end gap-2">
-              <button v-if="isDirector && item.level < 4" class="btn-outline" :disabled="!canRaise(item.ev, item.level)" :aria-label="t('ast.raiseAria', { step: item.step.name, process: s.app.name })" @click="setLevel(s.app, item, item.level + 1)"><ArrowUp :size="14" aria-hidden="true" /> {{ t('ast.raise') }}</button>
-              <button v-if="item.level > 1" class="btn-outline" :aria-label="t('ast.lowerAria', { step: item.step.name, process: s.app.name })" @click="setLevel(s.app, item, item.level - 1)"><ArrowDown :size="14" aria-hidden="true" /> {{ t('ast.lower') }}</button>
+              <button v-if="isDirector && item.level < 4" class="btn-outline !h-7 !px-2.5 !text-[12.5px]" :disabled="!canRaise(item.ev, item.level)" :aria-label="t('ast.raiseAria', { step: item.step.name, process: s.app.name })" @click="setLevel(s.app, item, item.level + 1)"><ArrowUp :size="13" aria-hidden="true" /> {{ t('ast.raise') }}</button>
+              <button v-if="item.level > 1" class="btn-outline !h-7 !px-2.5 !text-[12.5px]" :aria-label="t('ast.lowerAria', { step: item.step.name, process: s.app.name })" @click="setLevel(s.app, item, item.level - 1)"><ArrowDown :size="14" aria-hidden="true" /> {{ t('ast.lower') }}</button>
             </div>
           </td>
         </tr>

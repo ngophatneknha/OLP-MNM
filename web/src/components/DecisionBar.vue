@@ -11,8 +11,8 @@ import { Check, X } from 'lucide-vue-next'
 import { sendAction, stepOf } from '../lib.js'
 import { t } from '../i18n.js'
 
-const props = defineProps({ submission: { type: Object, required: true }, compact: Boolean, icons: Boolean }) // compact: Duyệt viền mảnh, Từ chối gom vào nút ×
-const THIN = 'inline-flex h-7 items-center rounded-md border border-line bg-surface px-2.5 text-[12.5px] font-medium whitespace-nowrap text-ink transition-colors hover:bg-hover disabled:opacity-40'
+const props = defineProps({ submission: { type: Object, required: true }, compact: Boolean, icons: Boolean, approveOnly: Boolean }) // compact: Duyệt viền mảnh, Từ chối gom vào nút ×
+const THIN = 'inline-flex h-7 items-center rounded-md border border-zinc-200 dark:border-white/10 bg-surface px-2.5 text-[12.5px] font-medium whitespace-nowrap text-ink transition-colors hover:bg-hover disabled:opacity-40'
 const emit = defineEmits(['done'])
 
 const busy = ref(false)
@@ -51,8 +51,8 @@ async function refuse() {
       <template v-else>
         <button v-if="icons" class="btn-icon !h-7 !w-7 border border-line" :disabled="busy" :aria-label="t('dec.approve')" @click="act('approve')"><Check :size="14" :stroke-width="1.75" aria-hidden="true" /></button>
         <button v-else :class="compact ? THIN : 'btn-primary btn-sm'" :disabled="busy" @click="act('approve')"><Check v-if="!compact" :size="16" aria-hidden="true" /> {{ t('dec.approve') }}</button>
-        <button v-if="compact" class="btn-icon !h-7 !w-7" :class="icons ? 'border border-line' : 'opacity-50 hover:opacity-100'" :disabled="busy" :aria-label="t('dec.reject')" @click="dialog.showModal()"><X :size="16" :stroke-width="1.75" aria-hidden="true" /></button>
-        <button v-else class="btn-danger btn-sm" :disabled="busy" @click="dialog.showModal()"><X :size="16" aria-hidden="true" /> {{ t('dec.reject') }}</button>
+        <button v-if="compact && !approveOnly" class="btn-icon !h-7 !w-7 !rounded-md border border-zinc-200 dark:border-white/10" :disabled="busy" :aria-label="t('dec.reject')" @click="dialog.showModal()"><X :size="14" :stroke-width="1.6" aria-hidden="true" /></button>
+        <button v-else-if="!compact" class="btn-danger btn-sm" :disabled="busy" @click="dialog.showModal()"><X :size="16" aria-hidden="true" /> {{ t('dec.reject') }}</button>
       </template>
     </div>
     <p v-if="error" class="w-full text-sm text-seal" role="alert">{{ error }}</p>

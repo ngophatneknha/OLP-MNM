@@ -39,8 +39,8 @@ function toggle() {
 </script>
 
 <template>
-  <button ref="btn" type="button" class="inline-grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line text-pencil hover:border-edge hover:text-ink" :aria-label="t('nav.theme')" @click="toggle">
-    <Moon v-if="theme === 'dark'" :size="16" :stroke-width="1.75" aria-hidden="true" />
-    <Sun v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
+  <button ref="btn" type="button" class="inline-grid size-[30px] shrink-0 place-items-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-hover dark:border-white/10 dark:text-zinc-400" :aria-label="t('nav.theme')" @click="toggle">
+    <Moon v-if="theme === 'dark'" :size="16" :stroke-width="1.6" aria-hidden="true" />
+    <Sun v-else :size="16" :stroke-width="1.6" aria-hidden="true" />
   </button>
 </template>

@@ -36,7 +36,7 @@ const FACTS = computed(() => [['me.name', auth.name], ['me.account', auth.userna
 <template>
   <h1 class="page-title">{{ t('me.title') }}</h1>
   <div class="card mt-5 grid grid-cols-1 overflow-hidden md:grid-cols-[205px_1fr]">
-    <nav class="border-b border-line p-2 md:border-b-0 md:border-r" :aria-label="t('me.title')">
+    <nav class="border-b border-line p-3.5 md:border-b-0 md:border-r" :aria-label="t('me.title')">
       <button class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left" :class="section === 'info' ? 'bg-hover font-medium' : 'text-pencil'" @click="jump('info')">{{ t('me.account.tab') }}</button>
       <button class="mt-1 flex w-full items-center justify-between rounded-lg px-3 py-2 text-left" :class="section === 'work' ? 'bg-hover font-medium' : 'text-pencil'" @click="jump('work')">
         {{ t('me.work') }}<span class="rounded-full bg-hover px-2 text-xs tabular-nums">{{ waiting.length }}</span>
@@ -44,48 +44,48 @@ const FACTS = computed(() => [['me.name', auth.name], ['me.account', auth.userna
     </nav>
 
     <div>
-      <section id="me-info" class="px-6 pb-4 pt-5 md:px-10">
+      <section id="me-info" class="px-6 pb-6 pt-7 md:px-10">
         <h2 class="mb-3.5 text-sm font-semibold">{{ t('me.basic') }}</h2>
-        <div class="grid h-[62px] grid-cols-[200px_1fr] items-center">
+        <div class="grid h-[70px] grid-cols-[200px_1fr] items-center">
           <span class="text-pencil">{{ t('me.avatar') }}</span>
           <span class="flex items-center gap-3">
-            <span class="avatar size-[52px] text-base font-medium">{{ initials(auth.name) }}</span>
+            <span class="avatar size-14 text-base font-medium">{{ initials(auth.name) }}</span>
             <span class="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400"><span class="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />{{ t('me.online') }}</span>
           </span>
         </div>
-        <div v-for="[label, value] in FACTS" :key="label" class="grid h-12 grid-cols-[200px_1fr] items-center border-t border-line">
+        <div v-for="[label, value] in FACTS" :key="label" class="grid h-[52px] grid-cols-[200px_1fr] items-center border-t border-line">
           <span class="text-pencil">{{ t(label) }}</span>
           <span v-if="label === 'me.role'"><span class="tag tag-emerald">{{ value }}</span></span>
           <span v-else>{{ value }}</span>
         </div>
       </section>
 
-      <section class="border-t border-line px-6 py-5 md:px-10">
+      <section class="border-t border-line px-6 py-8 md:px-10">
         <h2 class="mb-3.5 text-sm font-semibold">{{ t('me.overview') }}</h2>
         <div class="grid grid-cols-1 items-center gap-3 sm:grid-cols-[200px_1fr_1fr]">
           <span class="text-pencil">{{ t('me.files') }}</span>
-          <div class="rounded-xl bg-hover px-4 py-3.5"><p class="text-pencil">{{ t('me.sentShort') }}</p><p class="text-2xl font-semibold tabular-nums">{{ mine.length }}</p></div>
-          <div class="rounded-xl bg-hover px-4 py-3.5"><p class="text-pencil">{{ t('me.toApprove') }}</p><p class="text-2xl font-semibold tabular-nums">{{ waiting.length }}</p></div>
+          <div class="rounded-xl bg-hover px-4 py-4"><p class="text-pencil">{{ t('me.sentShort') }}</p><p class="mt-1 text-2xl font-semibold tabular-nums">{{ mine.length }}</p></div>
+          <div class="rounded-xl bg-hover px-4 py-4"><p class="text-pencil">{{ t('me.toApprove') }}</p><p class="mt-1 text-2xl font-semibold tabular-nums">{{ waiting.length }}</p></div>
         </div>
       </section>
 
-      <section id="me-work" class="border-t border-line px-6 pb-4 pt-5 md:px-10">
+      <section id="me-work" class="border-t border-line px-6 pb-6 pt-7 md:px-10">
         <h2 class="mb-2.5 text-sm font-semibold">{{ t('me.work') }}</h2>
-        <div class="mb-2.5 inline-flex gap-0.5 rounded-[9px] bg-hover p-[3px]" role="tablist">
+        <div class="mb-2.5 inline-flex gap-0.5 rounded-[9px] bg-zinc-100 p-[3px] dark:bg-white/5" role="tablist">
           <button
 v-for="k in ['waiting', 'sent']" :key="k" role="tab" :aria-selected="tab === k" class="h-[26px] rounded-[7px] px-3 text-[13px]"
             :class="tab === k ? 'bg-surface text-ink ring-1 ring-line' : 'text-pencil hover:text-ink'" @click="tab = k">
 {{ t(k === 'waiting' ? 'me.toApprove' : 'me.sentTab') }} ({{ (k === 'waiting' ? waiting : mine).length }})
 </button>
         </div>
-        <div v-for="s in rows" :key="s.id" class="flex items-center gap-2.5 border-t border-line py-[9px]">
+        <div v-for="s in rows" :key="s.id" class="flex items-center gap-3 border-t border-line py-2.5">
           <span class="size-1.5 shrink-0 rounded-full" :class="s.status === 'approved' ? 'bg-emerald-500' : s.status === 'rejected' ? 'bg-rose-500' : 'bg-amber-500'" aria-hidden="true" />
           <RouterLink :to="`/ho-so/${s.id}`" class="min-w-0 leading-tight hover:underline">
-            <span class="block truncate font-medium">{{ s.app.name }} #{{ s.no }}</span>
-            <span class="block truncate text-xs text-pencil">{{ detail(s) }}</span>
+            <span class="block truncate text-[14px] font-medium">{{ s.app.name }} #{{ s.no }}</span>
+            <span class="mt-1 block truncate text-[12.5px] text-pencil">{{ detail(s) }}</span>
           </RouterLink>
           <span class="ml-auto mr-1.5 shrink-0 text-[12.5px] text-pencil">{{ when(s) }}</span>
-          <DecisionBar v-if="waitsOnMe(s)" compact :submission="s" @done="load" />
+          <DecisionBar v-if="waitsOnMe(s)" compact approve-only :submission="s" @done="load" />
         </div>
       </section>
     </div>

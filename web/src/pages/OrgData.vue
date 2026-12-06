@@ -6,8 +6,8 @@ Dữ liệu của tổ chức (không gian [D], chỉ giám đốc): mọi thứ
 kiểm chứng kho lạnh và nhật ký kiểm toán bằng một nút, và xem dữ liệu đi từ đâu tới đâu (phả hệ).
 -->
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { ChevronRight, Download, ShieldCheck } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ArrowRight, Download, ShieldCheck } from 'lucide-vue-next'
 import CategoryIcon from '../components/CategoryIcon.vue'
 import { gql, getJson, downloadPath } from '../lib.js'
 import { appJson, download, toCsv, toJson } from '../exporter.js'
@@ -16,6 +16,15 @@ import { t } from '../i18n.js'
 const CATEGORY = { 'Nhân sự': 'bg-emerald-500/15 text-emerald-600', 'Tài chính': 'bg-sky-500/15 text-sky-700', 'Mua sắm': 'bg-amber-500/15 text-amber-600' } // i18n-ok: khóa dữ liệu nhóm hồ sơ
 const apps = ref(null)
 const edges = ref([])
+// Luồng kỹ thuật (bảng → view/kho) gom lại thành nhãn dễ đọc như thiết kế; trùng nhãn thì gộp một dòng.
+const flows = computed(() => {
+  const rows = edges.value.map((e) => {
+    const kind = e.via === 'view' ? 'report' : e.via === 'archiveFinished' ? 'cold' : 'metrics'
+    const from = kind === 'report' ? 'new' : kind === 'cold' ? (e.from.endsWith('_event') ? 'log' : 'done') : e.from.endsWith('ai_opinion') ? 'ai' : 'both'
+    return { from: `data.src.${from}`, to: `data.dst.${kind}` }
+  })
+  return rows.filter((r, i) => rows.findIndex((x) => x.from === r.from && x.to === r.to) === i)
+})
 const errors = reactive({ log: '', apps: '', verify: '', lineage: '' })
 const busy = ref('')
 const check = ref(null)
@@ -82,14 +91,14 @@ const verify = () => act('verify', 'verify', async () => {
       <p v-if="apps === null && !errors.apps" class="mt-3 text-sm text-pencil">{{ t('common.loading') }}</p>
       <p v-else-if="apps?.length === 0" class="mt-3 text-sm text-pencil">{{ t('data.noApps') }}</p>
       <ul v-else-if="apps" class="mt-2">
-        <li v-for="(app, i) in apps" :key="app.key" class="flex items-center gap-3 py-2" :class="i ? 'border-t border-line' : ''">
-          <span class="grid size-8 shrink-0 place-items-center rounded-lg" :class="CATEGORY[app.category] ?? 'bg-zinc-500/15 text-zinc-500'"><CategoryIcon :category="app.category" class="!text-current" /></span>
+        <li v-for="(app, i) in apps" :key="app.key" class="flex items-center gap-3 py-3" :class="i ? 'border-t border-line' : ''">
+          <span class="grid size-7 shrink-0 place-items-center rounded-md" :class="CATEGORY[app.category] ?? 'bg-zinc-500/15 text-zinc-500'"><CategoryIcon :category="app.category" class="!text-current" /></span>
           <div class="min-w-0 flex-1 leading-tight">
             <div class="truncate font-medium">{{ app.name }}</div>
-            <div class="text-xs text-pencil">{{ t('proc.versionLong', { v: app.versions[0]?.version ?? 1 }) }}</div>
+            <div class="mt-0.5 text-[12.5px] text-pencil">{{ t('proc.versionLong', { v: app.versions[0]?.version ?? 1 }) }}</div>
           </div>
-          <button type="button" class="btn-outline h-7" :disabled="!!busy" :aria-label="t('data.getAs', { name: app.name, format: 'BPMN 2.0' })" @click="exportBpmn(app)">BPMN 2.0</button>
-          <button type="button" class="btn-outline h-7" :aria-label="t('data.getAs', { name: app.name, format: 'JSON' })" @click="exportApp(app)">JSON</button>
+          <button type="button" class="btn-outline !h-7 !px-2.5 !text-[12.5px]" :disabled="!!busy" :aria-label="t('data.getAs', { name: app.name, format: 'BPMN 2.0' })" @click="exportBpmn(app)">BPMN 2.0</button>
+          <button type="button" class="btn-outline !h-7 !px-2.5 !text-[12.5px]" :aria-label="t('data.getAs', { name: app.name, format: 'JSON' })" @click="exportApp(app)">JSON</button>
         </li>
       </ul>
       <p v-if="errors.apps" class="mt-2 text-sm text-seal" role="alert">{{ errors.apps }}</p>
@@ -102,11 +111,11 @@ const verify = () => act('verify', 'verify', async () => {
           <tr><th class="py-2 font-normal">{{ t('data.from') }}</th><th class="w-6" /><th class="py-2 font-normal">{{ t('data.to') }}</th><th class="py-2 text-right font-normal">{{ t('data.via') }}</th></tr>
         </thead>
         <tbody>
-          <tr v-for="e in edges" :key="`${e.from}>${e.to}`" class="h-11 border-t border-line">
-            <td class="pr-2 font-medium">{{ e.from }}</td>
-            <td class="text-pencil"><ChevronRight :size="14" aria-hidden="true" /></td>
-            <td class="pr-2 text-pencil">{{ e.to }}</td>
-            <td class="text-right"><span class="tag tag-emerald">{{ e.via }}</span></td>
+          <tr v-for="e in flows" :key="`${e.from}>${e.to}`" class="h-[47px] border-t border-line">
+            <td class="pr-2 font-medium">{{ t(e.from) }}</td>
+            <td class="text-pencil"><ArrowRight :size="14" :stroke-width="1.5" aria-hidden="true" /></td>
+            <td class="pr-2 text-zinc-600 dark:text-zinc-400">{{ t(e.to) }}</td>
+            <td class="text-right"><span class="tag tag-emerald"><span class="size-1.5 rounded-full bg-current" aria-hidden="true" />{{ t('data.auto') }}</span></td>
           </tr>
         </tbody>
       </table>

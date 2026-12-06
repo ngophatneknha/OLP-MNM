@@ -7,7 +7,7 @@ Tài liệu (không gian [H]): mọi tệp đính kèm mà tôi được phép x
 <script setup>
 import { t } from '../i18n.js'
 import { computed, onMounted, ref } from 'vue'
-import { ChevronDown, Download, FileText, ListFilter, MoreHorizontal, Plus, Search } from 'lucide-vue-next'
+import { ChevronDown, Download, File, Funnel, EllipsisVertical, Plus, Search } from 'lucide-vue-next'
 import { gql, downloadFile, formatSize, ago, toast } from '../lib.js'
 import Menu from '../components/Menu.vue'
 import { TAG, shortName } from '../appTag.js'
@@ -63,7 +63,7 @@ const OUTLINE = 'btn-outline h-8'
   </div>
   <template v-else>
     <div class="mt-5 flex flex-wrap items-center gap-2">
-      <Menu :items="appItems" :selected="app" :trigger-class="OUTLINE" @select="app = $event"><ListFilter :size="14" :stroke-width="1.75" aria-hidden="true" />{{ t('home.filter') }}<ChevronDown :size="14" :stroke-width="1.75" aria-hidden="true" /></Menu>
+      <Menu :items="appItems" :selected="app" :trigger-class="OUTLINE" @select="app = $event"><Funnel :size="14" :stroke-width="1.75" aria-hidden="true" />{{ t('home.filter') }}<ChevronDown :size="14" :stroke-width="1.75" aria-hidden="true" /></Menu>
       <Menu :items="colItems" :trigger-class="OUTLINE" @select="toggle">{{ t('doc.cols') }}<ChevronDown :size="14" :stroke-width="1.75" aria-hidden="true" /></Menu>
       <label class="relative">
         <Search :size="14" :stroke-width="1.75" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-pencil" aria-hidden="true" />
@@ -72,35 +72,35 @@ const OUTLINE = 'btn-outline h-8'
     </div>
 
     <div class="panel mt-4 grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
-      <div v-for="[label, value] in stats" :key="label" class="px-5 py-4">
-        <p class="text-xs text-pencil">{{ label }}</p>
-        <p class="mt-1 text-[28px] font-semibold leading-tight tabular-nums">{{ value }}</p>
+      <div v-for="[label, value] in stats" :key="label" class="px-6 pb-4 pt-[18px]">
+        <p class="text-[13px] text-zinc-600 dark:text-zinc-400">{{ label }}</p>
+        <p class="mt-1.5 text-[28px] font-semibold leading-tight tabular-nums">{{ value }}</p>
       </div>
     </div>
 
     <div class="panel mt-4 overflow-x-auto">
-      <table class="w-full border-collapse text-sm">
+      <table class="w-full border-collapse text-[13.5px] text-zinc-600 dark:text-zinc-400">
         <thead>
-          <tr class="text-left text-[12.5px] text-pencil">
-            <th class="px-5 py-2.5 font-normal">{{ t('doc.col.name') }}</th>
-            <th v-for="c in COLS" v-show="show(c)" :key="c" class="px-4 py-2.5 font-normal">{{ t(`doc.col.${c}`) }}</th>
-            <th class="px-5 py-2.5 text-right font-normal">{{ t('doc.col.action') }}</th>
+          <tr class="bg-zinc-100/70 text-left text-[13px] text-pencil dark:bg-white/[0.03]">
+            <th class="px-6 py-3 font-normal">{{ t('doc.col.name') }}</th>
+            <th v-for="c in COLS" v-show="show(c)" :key="c" class="px-4 py-3 font-normal">{{ t(`doc.col.${c}`) }}</th>
+            <th class="px-5"><span class="sr-only">{{ t('doc.col.action') }}</span></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="f in shown" :key="f.id" class="h-[49px] border-t border-line">
-            <td class="px-5 whitespace-nowrap">
-              <button class="inline-flex items-center gap-1.5 font-medium text-emerald-700 hover:underline dark:text-emerald-400" :aria-label="t('doc.downloadAria', { name: f.name })" @click="save(f)"><FileText :size="14" :stroke-width="1.75" aria-hidden="true" />{{ f.name }}</button>
+          <tr v-for="f in shown" :key="f.id" class="h-14 border-t border-line">
+            <td class="px-6 whitespace-nowrap">
+              <button class="inline-flex items-center gap-2.5 font-medium text-emerald-700 hover:underline dark:text-emerald-400" :aria-label="t('doc.downloadAria', { name: f.name })" @click="save(f)"><File :size="16" :stroke-width="1.5" class="text-zinc-400" aria-hidden="true" />{{ f.name }}</button>
             </td>
             <td v-show="show('type')" class="px-4 whitespace-nowrap">{{ t(`doc.kind.${kindOf(f)}`) }}</td>
             <td v-show="show('ref')" class="px-4 whitespace-nowrap"><RouterLink :to="`/ho-so/${f.submission.id}`" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">#{{ f.submission.no }} {{ f.submission.app.name }}</RouterLink></td>
-            <td v-show="show('category')" class="px-4"><span class="tag" :class="TAG[f.submission.app.key] ?? 'tag-zinc'">{{ shortName(f.submission.app) }}</span></td>
+            <td v-show="show('category')" class="px-4"><span class="tag !rounded-full" :class="TAG[f.submission.app.key] ?? 'tag-zinc'">{{ shortName(f.submission.app) }}</span></td>
             <td v-show="show('by')" class="px-4 whitespace-nowrap">{{ f.uploader_name }}</td>
             <td v-show="show('when')" class="px-4 whitespace-nowrap text-pencil">{{ ago(f.created_at) }}</td>
             <td v-show="show('size')" class="px-4 whitespace-nowrap text-pencil tabular-nums">{{ formatSize(f.size) }}</td>
             <td class="px-5 text-right whitespace-nowrap">
               <button class="btn-icon !h-7 !w-7" :aria-label="t('doc.downloadAria', { name: f.name })" @click="save(f)"><Download :size="14" :stroke-width="1.75" aria-hidden="true" /></button>
-              <RouterLink :to="`/ho-so/${f.submission.id}`" class="btn-icon !h-7 !w-7" :aria-label="t('cal.open')"><MoreHorizontal :size="14" :stroke-width="1.75" aria-hidden="true" /></RouterLink>
+              <RouterLink :to="`/ho-so/${f.submission.id}`" class="btn-icon !h-7 !w-7" :aria-label="t('cal.open')"><EllipsisVertical :size="14" :stroke-width="1.75" aria-hidden="true" /></RouterLink>
             </td>
           </tr>
           <tr v-if="!shown.length" class="border-t border-line"><td colspan="9" class="px-5 py-3 text-pencil">{{ t('doc.noMatch', { q: query }) }}</td></tr>

@@ -22,6 +22,7 @@ export const AUTONOMY = [
 /** Giá trị nhóm lưu trong cơ sở dữ liệu (dữ liệu, không phải chữ giao diện); tên hiển thị lấy qua t('cat.<giá trị>'). */
 export const CATEGORIES = ['Tài chính', 'Nhân sự', 'Mua sắm', 'Hành chính', 'Khác'] // i18n-ok: giá trị lưu trong cơ sở dữ liệu
 
+export const crumb = reactive({ text: '' }) // mục cuối breadcrumb do trang con đặt (vd. tên loại hồ sơ đang mở)
 export const auth = reactive({ name: '', username: '', userId: '', role: 'staff', roles: [], orgName: '' })
 let keycloak
 let apiUrl
@@ -169,6 +170,10 @@ export async function sendAction(submission, action, note) {
     { o: { submission_id: submission.id, step_key: submission.current_step, action, note: note?.trim() || null } })
   toast(t(`toast.${action}`))
 }
+
+const SYM = { '>': '>', '>=': '≥', '<': '<', '<=': '≤', '==': '=', '!=': '≠' }
+/** Dạng ngắn như thiết kế: "> 5.000.000" (rỗng nếu bước không có điều kiện). */
+export const conditionShort = ({ when: w }) => (w ? `${SYM[w.op] ?? w.op} ${typeof w.value === 'number' ? w.value.toLocaleString(locale()) : w.value}` : '')
 
 /** "Chỉ khi Số tiền trên 5.000.000" (rỗng nếu bước không có điều kiện). */
 export function conditionText(spec, step) {

@@ -7,7 +7,7 @@ Nội dung trích dẫn dựng bằng văn bản thuần (không v-html) vì t�
 -->
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { Check, ChevronUp, FileText, ClipboardList } from 'lucide-vue-next'
+import { ArrowUp, Check, FileText, ClipboardList } from 'lucide-vue-next'
 import { getJson, gql, postJson } from '../lib.js'
 import { snippetParts } from '../snippet.js'
 import { t } from '../i18n.js'
@@ -50,25 +50,25 @@ async function ask() {
 
   <div class="mt-5 grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[1fr_340px]">
     <div class="mx-auto flex w-full max-w-[668px] flex-col justify-center">
-      <p v-if="!enabled" class="mb-2 flex items-center justify-center gap-1.5 text-xs text-pencil" role="status"><span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />{{ t('ask.off') }}</p>
-      <form class="card relative p-3 shadow-[0_1px_3px_rgba(0,0,0,0.05)]" @submit.prevent="ask">
+      <p v-if="!enabled" class="mb-4 flex items-center justify-center gap-2 text-[13px] text-pencil" role="status"><span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />{{ t('ask.off') }}</p>
+      <form class="relative" @submit.prevent="ask">
         <label class="sr-only" for="q">{{ t('ask.label') }}</label>
-        <textarea id="q" v-model="question" class="block h-[92px] w-full resize-none rounded-xl border border-line bg-ground px-3 py-2.5 pr-12 text-sm text-ink outline-none transition-colors focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:border-white/25 dark:focus:ring-white/10" maxlength="500" :disabled="!enabled" @keydown.enter.exact.prevent="ask" />
-        <button class="absolute bottom-3 right-3 grid size-8 place-items-center rounded-full bg-hover text-pencil transition-colors enabled:bg-zinc-900 enabled:text-white dark:enabled:bg-white dark:enabled:text-zinc-950" :disabled="!enabled || busy || question.trim().length < 2" :aria-label="t('ask.go')">
-          <ChevronUp :size="16" aria-hidden="true" />
+        <textarea id="q" v-model="question" class="block h-[140px] w-full resize-none rounded-2xl border border-line bg-surface px-4 py-3.5 pr-14 text-sm text-ink outline-none transition-colors focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:border-white/25 dark:focus:ring-white/10" maxlength="500" :disabled="!enabled" @keydown.enter.exact.prevent="ask" />
+        <button class="absolute bottom-[14px] right-[14px] grid size-[34px] place-items-center rounded-full bg-hover text-pencil transition-colors enabled:bg-zinc-900 enabled:text-white dark:enabled:bg-white dark:enabled:text-zinc-950" :disabled="!enabled || busy || question.trim().length < 2" :aria-label="t('ask.go')">
+          <ArrowUp :size="16" aria-hidden="true" />
         </button>
       </form>
-      <div class="mt-3 flex flex-wrap justify-center gap-2">
-        <button v-for="n in 3" :key="n" type="button" class="rounded-full border border-line bg-surface px-3 py-1 text-xs text-pencil transition-colors enabled:hover:text-ink" :disabled="!enabled" @click="question = t(`ask.ex${n}`)">{{ t(`ask.ex${n}`) }}</button>
+      <div class="mt-4 flex flex-wrap justify-center gap-2.5">
+        <button v-for="n in 3" :key="n" type="button" class="h-9 rounded-full border border-line px-3.5 text-[13.5px] text-pencil transition-colors enabled:hover:text-ink" :disabled="!enabled" @click="question = t(`ask.ex${n}`)">{{ t(`ask.ex${n}`) }}</button>
       </div>
     </div>
 
     <aside class="panel min-h-[630px] p-5">
       <h2 class="flex items-center justify-between text-sm font-semibold">{{ t('ask.knowledge') }}<span class="text-xs font-normal text-pencil tabular-nums">{{ total }}/{{ total }}</span></h2>
       <template v-for="g in groups" :key="g.key">
-        <p class="mt-4 text-xs text-pencil">{{ t(`ask.group.${g.key}`) }} <span class="ml-1 tabular-nums">{{ g.items.length }}</span></p>
-        <ul class="mt-3 space-y-3.5">
-          <li v-for="it in g.items" :key="it" class="flex items-center gap-2.5 text-[13px]"><span class="grid size-4 shrink-0 place-items-center rounded bg-emerald-600 text-white"><Check :size="12" :stroke-width="3" aria-hidden="true" /></span><span :class="g.key === 'files' ? 'font-mono' : ''">{{ it }}</span></li>
+        <p class="mt-5 text-[12.5px] text-pencil">{{ t(`ask.group.${g.key}`) }} <span class="ml-1 tabular-nums">{{ g.items.length }}</span></p>
+        <ul class="mt-4 space-y-[18px]">
+          <li v-for="it in g.items" :key="it" class="flex items-center gap-3 text-[14px]"><span class="grid size-4 shrink-0 place-items-center rounded bg-emerald-600 text-white"><Check :size="12" :stroke-width="3" aria-hidden="true" /></span><span>{{ it }}</span></li>
         </ul>
       </template>
     </aside>

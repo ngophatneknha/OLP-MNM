@@ -7,7 +7,7 @@ Bàn làm việc, ba tầng: bốn thẻ chỉ số; biểu đồ nhịp độ x
 <script setup>
 import { live } from '../live.js'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ArrowUpRight, ListFilter, Plus, Search } from 'lucide-vue-next'
+import { ArrowUpRight, Funnel, Plus, Search } from 'lucide-vue-next'
 import { auth, gql, ago, initials, keyField, waitsOnMe, SUBMISSION_FIELDS } from '../lib.js'
 import DecisionBar from '../components/DecisionBar.vue'
 import Menu from '../components/Menu.vue'
@@ -115,8 +115,8 @@ const status = (s) => {
 
   <template v-if="submissions">
     <div class="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <div v-for="[label, value, late] in cards" :key="label" class="panel p-4">
-        <p class="flex items-center justify-between text-xs text-pencil">{{ t(label) }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></p>
+      <div v-for="[label, value, late] in cards" :key="label" class="panel px-[18px] py-[18px]">
+        <p class="flex items-center justify-between text-[12.5px] text-pencil">{{ t(label) }}<ArrowUpRight :size="14" :stroke-width="1.75" aria-hidden="true" /></p>
         <p class="mt-1 text-[28px] font-semibold leading-tight tabular-nums" :class="late && value ? 'text-rose-600 dark:text-rose-400' : ''">{{ value }}</p>
       </div>
     </div>
@@ -151,7 +151,7 @@ const status = (s) => {
     <section class="panel mt-4">
       <div class="flex flex-wrap items-center gap-3.5 px-5 pb-2 pt-3.5">
         <h2 class="text-sm font-semibold">{{ t('home.sec.table') }}</h2>
-        <div class="flex gap-0.5 rounded-[9px] bg-hover p-[3px]" role="tablist">
+        <div class="flex gap-0.5 rounded-[9px] bg-zinc-100 p-[3px] dark:bg-white/5" role="tablist">
           <button
 v-for="k in ['waiting', 'mine']" :key="k" type="button" role="tab" :aria-selected="current === k"
             class="h-[26px] rounded-[7px] px-3 text-[13px] transition-colors"
@@ -164,10 +164,10 @@ v-for="k in ['waiting', 'mine']" :key="k" type="button" role="tab" :aria-selecte
             <Search :size="14" :stroke-width="1.75" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-pencil" aria-hidden="true" />
             <input v-model="query" type="search" class="search" :placeholder="t('home.search')" :aria-label="t('home.search')">
           </label>
-          <Menu :items="typeItems" :selected="type" trigger-class="btn-outline" @select="type = $event"><ListFilter :size="14" :stroke-width="1.75" aria-hidden="true" />{{ t('home.filter') }}</Menu>
+          <Menu :items="typeItems" :selected="type" trigger-class="btn-outline" @select="type = $event"><Funnel :size="14" :stroke-width="1.6" aria-hidden="true" />{{ t('home.filter') }}</Menu>
         </div>
       </div>
-      <table class="w-full border-collapse text-sm">
+      <table class="w-full border-collapse text-[13.5px]">
         <thead>
           <tr class="text-left text-[12.5px] text-pencil">
             <th class="w-[28%] px-5 py-2.5 font-normal">{{ t('home.col.file') }}</th>
@@ -178,7 +178,7 @@ v-for="k in ['waiting', 'mine']" :key="k" type="button" role="tab" :aria-selecte
           </tr>
         </thead>
         <tbody>
-          <tr v-for="s in shown" :key="s.id" class="h-[49px] border-t border-line">
+          <tr v-for="s in shown" :key="s.id" class="h-[53px] border-t border-line">
             <td class="px-5 whitespace-nowrap">
               <RouterLink :to="`/ho-so/${s.id}`" class="font-medium hover:underline">{{ s.app.name }} #{{ s.no }}</RouterLink>
               <span class="tag ml-1.5" :class="TAG[s.app.key] ?? 'tag-zinc'">{{ quickName(s.app) }}</span>

@@ -103,7 +103,7 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
       </ul>
     </nav>
 
-    <section class="panel mt-4 p-5">
+    <section class="panel mt-4 bg-[radial-gradient(var(--color-zinc-300)_0.9px,transparent_1px)] bg-size-[16px_16px] p-5 dark:bg-[radial-gradient(var(--color-zinc-700)_0.9px,transparent_1px)]">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="font-semibold">{{ app.name }}</h2>
         <span class="tag tag-zinc">{{ t('proc.version', { v: app.versions[0]?.version ?? 1 }) }}</span>
@@ -112,7 +112,7 @@ const hours = (h) => Math.abs(h) >= 24 ? t('unit.days', { n: (Math.abs(h) / 24).
           <button type="button" class="btn-outline h-8" @click="getJson">{{ t('proc.jsonShort') }}</button>
         </div>
       </div>
-      <div class="mt-3"><ProcessFlow :spec="app.spec" /></div>
+      <div class="mt-6"><ProcessFlow :spec="app.spec" /></div>
     </section>
 
     <div class="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-2">

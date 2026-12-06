@@ -17,9 +17,9 @@
 
   --color-ground: #f4f5f7;      /* nền xám khoáng dịu, để thẻ trắng nổi lên */
   --color-surface: #ffffff;     /* mặt thẻ */
-  --color-line: rgb(228 228 231 / 0.7); /* viền thẻ, đường kẻ (zinc-200/70) */
-  --color-edge: #cbd5e1;        /* viền ô nhập, đậm hơn viền thẻ một bậc để dễ thấy ô */
-  --color-ink: #0f172a;         /* chữ chính, nút chính màu than */
+  --color-line: rgb(228 228 231 / 0.85); /* viền thẻ, đường kẻ */
+  --color-edge: #e4e4e7;        /* viền ô nhập, đậm hơn viền thẻ một bậc để dễ thấy ô */
+  --color-ink: #18181b;         /* chữ chính, nút chính màu than */
   --color-ink-soft: #1e293b;
   --color-pencil: #71717a;      /* chữ phụ (zinc-500) */
   --color-pen: #5e6ad2;         /* indigo trầm: liên kết, ô đang gõ, mục đang chờ */
@@ -69,7 +69,7 @@ html[data-theme="dark"] {
 @layer base {
   html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; color-scheme: light; color: var(--color-ink); background: var(--color-ground); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
   body { background: var(--color-ground); }
-  body { font-size: 0.875rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  body { font-size: 13.5px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
   ::selection { background: var(--color-pen); color: #fff; }
   input, textarea, select { caret-color: var(--color-pen); }
   :focus-visible { outline: 2px solid var(--color-pen); outline-offset: 2px; border-radius: 6px; }
@@ -79,20 +79,20 @@ html[data-theme="dark"] {
 }
 
 @layer components {
-  .page-title { @apply text-xl leading-tight font-semibold tracking-[-0.02em]; }
+  .page-title { @apply text-[22px] leading-[34px] font-semibold tracking-[-0.02em]; }
   .section-title { @apply text-base font-semibold; }
   /* Đầu trang: tiêu đề bên trái, một nút hành động chính bên phải. */
   .page-head { @apply flex flex-wrap items-center justify-between gap-3; }
-  .btn-cta { @apply inline-flex h-9 items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200; }
+  .btn-cta { @apply inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200; }
   /* Thanh công cụ: tab xem bên trái, ô tìm và nút Lọc bên phải. */
   .toolbar { @apply mt-5 flex flex-wrap items-center justify-between gap-3; }
-  .search { @apply h-8 w-44 rounded-lg border border-line bg-surface pl-8 pr-2.5 text-xs outline-none focus:border-edge; }
-  .btn-outline { @apply inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-hover; }
+  .search { @apply h-8 w-44 rounded-lg border border-zinc-200 bg-surface pl-8 pr-2.5 text-[13px] dark:border-white/10 outline-none focus:border-edge; }
+  .btn-outline { @apply inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-surface px-3 text-[13px] font-medium dark:border-white/10 text-ink hover:bg-hover; }
 
   /* Một khối nội dung: thẻ trắng viền mảnh, bóng rất nhẹ; các dòng trong thẻ ngăn bằng một đường kẻ. */
   /* Thẻ việc của Bàn làm việc: Sáng không viền, chỉ bóng rất nhẹ; Tối viền trắng 6%. */
-  .card { @apply rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
-  .panel, .kpi { @apply rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
+  .card { @apply rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
+  .panel, .kpi { @apply rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none; }
   .panel-row { @apply relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 first:rounded-t-xl last:rounded-b-xl; }
   .panel-row + .panel-row { @apply border-t border-line; }
   a.panel-row, button.panel-row { @apply w-full text-left transition-colors hover:bg-hover; }
@@ -109,7 +109,7 @@ html[data-theme="dark"] {
 
   .label { @apply mb-1.5 block text-sm font-medium; }
   .hint { @apply mt-1 text-sm text-pencil; }
-  .input { @apply min-h-9 w-full rounded-lg border border-edge bg-surface px-3 py-2 text-sm shadow-[0_1px_2px_rgb(15_23_42_/_0.04)] transition placeholder:text-pencil/80 focus:border-pen focus:outline-none focus:ring-2 focus:ring-pen/25; }
+  .input { @apply min-h-9 w-full rounded-lg border border-edge bg-surface px-3 py-1.5 text-[13.5px] shadow-[0_1px_2px_rgb(15_23_42_/_0.04)] transition placeholder:text-pencil/80 focus:border-pen focus:outline-none focus:ring-2 focus:ring-pen/25; }
 
   /* Nhãn trạng thái: nền nhạt, chữ đậm, viền cùng màu rất mờ, có chấm ở đầu để không chỉ dựa vào màu. */
   .pill { @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap; }
@@ -124,6 +124,8 @@ html[data-theme="dark"] {
   .tag-amber { @apply border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400; }
   .tag-teal { @apply border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/20 dark:bg-teal-500/10 dark:text-teal-400; }
   .tag-zinc { @apply border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400; }
+  .chip { @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-zinc-200 px-3 text-[12.5px] text-zinc-600 dark:border-white/10 dark:text-zinc-400; }
+  .chip-on { @apply border-emerald-200/70 bg-emerald-500/10 text-emerald-700 dark:border-emerald-500/20 dark:text-emerald-400; }
   .late { @apply inline-flex h-[22px] items-center rounded-md bg-rose-500/[0.08] px-2 text-xs whitespace-nowrap text-rose-600/90 dark:text-rose-400/90; }
   .pill-plain { @apply bg-hover text-pencil; }
 
@@ -147,27 +149,6 @@ html[data-theme="dark"] {
   /* Giấy nhớ: cách trợ lý AI "dán" lời nhắn, để người dùng thấy đây là gợi ý chứ không phải dữ liệu. */
   .sticky-note { @apply rounded-lg bg-note px-4 py-3 text-sm text-ink shadow-[0_1px_3px_rgb(15_23_42_/_0.08)]; }
 
-  /* Con dấu: điểm nhấn riêng của sản phẩm. */
-  .stamp {
-    display: inline-block;
-    padding: 0.2rem 0.7rem;
-    border: 2px solid currentColor;
-    outline: 1px solid currentColor;
-    outline-offset: 2px;
-    border-radius: 0.4rem;
-    color: var(--color-seal);
-    font-family: var(--font-serif);
-    font-size: 0.8125rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    white-space: nowrap;
-    transform: rotate(-4deg);
-  }
-  .stamp-refused { color: var(--color-ink); }
-  /* Dấu nhỏ trong danh sách: hồ sơ đã xong nhìn như tờ giấy đã đóng dấu, không phải một nhãn màu nữa. */
-  .stamp-sm { padding: 0 0.4rem; border-width: 1.5px; outline-offset: 1.5px; font-size: 0.6875rem; transform: rotate(-3deg); }
-  .stamp-fresh { animation: stamp-press 420ms cubic-bezier(0.16, 1, 0.3, 1); }
-
   /* Thanh trên và thanh dưới của điện thoại: trắng gần đặc, làm mờ phần nội dung cuộn bên dưới. */
   .glass { @apply bg-glass backdrop-blur-xl; }
 }
@@ -176,16 +157,12 @@ html[data-theme="dark"] {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes stamp-press {
-  from { opacity: 0; transform: rotate(-11deg) scale(1.9); filter: blur(2px); }
-  to { opacity: 1; transform: rotate(-4deg) scale(1); filter: blur(0); }
-}
 /* Chuyển Sáng / Tối: lớp mới mở rộng bằng clip-path từ tâm nút (ThemeToggle.vue), không viền, bóng hay bộ lọc.
    Mọi transition tắt trong lúc chuyển để ảnh chụp không bắt màu giữa chừng. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-new(root) { z-index: 1; }
 .theme-switching, .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .stamp-fresh, .fade-up { animation: none; }
+  .fade-up { animation: none; }
   * { transition-duration: 0.01ms !important; }
 }

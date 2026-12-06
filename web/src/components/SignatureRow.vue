@@ -21,8 +21,6 @@ const props = defineProps({
 const boxes = computed(() => stepStates(props.spec, props.submission).map((box) => ({
   ...box,
   condition: conditionText(props.spec, box),
-  // Dấu vừa đóng trong vài giây gần đây thì có hiệu ứng "ấn dấu": phản hồi cho hành động người dùng vừa làm.
-  fresh: box.event && Date.now() - Date.parse(box.event.created_at) < 8000,
 })))
 </script>
 
@@ -46,12 +44,8 @@ const boxes = computed(() => stepStates(props.spec, props.submission).map((box) 
 
       <div class="mt-auto pt-3">
         <template v-if="box.state === 'signed' || box.state === 'refused'">
-          <div class="pb-2 pl-1">
-            <span class="stamp" :class="{ 'stamp-refused': box.state === 'refused', 'stamp-fresh': box.fresh }">
-              {{ t(box.state === 'refused' ? 'sig.stamp.refused' : box.type === 'task' ? 'sig.stamp.done' : 'sig.stamp.approved') }}
-            </span>
-          </div>
-          <div class="font-serif text-sm italic text-pen">{{ box.event.actor_name }}</div>
+          <div v-if="box.state === 'refused'" class="text-xs font-medium text-rose-600 dark:text-rose-400">{{ t('sig.refused') }}</div>
+          <div class="text-sm font-medium">{{ box.event.actor_name }}</div>
           <div class="num text-xs text-pencil">{{ formatTime(box.event.created_at) }}</div>
         </template>
 

@@ -62,13 +62,13 @@ const csv = () => ['name,lat,lon,value,unit,alarm', ...points.value.map((p) => [
   <p v-else-if="!points.length" class="panel mt-6 px-4 py-5 text-pencil">{{ t('map.empty') }}</p>
   <template v-else>
     <dl class="mt-5 grid grid-cols-3 gap-4">
-      <div class="panel p-4"><dt class="text-xs text-pencil">{{ t('map.sensors') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight">{{ points.length }}</dd></div>
-      <div class="panel p-4"><dt class="text-xs text-pencil">{{ t('map.ok') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight text-emerald-600 dark:text-emerald-400">{{ points.length - alarms }}</dd></div>
-      <div class="panel p-4"><dt class="text-xs text-pencil">{{ t('map.alarm') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight" :class="alarms ? 'text-rose-600 dark:text-rose-400' : ''">{{ alarms }}</dd></div>
+      <div class="panel px-[18px] py-4"><dt class="text-[13px] text-zinc-600 dark:text-zinc-400">{{ t('map.sensors') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight">{{ points.length }}</dd></div>
+      <div class="panel px-[18px] py-4"><dt class="text-[13px] text-zinc-600 dark:text-zinc-400">{{ t('map.ok') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight text-emerald-600 dark:text-emerald-400">{{ points.length - alarms }}</dd></div>
+      <div class="panel px-[18px] py-4"><dt class="text-[13px] text-zinc-600 dark:text-zinc-400">{{ t('map.alarm') }}</dt><dd class="num mt-1 text-[28px] font-semibold leading-tight" :class="alarms ? 'text-rose-600 dark:text-rose-400' : ''">{{ alarms }}</dd></div>
     </dl>
 
-    <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <svg :viewBox="`0 0 ${W} ${H}`" class="panel h-auto w-full bg-surface" role="img" :aria-label="t('map.aria', { n: points.length, a: alarms })">
+    <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <svg :viewBox="`0 0 ${W} ${H}`" class="panel h-full w-full bg-surface bg-[linear-gradient(var(--color-line)_1px,transparent_1px),linear-gradient(90deg,var(--color-line)_1px,transparent_1px)] bg-size-[40px_40px]" role="img" :aria-label="t('map.aria', { n: points.length, a: alarms })">
         <g fill="var(--color-ground)" stroke="var(--color-pencil)" stroke-width="1" stroke-opacity="0.45" stroke-linejoin="round">
           <path v-for="s in shapes" :key="s.code" :d="s.d"><title>{{ s.name }}</title></path>
         </g>
@@ -84,13 +84,16 @@ const csv = () => ['name,lat,lon,value,unit,alarm', ...points.value.map((p) => [
       </svg>
 
       <ul class="flex flex-col gap-3">
-        <li v-for="p in points" :key="p.id">
-          <button type="button" class="card block w-full px-4 py-3.5 text-left transition-colors" :class="[p.alarm ? '!border-rose-500/50' : '', hovered === p.id ? 'bg-hover' : '']" @mouseenter="hovered = p.id" @mouseleave="hovered = ''" @focus="hovered = p.id" @blur="hovered = ''">
-            <span class="flex items-start justify-between gap-3">
-              <span class="min-w-0"><span class="block truncate font-medium">{{ p.name }}</span><span class="num block text-xs text-pencil">{{ p.lat.toFixed(4) }}, {{ p.lon.toFixed(4) }}</span></span>
+        <li v-for="p in [...points].sort((a, b) => b.alarm - a.alarm)" :key="p.id">
+          <button type="button" class="card flex min-h-[204px] w-full flex-col px-[18px] py-4 text-left transition-colors" :class="[p.alarm ? '!border-rose-500/50' : '', hovered === p.id ? 'bg-hover' : '']" @mouseenter="hovered = p.id" @mouseleave="hovered = ''" @focus="hovered = p.id" @blur="hovered = ''">
+            <span class="flex w-full items-start justify-between gap-3">
+              <span class="min-w-0"><span class="block truncate text-[14px] font-medium">{{ p.name }}</span><span class="num mt-1 block text-[12.5px] text-pencil">{{ p.lat.toFixed(4) }}, {{ p.lon.toFixed(4) }}</span></span>
               <span class="tag shrink-0" :class="p.alarm ? 'border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400' : 'tag-emerald'">{{ p.alarm ? t('map.over') : t('map.normal') }}</span>
             </span>
-            <span class="num mt-6 block text-[32px] font-semibold leading-none" :class="p.alarm ? 'text-rose-600 dark:text-rose-400' : ''">{{ p.value ?? '—' }}<span class="ml-0.5 text-xs font-normal text-pencil">{{ p.unit }}</span></span>
+            <span class="mt-auto flex w-full items-end justify-between">
+              <span class="num text-[32px] font-semibold leading-none" :class="p.alarm ? 'text-rose-600 dark:text-rose-400' : ''">{{ p.value ?? '—' }}<span class="ml-0.5 text-xs font-normal text-pencil">{{ p.unit }}</span></span>
+              <span class="mb-2 flex items-center" :class="p.alarm ? 'text-rose-500' : 'text-emerald-600'" aria-hidden="true"><span class="h-px w-24 bg-current opacity-70" /><span class="size-2 rounded-full bg-current" /></span>
+            </span>
           </button>
         </li>
       </ul>
