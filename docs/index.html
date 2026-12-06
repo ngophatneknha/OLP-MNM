@@ -147,6 +147,7 @@ section{padding:96px 0 0}
 /* Bằng chứng */
 .proof{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:40px}
 .proof .card h3{margin-top:0}
+.proof .card:last-child{grid-column:1/-1}
 .proof .card p{margin-top:8px;color:var(--sub);font-size:.88rem}
 .codes{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
 code{font:.78rem var(--mono);padding:2px 7px;border-radius:6px;background:var(--soft);border:1px solid var(--line)}
@@ -213,7 +214,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
   <div>
     <span class="pill"><span class="dots"><i class="c-h"></i><i class="c-p"></i><i class="c-d"></i><i class="c-i"></i></span>DX-OS Open-Core • Kiến trúc H · P · D · I</span>
     <h1>Nói ra quy trình, nhận lại một ứng dụng chạy được.</h1>
-    <p class="lead">Quản lý mô tả công việc bằng lời thường. Hệ thống biên dịch thành luồng duyệt chạy thật, mỗi phê duyệt có chữ ký số và nhật ký kiểm toán không sửa được.</p>
+    <p class="lead">Quản lý mô tả công việc bằng lời thường. AI soạn, người duyệt, một cú bấm là chạy thật, mỗi phê duyệt có chữ ký số và nhật ký không sửa được.</p>
     <div class="cta"><a class="btn pri" href="#chay-thu">Chạy thử trong 5 phút →</a></div>
     <p class="facts"><span><b>Apache-2.0</b> mã nguồn mở</span><span><b>9</b> dịch vụ nguồn mở trong bản lõi</span><span><b>200+</b> ca kiểm thử trên hệ thống thật</span></p>
   </div>
@@ -300,9 +301,9 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
   <p class="sub">Doanh nghiệp nhỏ bỏ dở chuyển đổi số vì phần mềm có sẵn không khớp cách làm việc, thuê viết riêng thì đắt, và khi quy trình đổi thì không ai biết đã đổi gì.</p>
   <div class="steps">
     <div class="card"><span class="no">01</span><h3>Mô tả</h3><p>Gõ cách công việc đang diễn ra, như đang nói với đồng nghiệp.</p><q>Nhân viên xin tạm ứng, trưởng phòng duyệt, trên 5 triệu phải thêm giám đốc, kế toán chi tiền.</q></div>
-    <div class="card"><span class="no">02</span><h3>Soạn và duyệt</h3><p>AI dựng bản nháp: biểu mẫu, các bước, vai trò. Người quản lý xem sơ đồ, sửa từng ô, rồi gửi duyệt.</p></div>
-    <div class="card"><span class="no">03</span><h3>Xuất bản và vận hành</h3><p>Một cú bấm biên dịch thành quy trình BPMN chạy trên Flowable, có hộp việc, số liệu điều hành và nhật ký bất biến.</p></div>
-    <div class="card"><span class="no">04</span><h3>AI thử việc</h3><p>Ở mỗi bước duyệt có bốn nấc. Chỉ nâng nấc khi ý kiến của AI khớp quyết định thật đủ nhiều lần.</p></div>
+    <div class="card"><span class="no">02</span><h3>Soạn và duyệt</h3><p>AI dựng bản nháp: biểu mẫu, các bước, vai trò. Người quản lý xem sơ đồ, sửa từng ô, rồi gửi duyệt. Người duyệt phải khác người đề xuất.</p></div>
+    <div class="card"><span class="no">03</span><h3>Xuất bản và vận hành</h3><p>Một cú bấm biên dịch thành quy trình BPMN chạy trên Flowable, có hộp việc, số liệu điều hành và nhật ký bất biến. Mỗi lần đổi là một phiên bản, chạy thử được trên hồ sơ cũ.</p></div>
+    <div class="card"><span class="no">04</span><h3>AI thử việc</h3><p>Ở mỗi bước duyệt có bốn nấc: người làm, chạy bóng, gợi ý, tự làm. Chỉ nâng nấc khi ý kiến của AI khớp quyết định thật đủ nhiều lần.</p></div>
   </div>
 </div></section>
 
@@ -316,6 +317,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
     <div class="card"><h3>Cảm biến thành hồ sơ</h3><p>Số đo vượt ngưỡng tự mở hồ sơ sửa chữa trong quy trình duyệt; NGSI-LD đọc, bản đồ cảm biến.</p><div class="codes"><code>iot</code></div></div>
     <div class="card"><h3>Nhiều tổ chức, một hệ thống</h3><p>Cách ly bằng <code>org_id</code> trong token, Hasura và PostgreSQL; quản trị người dùng theo tổ chức.</p><div class="codes"><code>tenant</code><code>upgrade</code></div></div>
     <div class="card"><h3>Tìm kiếm có kiểm quyền</h3><p>Hỏi đáp có dẫn nguồn, đọc PDF và OCR; kết quả vẫn lọc theo quyền thật của người hỏi.</p><div class="codes"><code>search</code></div></div>
+    <div class="card"><h3>Vận hành tin được</h3><p>Sao lưu tự động, khôi phục kiểm mã băm, tự phục hồi, TLS, WAF, giám sát.</p><div class="codes"><code>ops</code><code>restore</code><code>recovery</code></div></div>
   </div>
 </div></section>
 
