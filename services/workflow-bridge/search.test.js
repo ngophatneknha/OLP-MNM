@@ -137,6 +137,34 @@ test('tệp vừa tải lên: dòng attachment ghi trước khi tệp vào S3, S
   for (const k of ['MEILI_URL', 'HASURA_URL', 'S3_URL', 'EXTRACTOR_URL']) delete process.env[k]
 })
 
+test('tệp đọc chậm (OCR) không giữ lại tệp đã đọc xong: trước khi gửi tệp sang trạm đọc chữ, phần đã đọc đã vào chỉ mục', async (t) => {
+  const posted = []
+  const seenAtExtract = {}
+  t.mock.method(globalThis, 'fetch', async (url, opts = {}) => {
+    const u = new URL(url)
+    const reply = (body, status = 200) => new Response(JSON.stringify(body), { status })
+    if (u.host === 'hasura') return reply({ data: { submission: [{ ...sub, id: 's8', attachments: [
+      { id: 'pdf', name: 'hop-dong.pdf', size: 500, content_type: 'application/pdf', object_key: 'k1' },
+      { id: 'png', name: 'anh-chup.png', size: 900, content_type: 'image/png', object_key: 'k2' },
+    ] }] } })
+    if (u.host === 's3' || u.host.startsWith('seaweedfs')) return new Response(u.pathname.endsWith('k1') ? '%PDF-1.4' : 'PNG')
+    if (u.host === 'extractor') {
+      const kind = opts.headers['content-type']
+      seenAtExtract[kind] = posted.map((d) => d.name ?? d.kind)
+      return reply({ text: kind === 'application/pdf' ? 'HOPDONGCHAM trong PDF' : 'QUETANHCHAM trong ảnh', method: 'ocr' })
+    }
+    if (opts.method === 'POST' && u.pathname.endsWith('/documents')) { posted.push(...JSON.parse(opts.body)); return reply({ taskUid: 1 }) }
+    if (u.pathname.startsWith('/tasks/')) return reply({ status: 'succeeded' })
+    return reply({})
+  })
+  Object.assign(process.env, { MEILI_URL: 'http://meili', HASURA_URL: 'http://hasura', S3_URL: 'http://s3', EXTRACTOR_URL: 'http://extractor' })
+  const { syncIndex } = await import('./search.js?slow-ocr=1')
+  assert.equal(await syncIndex(), 3, 'hồ sơ và hai tệp, mỗi thứ nạp đúng một lần')
+  assert.deepEqual(seenAtExtract['application/pdf'], ['submission'], 'hồ sơ đã vào chỉ mục trước khi đọc tệp đầu')
+  assert.deepEqual(seenAtExtract['image/png'], ['submission', 'hop-dong.pdf'], 'PDF đã vào chỉ mục trước khi ảnh được gửi đi OCR')
+  for (const k of ['MEILI_URL', 'HASURA_URL', 'S3_URL', 'EXTRACTOR_URL']) delete process.env[k]
+})
+
 test('ký tự đặc biệt: không cắt đôi emoji (cặp UTF-16) ở ranh giới đoạn', async () => {
   const { chunks } = await import('./search.js')
   for (const text of ['😀'.repeat(1000), `x${'𝔸'.repeat(1000)}`, `${'a'.repeat(449)}😀${'b'.repeat(500)}`]) {

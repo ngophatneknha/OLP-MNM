@@ -9,6 +9,20 @@ SPDX-License-Identifier: Apache-2.0
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-06
+
+Bản vá cho 2.7.0: CI của `main` đỏ ở bước kho dữ liệu (LAKE-02, LAKE-03) và các lỗi tìm ra khi chạy đủ kiểm thử trên máy yếu.
+
+### Fixed
+- Kiểm thử kho dữ liệu (`tests/lakehouse.test.js`) chạy `cold-sql.sh`, ghi tệp vào S3 và tìm tệp Parquet bằng `execFileSync`; lần đầu dựng ảnh DuckDB mất vài phút nên vòng sự kiện bị chặn, APISIX đóng kết nối keep-alive đang rảnh sau 60 giây và mutation kế tiếp hỏng với "other side closed" (LAKE-02, kéo theo LAKE-03). Nay mọi lệnh chạy container trong tệp đều chạy bất đồng bộ.
+- Tìm kiếm: một tệp đọc chữ chậm (OCR vài phút trên máy yếu) giữ lại mọi tệp đã đọc xong trong cùng lần nạp chỉ mục, vì kết quả chỉ được đẩy vào Meilisearch ở cuối lần nạp (I-SEARCH-06). Nay phần đã đọc được đẩy vào chỉ mục trước khi gửi một tệp sang trạm đọc chữ.
+- Trạm đọc chữ và trạm HSM luôn báo không khỏe trên máy thiếu bộ nhớ: lệnh kiểm sức khỏe khởi động Python, có lúc quá 3 giây. Nay kiểm bằng `wget` của busybox.
+- Kiểm thử đơn vị SSE của workflow-bridge treo cả bộ kiểm thử khi máy bận: ca chờ cố định 100 ms, khẳng định hỏng thì máy chủ không được đóng. Nay chờ tới khi kết nối được dọn (tối đa 5 giây) và luôn đóng máy chủ.
+- Tải tệp lên: lưu vào S3 lỗi thì dòng `attachment` vừa ghi được gỡ nhưng không kiểm kết quả, gỡ hỏng thì dòng trỏ vào tệp không tồn tại nằm lại lặng lẽ. Nay gỡ không được thì ghi lỗi kèm mã dòng và khóa tệp; người dùng vẫn nhận 502.
+- Tải tệp lên trả 500 trên máy còn ít đĩa trống (khoảng 22 GB): SeaweedFS tự tính số volume theo đĩa trống, mỗi bucket chiếm 7, nên từ khi có bucket `dxlab-anchor` bucket `dxlab` hết chỗ ghi. Nay đặt `-volume.max=100` (volume không cấp trước dung lượng).
+- Kiểm thử AI I-03 bỏ qua mọi lỗi của `generateApp`, nên lỗi mã thật hiện là "bỏ qua" thay vì "hỏng". Nay chỉ bỏ qua khi AI chưa được cấu hình hoặc vẫn bị giới hạn tần suất (mã 429); I-02 khớp đúng mã 429.
+- Kiểm thử OPC UA in stack trace ECONNREFUSED khi dò cổng đang khởi động lại (OPC-04) dù ca vẫn đúng. Nay lệnh dò giữ stderr, hỏng thì vẫn ném lỗi cho ca xử lý.
+
 ## [2.7.0] - 2026-12-05
 
 Bản vá bảo mật cho 2.6.0, các lỗi tìm ra khi chạy toàn bộ kiểm thử trên Docker, và hai thành phần tùy chọn của Z-07, Z-09: khóa ký số trong HSM, thiết bị nói OPC UA. Nâng cấp từ 2.5.0 hay 2.6.0: `docs/VAN_HANH.md`, mục "Nâng cấp từ 2.5.0 lên 2.7.0".

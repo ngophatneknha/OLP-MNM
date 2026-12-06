@@ -17,7 +17,8 @@ const AUTH = { OPCUA_USER: 'nha-may', OPCUA_PASSWORD: `mk-${uid()}-opcua` }
 /** Dựng (lại) cổng OPC UA và nhà máy giả lập với cấu hình cho trước; chờ cả hai khỏe. */
 const up = (env, services = ['opcua-sim', 'opcua']) => run('docker', [...DC, 'up', '-d', '--build', '--wait', '--wait-timeout', '180', ...services], { env: { ...process.env, ...env }, stdio: 'pipe', timeout: 600_000 })
 // Đọc trạng thái bằng node (wget không in nội dung khi trạng thái là 503, tức lúc chưa nối được: đúng lúc các ca nghịch cần đọc).
-const health = () => JSON.parse(run('docker', [...DC, 'exec', '-T', 'opcua', 'node', '-e', "fetch('http://127.0.0.1:8090/healthz').then((r) => r.text()).then((t) => console.log(t))"]).trim())
+// stdio pipe: lúc cổng đang khởi động lại, lệnh dò hỏng (ECONNREFUSED) vẫn ném lỗi cho ca xử lý nhưng không in stack trace ra log kiểm thử.
+const health = () => JSON.parse(run('docker', [...DC, 'exec', '-T', 'opcua', 'node', '-e', "fetch('http://127.0.0.1:8090/healthz').then((r) => r.text()).then((t) => console.log(t))"], { stdio: 'pipe' }).trim())
 const plc = (node, value) => run('docker', [...DC, 'exec', '-T', 'opcua-sim', 'wget', '-q', '-O-', `--post-data=${JSON.stringify({ node, value })}`, 'http://127.0.0.1:8091/set'])
 const director = async (path, body) => gwFetch(`${GW}${path}`, { method: 'POST', headers: { authorization: `Bearer ${await login('director1')}`, 'x-hasura-role': 'director', 'content-type': 'application/json' }, body: JSON.stringify(body) })
 

@@ -226,7 +226,7 @@ describe('I: Không gian Trí tuệ số — AI có kiểm soát', () => {
     const r = await as('manager1', 'mutation($d: String!) { generateApp(description: $d) { key name spec questions errors } }',
       { d: 'Nhân viên xin tạm ứng, ghi số tiền và lý do. Trưởng phòng duyệt; trên 5 triệu thì giám đốc duyệt thêm; kế toán chi tiền.' })
     if (r.errors && /chưa được cấu hình/.test(JSON.stringify(r.errors))) return t.skip('chưa cấu hình AI_BASE_URL')
-    if (r.errors && /429|giới hạn/.test(JSON.stringify(r.errors))) return t.skip('dịch vụ AI đang giới hạn tần suất')
+    if (r.errors && /trả mã 429/.test(JSON.stringify(r.errors))) return t.skip('dịch vụ AI đang giới hạn tần suất')
     assert.ok(!r.errors, JSON.stringify(r.errors))
     const g = r.data.generateApp
     assert.deepEqual(g.errors, [], 'bản AI đưa ra phải qua bộ kiểm tra')
@@ -244,7 +244,9 @@ describe('I: Không gian Trí tuệ số — AI có kiểm soát', () => {
       if (!JSON.stringify(r.errors ?? '').includes('429')) break
       await new Promise((ok) => setTimeout(ok, 20_000))
     }
-    if (r.errors) return t.skip(`AI không khả dụng: ${JSON.stringify(r.errors).slice(0, 80)}`)
+    // Chỉ bỏ qua khi chưa cấu hình AI hoặc vẫn bị giới hạn tần suất; lỗi khác của generateApp là ca hỏng, không được thành bỏ qua.
+    if (r.errors && /chưa được cấu hình|trả mã 429/.test(JSON.stringify(r.errors))) return t.skip(`AI không khả dụng: ${JSON.stringify(r.errors).slice(0, 80)}`)
+    assert.ok(!r.errors, JSON.stringify(r.errors))
     const g = r.data.generateApp
     if (!g.errors.length) assert.deepEqual(validateSpec(g.spec), [])
     for (const s of g.spec.steps ?? []) assert.ok(['staff', 'manager', 'director', 'accountant'].includes(s.role) || g.errors.length, s.role)
